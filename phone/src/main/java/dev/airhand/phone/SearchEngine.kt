@@ -64,14 +64,28 @@ internal object ResearchSettings {
         pictures = light(helper)
     }
 
-    private fun deep(by: ModelChoice, effort: String) = deepMs(by.speed).let { most ->
-        SearchEngine(by.model, effort, by.speed, "medium", 3, true, by.model.deep, 1200, most, most.toInt(),
-            progress = "Thinking through your question.", progressIntervalMs = 5_000L, againMs = 60_000L)
+    /** Keep each read and a fresh attempt within the same allowance as the whole answer. */
+    fun deep(thorough: Boolean): SearchEngine {
+        val base = deepResearcher
+        if (!thorough) return base
+        val most = minOf(110_000L, base.timeoutMs + 10_000L)
+        return base.copy(maxCalls = 6, timeoutMs = most, readMs = most.toInt(), againMs = most)
     }
-    /** How long a deep question may take. At the regular speed two took 46 and 58 s, and the answer comes only at the end. */
-    private fun deepMs(speed: ServiceTier) = if (speed == ServiceTier.DEFAULT) 90_000L else 60_000L
-    private fun light(by: ModelChoice, effort: String = HELPER_EFFORT) = SearchEngine(by.model, effort, by.speed, "low", 1, false,
-        by.model.light, 400, 25_000L, 18_000, progress = null)
+
+    private fun deep(by: ModelChoice, effort: String): SearchEngine {
+        // Regular speed has taken 58 seconds. Keep the old ceilings even at Low.
+        val level = efforts.indexOf(effort)
+        val most = if (by.speed == ServiceTier.DEFAULT) 90_000L + level * 5_000L else 60_000L + level * 10_000L
+        return SearchEngine(by.model, effort, by.speed, "medium", 3, true, by.model.deep, 1200, most, most.toInt(),
+            progress = "Thinking through your question.", progressIntervalMs = 5_000L, againMs = most)
+    }
+
+    private fun light(by: ModelChoice, effort: String? = null): SearchEngine {
+        // No progress before a quick answer, so stay below the voice's stall clock. Pictures keep their own read limit.
+        val most = if (effort == null) 25_000L else 25_000L + efforts.indexOf(effort) * 2_000L
+        return SearchEngine(by.model, effort ?: HELPER_EFFORT, by.speed, "low", 1, false,
+            by.model.light, 400, most, if (effort == null) 18_000 else most.toInt(), progress = null)
+    }
 }
 
 /**

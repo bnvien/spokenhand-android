@@ -22,10 +22,25 @@ class ModelChoiceTest {
         assertEquals(Job.RESEARCHER.preselected, Job.RESEARCHER.choice("gone") { "gone" })
     }
 
-    @Test fun aDeepQuestionHasMoreTimeAtTheRegularSpeed() {
-        fun most(choice: ModelChoice) = ResearchSettings.use(choice, Job.HELPER.preselected).let { ResearchSettings.deepResearcher.timeoutMs }
-        assertEquals(listOf(60_000L, 60_000L, 90_000L), ServiceTier.entries.map { most(ModelChoice(SearchModel.SOL, it)) })
-        assertEquals(90_000L, most(opus))
+    @Test fun moreWorkGetsMoreTimeWithinTheVoiceAndAccessClocks() {
+        for (choice in listOf(Job.RESEARCHER.preselected, ModelChoice(SearchModel.SOL, ServiceTier.FAST), opus)) {
+            val budgets = ResearchSettings.efforts.map { effort ->
+                ResearchSettings.use(choice, Job.HELPER.preselected, effort)
+                val quick = Act.AskLightResearcher("When?").engine
+                val everyday = Act.AskDeepResearcher("Why?").engine
+                val thorough = Act.AskDeepResearcher("Why?", thorough = true).engine
+                assertTrue(quick.timeoutMs in 25_000L until STUCK_MS)
+                assertTrue(everyday.timeoutMs >= if (choice == opus) 90_000L else 60_000L)
+                assertTrue(thorough.timeoutMs in (everyday.timeoutMs + 1) until AccessWindow.LIFETIME)
+                assertEquals(25_000L to 18_000, ResearchSettings.pictures.timeoutMs to ResearchSettings.pictures.readMs)
+                listOf(quick, everyday, thorough).map {
+                    assertEquals(it.timeoutMs, it.readMs.toLong())
+                    assertEquals(if (it == quick) 0L else it.timeoutMs, it.againMs)
+                    it.timeoutMs
+                }
+            }
+            for ((lower, higher) in budgets.zipWithNext()) assertTrue(lower.zip(higher).all { (a, b) -> a < b })
+        }
     }
 
     @Test fun oneChoiceChangesTheNextPacketForEitherResearcherAndLeavesTheHelperAlone() {
@@ -92,7 +107,6 @@ class ModelChoiceTest {
         assertEquals("gpt-6.2-sol" to "fast", sent(Act.FindPictures("A red kite")))
         assertEquals(ResearchSettings.DEFAULT_EFFORT to ResearchSettings.DEFAULT_EFFORT, ResearchSettings.deepResearcher.effort to ResearchSettings.lightResearcher.effort)
         assertEquals("low", ResearchSettings.pictures.effort)
-        assertEquals(90_000L to 25_000L, ResearchSettings.deepResearcher.timeoutMs to ResearchSettings.lightResearcher.timeoutMs)
     }
 
     @Test fun bothSortersAskTheHelperAtLowEffort() {

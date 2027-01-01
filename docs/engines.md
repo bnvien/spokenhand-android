@@ -12,6 +12,20 @@ The planner comes from OpenAI or Anthropic; hearing is Android's own on-device r
 - **API keys:** a row for every key (`KeySlot.keys`). A key is needed while a chosen model is of that company (`Missing.stands`), else it is optional. OpenAI's is always needed, for the voice. Without Google's a call still starts, and the planner does those requests itself.
 - **Final actions:** no model checks them. Every final action the planner marks COMMIT (send, call, post, delete, share, purchase, or a drag that reaches other people or cannot be undone) is announced aloud, with a 1.5 s Stop window, and nothing happens when the warning cannot be spoken.
 
+## How long a lookup can take
+
+The planner asks for one search for a quick fact, up to three for an everyday question and up to six for thorough research. It chooses thorough research when asked or when a mistake could be costly. The researcher gets the limit in words. A key also sends the provider’s tool limit. A ChatGPT subscription leaves that parameter out, so the model can go over the limit. A usable answer still counts.
+
+| Time allowed in seconds | Low | Medium | High |
+| --- | ---: | ---: | ---: |
+| Quick | 25 | 27 | 29 |
+| Everyday at Fast or Ultrafast | 60 | 70 | 80 |
+| Thorough at Fast or Ultrafast | 70 | 80 | 90 |
+| Everyday at Regular | 90 | 95 | 100 |
+| Thorough at Regular | 100 | 105 | 110 |
+
+A quick lookup can be silent until it ends. Its deadline stays below the call’s 30 seconds without progress. Longer answers report progress as they arrive. Regular speed has taken 58 seconds, so even Low keeps the previous 90 seconds there and 60 at faster speeds. More thinking and more searches get extra time, within the two minutes of an access window. After a lost connection a longer lookup can start its allowance again once. A quick lookup gets only the time left.
+
 ## Add a model from an existing provider
 
 1. Add its row, with prices, to `OpenAiProfile` or `ClaudeProfile`, and to `ENGINES` in `tools/compare_engines.py`.
