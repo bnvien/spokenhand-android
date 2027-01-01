@@ -17,8 +17,11 @@ Open: https://play.google.com/store/apps/details?id={package name}
 SUBSCRIPTIONS, those paid through Google Play
 Open: https://play.google.com/store/account/subscriptions
 
-MANAGE
-Open: “Manage” on “Manage apps & device”
+MANAGE APPS, which the Request for APP UPDATES opens
+“Manage” leads to APP LIST. Below: “Sync apps to devices”, “Ratings & reviews”.
+
+APP LIST
+Open: “Manage” on MANAGE APPS
 “This device”, “Updates available”, “Games” and “Archived” choose what the list shows.
 
 On most pages: the tabs “Games”, “Apps”, “Search”, “Books”, “You”.
