@@ -914,17 +914,17 @@ internal class LiveVoiceAgentTest : VoiceAudio, PlaybackPosition, VoiceAgentHost
 
     @Test fun aQuestionAboutWordsWithAPauseIsAlwaysHeard() {
         connectLive()
-        words("Tell me the headline when you", 1_000)
+        words("Look for the word harvest as you", 1_000)
         playUntil(9_000)
         words("scroll down", 9_000)
         playUntil(16_000)
-        if (requests.isNotEmpty()) done(VoiceOutcome("Which headline?", kind = VoiceOutcome.Kind.QUESTION))
+        if (requests.isNotEmpty()) done(VoiceOutcome("Which harvest?", kind = VoiceOutcome.Kind.QUESTION))
         incoming("""{"type":"session.delegation.created","offset_ms":9300,"delegation":{"id":"real","target":"client"}}""")
         playUntil(18_000)
-        if (commentary().isEmpty()) done(VoiceOutcome("Which headline?", kind = VoiceOutcome.Kind.QUESTION))
+        if (commentary().isEmpty()) done(VoiceOutcome("Which harvest?", kind = VoiceOutcome.Kind.QUESTION))
         playUntil(20_000)
         assertEquals(listOf("scroll down"), requests)
-        assertTrue("$sent", commentary().any { it["delegation_id"] == "real" && "Which headline?" in it["content"].toString() })
+        assertTrue("$sent", commentary().any { it["delegation_id"] == "real" && "Which harvest?" in it["content"].toString() })
     }
 
     // Live answers an id it never gave out with an error, which ends the call.

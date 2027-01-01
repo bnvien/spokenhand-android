@@ -288,9 +288,9 @@ class LocalMovesTest {
 
     @Test fun aScrollThePlannerChoseDoesNotEndALongerTask() {
         val scroll = Decision(Act.Scroll(1, Direction.DOWN), "Further down")
-        fun run(before: List<SaidBefore>) = Run(before = before, plan = { n -> if (n == 1) scroll else Decision(Act.Finish("It is about tulips.", ""), "Done") }).let { it.start("scroll down") to it }
-        val (result, run) = run(listOf(SaidBefore("Tell me what the next headline is when you", 9)))
-        assertEquals("It is about tulips." to 2, result.summary to run.plans.size)
+        fun run(before: List<SaidBefore>) = Run(before = before, plan = { n -> if (n == 1) scroll else Decision(Act.Finish("Nora Fell wrote it.", ""), "Done") }).let { it.start("scroll down") to it }
+        val (result, run) = run(listOf(SaidBefore("I wonder who wrote this, so please", 9)))
+        assertEquals("Nora Fell wrote it." to 2, result.summary to run.plans.size)
     }
 
     @Test fun allTheWayUpSaysWhereItCameToAndIsNotRepeated() {
