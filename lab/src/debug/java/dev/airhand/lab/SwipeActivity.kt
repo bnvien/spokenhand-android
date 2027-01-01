@@ -65,7 +65,7 @@ class SwipeActivity : Activity() {
         if (scene().startsWith("stack")) return setContentView(HorizontalScrollView(this).apply {
             val wide = resources.displayMetrics.widthPixels
             addView(LinearLayout(context).apply {
-                for (name in listOf("Home post", "Friends post")) addView(ScrollView(context).apply {
+                for (name in listOf("Home story", "Friends story")) addView(ScrollView(context).apply {
                     addView(LinearLayout(context).apply {
                         orientation = LinearLayout.VERTICAL
                         repeat(24) { i -> addView(TextView(context).apply { text = "$name ${i + 1}"; textSize = 22f; setPadding(40, 90, 40, 90); isClickable = true }, -1, -2) }
