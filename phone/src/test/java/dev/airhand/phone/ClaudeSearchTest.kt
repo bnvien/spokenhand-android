@@ -31,7 +31,7 @@ class ClaudeSearchTest {
         // The same rules and the same words as Sol gets.
         val sol = checkNotNull(EngineJson.read(HostedSearch.request(step, ResearchSettings.deepResearcher, now = "2026-12-25T10:00:00-08:00", conversation = "They talked about kettles.")))
         assertEquals(DeepResearcher.RULES + "\nYou have at most 3 web calls in all, searches and page openings together. Running code does not count.", sent["system"])
-        assertEquals(DeepResearcher.RULES, sol["instructions"])
+        assertEquals(DeepResearcher.RULES + "\nUse at most 3 searches.", sol["instructions"])
         assertEquals(sol["input"], ((sent["messages"] as List<*>).single() as Map<*, *>)["content"])
     }
 

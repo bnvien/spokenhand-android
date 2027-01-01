@@ -187,6 +187,18 @@ class DeepResearcherTest {
         assertNull(stream.timeout())
     }
 
+    @Test fun oneExtraSearchDoesNotCostTheAnswer() {
+        for (thorough in listOf(false, true)) {
+            val engine = step.copy(thorough = thorough).engine
+            val calls = List(engine.calls + 1) { mapOf("type" to "web_search_call", "status" to "completed", "action" to mapOf("type" to "search")) }
+            val message = mapOf("type" to "message", "role" to "assistant", "content" to listOf(mapOf("type" to "output_text", "text" to "Short.\nBody.")))
+            val stream = DeepResearcher.Stream(engine)
+            val result = stream.parse(mapOf("status" to "completed", "output" to calls + message))
+            assertEquals(engine.calls + 1, stream.searches)
+            assertEquals("No web citations. Body.", result?.draft?.answer)
+        }
+    }
+
     @Test fun webClaimWithoutProviderLinksIsLabelled() {
         val packet = """{"status":"completed","output":[{"type":"web_search_call","status":"completed"},
             {"type":"message","role":"assistant","content":[{"type":"output_text","text":"Short.\nBody."}]}]}"""

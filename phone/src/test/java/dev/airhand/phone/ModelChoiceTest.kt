@@ -47,6 +47,29 @@ class ModelChoiceTest {
         } finally { ChatGpt.on = false }
     }
 
+    @Test fun theSearchLimitSurvivesTheSubscriptionAndBothKindsOfKey() {
+        try {
+            for (plan in listOf(false, true)) for (choice in listOf(Job.RESEARCHER.preselected, opus)) {
+                ChatGpt.on = plan
+                ResearchSettings.use(ChatGpt.running(choice), ChatGpt.running(Job.HELPER.preselected))
+                for ((step, limit) in listOf(Act.AskLightResearcher("When?") to 1, Act.AskDeepResearcher("Why?") to 3,
+                        Act.AskDeepResearcher("Why?", thorough = true) to 6)) {
+                    val sent = checkNotNull(EngineJson.read(HostedSearch.request(step)))
+                    val rules = (sent["instructions"] ?: sent["system"]) as String
+                    if (limit == 1) assertTrue("Search once" in rules) else {
+                        assertTrue("at most $limit " in rules)
+                        assertTrue("Start independent searches together" in rules)
+                    }
+                    when (step.engine.model.slot) {
+                        KeySlot.ANTHROPIC -> assertEquals(limit, ((sent["tools"] as List<*>).first() as Map<*, *>)["max_uses"])
+                        KeySlot.CHATGPT -> assertFalse("max_tool_calls" in sent)
+                        else -> assertEquals(limit, sent["max_tool_calls"])
+                    }
+                }
+            }
+        } finally { ChatGpt.on = false }
+    }
+
     @Test fun eachModelKeepsItsOwnSpeed() {
         val stored = mapOf(SearchModel.SOL.id to "fast", SearchModel.OPUS.id to "ultrafast")
         assertEquals(ServiceTier.FAST, Job.RESEARCHER.choice(SearchModel.SOL.id) { stored[it.id] }.speed)
