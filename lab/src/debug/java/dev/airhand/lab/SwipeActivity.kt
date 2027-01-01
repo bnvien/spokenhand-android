@@ -61,6 +61,27 @@ class SwipeActivity : Activity() {
             }
             setOnTouchListener(Pad { Log.i("LabSwipe", "finger") })
         })
+        // A pager around the feed it shows, both as large as the page. "stack-finger" offers no scroll action of its own.
+        if (scene().startsWith("stack")) return setContentView(HorizontalScrollView(this).apply {
+            val wide = resources.displayMetrics.widthPixels
+            addView(LinearLayout(context).apply {
+                for (name in listOf("Home post", "Friends post")) addView(ScrollView(context).apply {
+                    addView(LinearLayout(context).apply {
+                        orientation = LinearLayout.VERTICAL
+                        repeat(24) { i -> addView(TextView(context).apply { text = "$name ${i + 1}"; textSize = 22f; setPadding(40, 90, 40, 90); isClickable = true }, -1, -2) }
+                    })
+                }, wide, -1)
+            })
+            var at = 0
+            setOnScrollChangeListener { _, x, _, _, _ -> (if (x > wide / 2) 1 else 0).let { if (it != at) { at = it; Log.i("LabSwipe", "feed ${it + 1}") } } }
+            if (scene() == "stack-finger") accessibilityDelegate = object : View.AccessibilityDelegate() {
+                override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
+                    super.onInitializeAccessibilityNodeInfo(host, info)
+                    for (a in listOf(AccessibilityAction.ACTION_SCROLL_FORWARD, AccessibilityAction.ACTION_SCROLL_BACKWARD, AccessibilityAction.ACTION_SCROLL_LEFT,
+                        AccessibilityAction.ACTION_SCROLL_RIGHT, AccessibilityAction.ACTION_PAGE_LEFT, AccessibilityAction.ACTION_PAGE_RIGHT)) info.removeAction(a)
+                }
+            }
+        })
         if (scene().startsWith("twins")) return setContentView(FrameLayout(this).apply {
             val metrics = resources.displayMetrics
             if (scene() == "twins-wide") addView(HorizontalScrollView(context).apply {

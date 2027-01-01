@@ -169,10 +169,12 @@ class LocalMovesTest {
             assertNull(act("open_app", "Maps", "open Maps", view))
             for (kind in listOf("volume_up", "flash_on", "lock", "screenshot", "bright_up")) assertNotNull(kind, act(kind, view = view))
         }
-        // Up and down: the largest that is not sideways, which the hands pick. Left and right need a single list.
+        // Up and down: the largest that is not sideways, which the hands pick. Left and right: the only list,
+        // or the only one that moves sideways when it lies across the middle, as a pager does around its page.
         val two = page(list, list.copy(ref = 2, axis = "horizontal"))
         for (kind in listOf("scroll_down", "scroll_up")) assertTrue(kind, act(kind, view = two) is Act.Scroll)
-        assertEquals("lists", choose("scroll_left", said = "swipe right", view = two).why)
+        assertTrue(choose("scroll_left", said = "swipe right", view = two).step?.act is Act.Scroll)
+        assertEquals("lists", choose("scroll_left", said = "swipe right", view = page(list, list.copy(ref = 2))).why)
         assertEquals("lists", choose("scroll_down", view = page(list.copy(axis = "horizontal"), list.copy(ref = 2, axis = "horizontal"))).why)
     }
 

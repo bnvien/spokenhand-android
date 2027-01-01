@@ -624,10 +624,13 @@ internal object ScreenReader {
     private fun sameControl(old: ScreenItem, now: ScreenItem) = now.samsungPicker == old.samsungPicker && now.role == old.role &&
         now.hint == old.hint && now.id == old.id && now.secret == old.secret
 
+    /** All that [match] compares. Two items can be alike, as a pager and the one page it shows. */
+    fun same(old: ScreenItem, now: ScreenItem) = sameControl(old, now) && now.text == old.text && now.checked == old.checked && now.rowInfo == old.rowInfo &&
+        now.area.zip(old.area).all { (a, b) -> kotlin.math.abs(a - b) <= 3 }
+
     /** The same control on a fresh look: same role, label, state and place. Null when it moved or changed. */
     fun match(old: ScreenItem, fresh: ScreenView): ScreenItem? =
-        fresh.items.singleOrNull { sameControl(old, it) && it.text == old.text && it.checked == old.checked && it.rowInfo == old.rowInfo &&
-            it.area.zip(old.area).all { (a, b) -> kotlin.math.abs(a - b) <= 3 } }
+        fresh.items.singleOrNull { same(old, it) }
             ?: fresh.items.singleOrNull { sameControl(old, it) && it.editable && old.editable &&
                 it.area.zip(old.area).all { (a, b) -> kotlin.math.abs(a - b) <= 3 } }
 

@@ -4466,7 +4466,8 @@ def main():
         if args.sideways:
             for part, move in (("drawer", "left-lab"), ("drawer-rtl", "right-lab"), ("mail", "left-lab"),
                                ("mail-dismiss", "left-lab"), ("mail-quiet", "left-lab"), ("twins", "twins-lab"),
-                               ("twins-wide", "left-lab"), ("page-right", "left-lab"), ("page-left", "right-lab")):
+                               ("twins-wide", "left-lab"), ("page-right", "left-lab"), ("page-left", "right-lab"),
+                               ("stack", "left-lab"), ("stack-finger", "left-lab")):
                 adb("logcat", "-c")
                 shell(f"am start -W -S -n dev.airhand.lab/.SwipeActivity --es scene {part}")
                 wait(lambda: "SwipeActivity" in focus() and "Splash Screen" not in shell("dumpsys window windows"))
@@ -4481,6 +4482,8 @@ def main():
                 elif part.startswith("twins"):
                     check(f"{part} front list moves without a finger",
                           "front moved" in events and "back moved" not in events and "down" not in events, (result, events))
+                elif part.startswith("stack"):
+                    check(f"{part} shows the next feed", "feed 2" in events, (result, events))
                 elif part.startswith("page-"):
                     check(f"{part} without a finger", "turned" in events and "down" not in events, (result, events))
                 else:

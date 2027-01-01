@@ -1229,7 +1229,7 @@ internal class PhoneHands(
 
     private fun frontList(old: ScreenItem, look: Look) = Scrolling.front(old, look.summary.view) { item ->
         look.summary.sources.getOrNull(look.summary.view.items.indexOf(item))?.let(look.nodes::get)?.run { parent?.let { it to drawingOrder } }
-    }
+    } ?: Scrolling.stacked(old, look.summary)
 
     private fun performNow(act: Act, view: ScreenView, routineChecked: Boolean, openOnly: Boolean): Done {
         if (!available()) return Done.Refused("The screen is locked.", untouched = true).also { announced?.refuse("locked") }
@@ -1312,7 +1312,7 @@ internal class PhoneHands(
                 ?.takeIf { it.passing == old.passing && it.secret == old.secret }
                 ?: return null.also {
                 TimingLog.i("AirhandHands", "Moved: no match for ${old.role} ${old.area} among ${fresh.items.size}; same label at " +
-                    fresh.items.filter { it.role == old.role && it.text == old.text }.take(8).joinToString { it.area.toString() }) }
+                    fresh.items.filter { it.role == old.role && it.text == old.text }.take(8).joinToString { it.area.toString() + it.axis }) }
             if (act is Act.Tap && AgentGate.settingsDestination(view, old) &&
                 !AgentGate.settingsDestination(fresh, now)) return null
             // What was checked is the control on the page the step was chosen on. Here is the one that is pressed.

@@ -197,7 +197,7 @@ class LogPrivacyTest {
         "WebPictures" to listOf("reasons.entries.sortedBy { it.key }.joinToString(\"\") { \"\" }.ifEmpty { \"\" }"),
         "SessionRecorder" to listOf("it"),
         "PhoneHands" to listOf("tapTrace",
-            "fresh.items.filter { it.role == old.role && it.text == old.text }.take(8).joinToString { it.area.toString() }"),
+            "fresh.items.filter { it.role == old.role && it.text == old.text }.take(8).joinToString { it.area.toString() + it.axis }"),
         "PhoneService" to listOf("outcome"), // AgentLoop.onActionFinish, fixed reasons only
         "FloatingVoice" to listOf("blocked.joinToString().ifEmpty { \"\" }"),
         "FileDesk" to List(6) { "\"\", began" }, // the time a reading began, reviewed through its helper below

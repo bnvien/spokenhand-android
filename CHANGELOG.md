@@ -2,6 +2,10 @@
 
 Newest first.
 
+## Unreleased
+
+"Swipe left" and "swipe right" turn the page at once in apps that report a page and its feed as two lists of the same size.
+
 ## 4.27.2 — January 1, 2027
 
 Sideways swipes work in more places: SpokenHand turns the page directly or looks for clear space first. If only a row is left and its app doesn't say what a swipe does there, a swipe you ask for can still archive or delete that row.

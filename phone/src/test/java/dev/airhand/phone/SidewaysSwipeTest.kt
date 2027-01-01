@@ -100,6 +100,41 @@ class SidewaysSwipeTest {
         assertEquals(both.view.items[1], Scrolling.front(both.view.items[0], both.view) { "parent" to it.ref })
     }
 
+    @Test fun aPagerAroundThePageItShowsIsTheListThatMovesSideways() {
+        val page = listOf(0, 0, 1000, 1000)
+        fun feed() = RawNode("ScrollView", bounds = page, scrollable = true, scrollActions = setOf("down"),
+            children = (0..3).map { RawNode("TextView", text = "Post $it", bounds = listOf(0, it * 250, 1000, it * 250 + 250), clickable = true) })
+        fun pager(vararg inside: RawNode) = RawNode("HorizontalScrollView", bounds = page, scrollable = true, scrollActions = setOf("right"), children = inside.toList())
+        fun read(vararg nodes: RawNode) = checkNotNull(ScreenReader.summarizeWindow(listOf(RawWindow("app", "lab", "Lab",
+            RawNode("FrameLayout", bounds = page, children = nodes.toList()), true, page)), 1000, 1000, emptyMap(), { "Lab" }).first)
+        fun lists(now: Summary) = now.view.items.filter { it.scrollable }
+        val stack = read(pager(feed()))
+        assertEquals(listOf("horizontal", ""), lists(stack).map { it.axis })
+        for (named in lists(stack)) {
+            assertNull("The two look the same", ScreenReader.shifted(named, stack.view))
+            assertEquals(lists(stack)[0], Scrolling.stacked(named, stack))
+        }
+        // The same two lists, one over the other: nobody knows from the tree which of them has the finger.
+        for (over in listOf(read(pager(), feed()), read(feed(), pager()))) for (named in lists(over)) {
+            assertNull(ScreenReader.shifted(named, over.view))
+            assertNull(Scrolling.stacked(named, over))
+        }
+        assertNull(Scrolling.stacked(lists(stack)[1].copy(area = listOf(0, 0, 1000, 160)), stack))
+    }
+
+    @Test fun swipeLeftIsClearOnlyWhereOneListMovesSidewaysAcrossTheMiddle() {
+        val feed = item(1, "list", all, list = true)
+        val pager = feed.copy(ref = 2, axis = "horizontal")
+        val strip = pager.copy(ref = 3, area = listOf(0, 80, 1000, 160))
+        fun clear(vararg items: ScreenItem) = listOf(Direction.LEFT, Direction.RIGHT).map { Reflexes.movable(view(*items), it) }.distinct().single()
+        assertTrue(clear(feed)); assertTrue(clear(pager, feed))
+        assertFalse("two feeds", clear(feed, feed.copy(ref = 2)))
+        assertFalse("a pager and a strip", clear(pager, feed, strip))
+        assertFalse("only a strip at the top", clear(feed, strip))
+        assertFalse("in front of the app", clear(feed, pager.copy(overlay = true)))
+        assertTrue(Reflexes.movable(view(pager, feed), Direction.DOWN))
+    }
+
     @Test fun wholePageFindsSpaceBesideLinksAndBetweenRowsButNotThroughMail() {
         val page = listOf(0, 0, 1000, 1000)
         val list = item(1, "list", page, list = true)
