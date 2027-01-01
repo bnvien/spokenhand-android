@@ -34,6 +34,17 @@ class OpenWordsTest {
         }
     }
 
+    @Test fun whatWasSaidBeforeAMessageWasTypedIsNoBeginningOfWhatFollows() = Call().run {
+        says(ladder, 1_000); until(2_500); turns.end()
+        says(hall, 4_000); handsOver(5_000)
+        assertEquals(listOf(hall to nothing), asked)
+    }
+
+    @Test fun afterAStopNothingIsOpenAtOnce() = Call().run {
+        says(ladder, 1_000); says("Stop", 9_000)
+        assertFalse(turns.wordsOpen)
+    }
+
     @Test fun aHandOverBeforeItsCaptionKeepsTheWordsBefore() = Call().run {
         says("Under no circumstances", 1_000)
         until(9_850); turns.created(LiveVoiceWire.Delegate("early", 9_900))
