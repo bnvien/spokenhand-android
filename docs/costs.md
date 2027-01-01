@@ -1,12 +1,12 @@
 # What it costs
 
-SpokenHand has no server and no subscription of its own. **You need your own API keys, and every use costs money at the provider:**
+SpokenHand has no server and no subscription of its own. **You need your own API keys, and the providers charge for use.**
 
-- an **OpenAI** key, always: the voice and the helper use it, and web search and simple moves unless you choose another model for them;
-- an **Anthropic** key as well, only if you choose a Claude model as the planner or the researcher;
-- a **Google** key as well, only if you choose Gemini Decision 2 as the decision model.
+- The voice always needs an **OpenAI** key, even with a ChatGPT subscription.
+- A Claude planner also needs an **Anthropic** key.
+- Gemini Decision 2 also needs a **Google** key.
 
-If you have a **ChatGPT subscription**, such as Plus or Pro, the planner, the researcher and the helper can run on it instead of the OpenAI key, as long as they use OpenAI's models: Setup, AI Models, **Continue with ChatGPT**. The voice and the decision model always need their keys. SpokenHand never changes from one to the other by itself. When the subscription's limit is reached, the task stops and says so.
+If you have a **ChatGPT subscription**, such as Plus or Pro, choose **Continue with ChatGPT** under **AI Models** in Setup. The OpenAI planner and helper can then use your subscription. The voice and the decision model always need their keys. SpokenHand never switches payment methods by itself. When the subscription reaches its limit, the task stops and says so.
 
 | Planner (the model that decides each step) | Price per million tokens in · out | A short task in our tests, about |
 | --- | --- | --- |
@@ -15,8 +15,8 @@ If you have a **ChatGPT subscription**, such as Plus or Pro, the planner, the re
 | Claude Opus 5.6 | $4 · $20 | $0.07 |
 | Claude Sonnet 5.6 | $2 · $10 | $0.04 |
 
-A new installation starts with GPT-6.2 Sol at **Ultrafast**. These are the prices in the app, read in December 2026; Ultrafast doubles after February 28, 2027. The voice model (GPT Live 1.2) and research cost extra. **There is no spending limit in the app.** The app does not count what you spend: see it and set a limit at the provider, and use a key you can revoke.
+A new installation starts with GPT-6.2 Sol at **Ultrafast**. These are the prices in the app, read in December 2026. The price of Ultrafast doubles after February 28, 2027. The voice model (GPT Live 1.2) and web searches cost extra. **There is no spending limit in the app.** Check your spending and set a limit with your provider. Use a key you can revoke.
 
 ## Your ChatGPT subscription can do the work
 
-If you have **ChatGPT Plus or Pro**, sign in with it in Setup. The planner, the researcher and the helper then run on your subscription instead of paid API credits, as long as they use OpenAI's models. You choose, and you can change it at any time. The voice and the decision model still need an API key.
+If you have **ChatGPT Plus or Pro**, sign in with it in Setup. The planner and the helper then run on your subscription instead of paid API credits, as long as they use OpenAI's models. You choose, and you can change it at any time. The voice and the decision model still need an API key.

@@ -1,6 +1,6 @@
 # What leaves the phone
 
-To **OpenAI**, to **Anthropic** if you chose a Claude planner or researcher, to **Google** if you chose its decision model, and to nobody else (a picture it finds for you on the web is loaded from its website):
+SpokenHand sends data to **OpenAI**. It also sends data to **Anthropic** if you chose a Claude planner and to **Google** if you chose its decision model. Pictures from the web load directly from their websites.
 
 - **before a call:** once everything is set up, the app prepares the next call by itself, for example when you unlock the phone, and renews that. OpenAI gets the voice's instructions, your assistant's name and, while Memory is on, what it remembers about you. No sound, no screen, no photos;
 - **your voice** during a call, the camera picture while the camera is on, and the text of the page in front, so that the voice knows what you mean by “this” (OpenAI);
@@ -8,9 +8,9 @@ To **OpenAI**, to **Anthropic** if you chose a Claude planner or researcher, to 
 - **what it looks up for you:** matching contacts with their numbers and email addresses, and notifications with who wrote them and what;
 - **about the phone:** model, Android version, languages and local time;
 - **to recognize simple requests** and what a request needs: your words, in a call also while you are still speaking, the name of the open app and the names of your apps go to the company of the decision model, whichever model plans: OpenAI, or **Google** if you chose Gemini Decision 2;
-- **for a question to the web:** the question and, for a deep one, the conversation around it and sometimes a picture of the screen (the researcher's company). For follow-ups the planner can receive the last research answer and up to two web addresses kept with it;
+- **when looking something up**, the planner can search the web through its own provider. The planner already sees the task and conversation. Its instructions tell it to search only for public facts and keep private details out of search terms. After a search, the app leaves the retrieved pages behind. The planner can use the last answer and up to two web addresses for follow-ups.
 - **in the chat:** what you type, and the photos and files you send. After a failed send, [a file name can still reach the planner](development.md#known-problems) even if you remove the file;
-- **to the helper**, which is always OpenAI's, also beside Claude: messages you add while an answer is on its way, and the older part of a long conversation for a summary, private requests included;
+- **the helper** receives picture search terms, messages you add while an answer is on its way, and the older part of a long conversation for a summary, including private requests. The helper always uses OpenAI, even with a Claude planner.
 - **when it maps an app:** the names of its buttons and pictures of its pages;
 - **what it remembers about you**, with each request, while Memory is on.
 
