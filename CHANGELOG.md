@@ -4,7 +4,7 @@ Newest first.
 
 ## Unreleased
 
-SpokenHand tries to turn the page or find clear space for a sideways swipe first, but a swipe on a row can still archive or delete a message without warning.
+Sideways swipes work in more places: SpokenHand turns the page directly or looks for clear space first. If only a row is left and its app doesn't say what a swipe does there, a swipe you ask for can still archive or delete that row.
 
 ## 4.27.1 — January 1, 2027
 
