@@ -81,6 +81,15 @@ class AgentLoopTest {
         }
     }
 
+    @Test fun thePlannerGetsThePictureEvidenceForACompletedPinch() {
+        val brain = Script(Act.Zoom(ZoomDirection.OUT), Act.Finish("Done", "", announce = false))
+        val hands = object : Hands by Apps("Forecast") {
+            override fun perform(act: Act, view: ScreenView, more: Boolean) = Done.Changed(view, "The picture changed and settled.")
+        }
+        AgentLoop(brain, hands, permit).start("Make more of the drawing visible", "run")
+        assertEquals("The picture changed and settled.", brain.histories[1].single().result)
+    }
+
     @Test fun answerWithoutAnActionStaysAudibleEvenIfPlannerRequestsSilence() {
         val brain = Script(Act.Finish("Tomorrow 18 °C", "Tomorrow 18 °C", announce = false))
         val result = AgentLoop(brain, Apps("Tomorrow"), permit).start("What is tomorrow’s temperature?", "run")

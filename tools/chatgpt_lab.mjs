@@ -14,7 +14,7 @@ const wrong = (body, ws) => Object.keys(body).filter(k => REFUSED.has(k)).concat
 const words = body => { const name = body.text?.format?.name, last = JSON.stringify(body.input ?? '')
   const look = !body.previous_response_id && /(light|deep|pics)_/.exec(last)?.[1]
   if (name === 'android_step' && look) return JSON.stringify({ skills: [], steps: [{ note: 'Looking it up', effect: 'NONE', act: { light: { op: 'AskLightResearcher', query: 'search a lamp' }, pics: { op: 'FindPictures', query: 'search a lamp', several: false },
-    deep: { op: 'AskDeepResearcher', query: 'search a lamp', facts: '', picture: 'none', answer: false } }[look] }], notes: '' })
+    deep: { op: 'AskDeepResearcher', query: 'search a lamp', facts: '', picture: 'none', thorough: false, answer: false } }[look] }], notes: '' })
   if (name === 'app_map') { const form = JSON.stringify(body.text.format.schema), said = body.input.at(-1).content.at(-1).text, all = (said.startsWith('[') ? JSON.parse(said)[0].controls : [{ n: 1 }]).map(c => ({ page: 1, n: c.n, does: 'opens', worth: 'some', shows: 'a page', leaves: 'nothing', at_once: 'no' }))
     return JSON.stringify(form.includes('"what"') ? { why: 'it moved', what: 'moved' } : form.includes('"controls"') ? { controls: all } : { pages: [], addresses: [] }) }
   if (name === 'android_step') return JSON.stringify({ skills: [], steps: [{ note: 'Answering', effect: 'NONE', act: { op: 'Finish', text: 'The stand-in answers number ' + ++answers + '.', evidence: '', announce: true } }], notes: '' })

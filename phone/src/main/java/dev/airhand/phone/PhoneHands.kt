@@ -445,10 +445,12 @@ internal class PhoneHands(
     }
 
     override fun move(move: ReadPage.Move, page: ReadPage): Moved {
-        val view = read?.takeIf { it.first === page }?.second
+        val initial = read?.takeIf { it.first === page }?.second
         read = null
         val act = move.step.act
         return try {
+            // A shortcut can win the race with the first picture. Only a zoom needs it to check the result.
+            val view = if (act is Act.Zoom && initial != null) observe()?.takeIf { PreciseScroll.samePage(initial, it) } else initial
             if (view == null) Moved.NOT else page.came(move, measured(act, view, more = act is Act.Scroll, routineChecked = false, openOnly = act is Act.OpenApp))
         } finally {
             // Nobody vouches for the page after it either. The conversation gets the next one that was looked at in full ([lastView]).
@@ -2028,7 +2030,13 @@ internal class PhoneHands(
                 else Done.Refused("Android did not take the text. Nothing was copied.", untouched = true)
             is Act.LookCloser, is Act.Lookup, is Act.Recall, is Act.PutInChat, is Act.ShowPictures, is Act.Draw, is Act.Ask, is Act.Finish, is Act.GiveUp, is Act.Point -> return Done.Refused("That is not a screen action.", untouched = true)
         }
-        return afterAction(act, before, ok, launch)
+        val result = afterAction(act, before, ok, launch)
+        if (act is Act.Zoom && result is Done.Unchanged && ZoomGesture.changed(view, result.view) { earliest ->
+                val target = last?.let(::layout) ?: return@changed null
+                frames.await(target, earliest, SystemClock.uptimeMillis() + TaskFrames.WAIT_LIMIT)
+                    ?.takeIf { it.local() != null && it.stamp.at > lastEvent }?.stamp
+            }) return Done.Changed(result.view, "Zoomed ${act.direction.name.lowercase()}. The picture changed and settled. Do not repeat to verify it.")
+        return result
     }
 
     /**
@@ -2326,7 +2334,7 @@ internal class PhoneHands(
     private fun zoom(strokes: ZoomGesture.Pair): Boolean {
         fun path(stroke: ZoomGesture.Stroke) = Path().apply {
             moveTo(stroke.x.toFloat(), stroke.start.toFloat())
-            lineTo(stroke.x.toFloat(), stroke.end.toFloat())
+            lineTo(stroke.endX.toFloat(), stroke.end.toFloat())
         }
         frames.beginDrag()
         return gesture(path(strokes.upper), 320L, second = path(strokes.lower))

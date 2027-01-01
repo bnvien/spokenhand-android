@@ -27,6 +27,14 @@ class CallLab : BroadcastReceiver() {
         intent.getStringExtra("do")?.takeIf { it.startsWith("plan-") }?.let { return PlanLab.run(phone, it, words) }
         intent.getStringExtra("do")?.takeIf { it.startsWith("head-") }?.let { return HeadLab.run(phone, it, words) }
         when (intent.getStringExtra("do")) {
+            "zoom-lab" -> kotlin.concurrent.thread {
+                val hands = PhoneHands(checkNotNull(PhoneService.active), { true })
+                val before = checkNotNull(hands.observe())
+                if (before.app != "dev.airhand.lab") return@thread
+                val result = hands.perform(Act.Zoom(ZoomDirection.OUT), before)
+                val after = (result as? Done.Changed)?.view
+                log("zoom-lab $words ${result.javaClass.simpleName} same=${after != null && ScreenReader.signature(before) == ScreenReader.signature(after)}")
+            }
             "arm" -> arm(phone)
             // After "|": what Live tells the owner as it hands the request over.
             "say" -> line?.owner(words.substringBefore('|'), handOff = true, words.substringAfter('|', ""))
@@ -58,6 +66,7 @@ class CallLab : BroadcastReceiver() {
                 if (words == "reset") {
                     phone.getSharedPreferences("options", Context.MODE_PRIVATE).edit().apply {
                         remove("quick_model")
+                        remove("researcher_effort")
                         for (job in Job.entries) { remove("${job.key}_model"); for (model in job.models) remove("${job.key}_speed_${model.id}") }
                     }.apply()
                     ResearchSettings.use(ChatGpt.running(phone.chosen(Job.RESEARCHER)), ChatGpt.running(phone.chosen(Job.HELPER)))

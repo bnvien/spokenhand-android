@@ -1978,7 +1978,7 @@ SETUP = ("AI Models", "Memory", "History", "Skills", "Instructions", "Shortcuts"
 
 BOXES = {
     "Planner": "The AI that works out the steps on your phone and does them.",
-    "Researcher": "The AI that looks things up on the web for the planner. It uses high effort for deep questions and low effort for quick ones.",
+    "Researcher": "The AI that looks things up on the web for the planner.",
     "Helper": "The AI for small jobs in the background: it finds pictures, sums up long conversations, and sorts what you add while a task is running. It uses low effort.",
     "Decision model": "A very small AI that answers through the Decisions API of OpenAI or Google. It reads each request, the name of the open app and the names of your apps. In a call it reads your words as you speak. "
                       "It picks the skills the planner needs and recognizes simple requests, which your phone then does right away.",
@@ -2059,14 +2059,15 @@ def model_scenes():
     ultra = "Ultrafast\n$6 in · $0.30 cached · $30 out"
     deep = "\nAbout $0.37 for a deep question"
     fast = "Fast\n$4 in · $0.20 cached · $20 out"
-    check("models: the researcher's words", box("Researcher", said) == ["Researcher", BOXES["Researcher"], "Model", "GPT-6.2 Sol", "Speed", SPEEDS, ultra + deep], box("Researcher", said))
+    effort = ["Effort", "Higher effort thinks longer before it answers."]
+    check("models: the researcher's words", box("Researcher", said) == ["Researcher", BOXES["Researcher"], "Model", "GPT-6.2 Sol", "Speed", SPEEDS, ultra + deep, *effort, "Medium"], box("Researcher", said))
     check("models: the helper's words", box("Helper", said) == ["Helper", BOXES["Helper"], "Model", "GPT-6.2 Sol", "Speed", SPEEDS, fast], box("Helper", said))
     check("models: the decision model's words", box("Decision model", said) == ["Decision model", BOXES["Decision model"], "Model", "OpenAI Decisions API"], box("Decision model", said))
     check("models: the planner's words", box("Planner", said)[:3] == ["Planner", BOXES["Planner"], "Model"] and "Effort" in box("Planner", said), box("Planner", said))
     check("models: the listener for Stop is named", box(ON_PHONE[0], said) == [*ON_PHONE], box(ON_PHONE[0], said))
     sol = "gpt-6.2-sol"
     now = models()
-    check("models: whoever has chosen nothing", (now["deep"], now["light"], now["pictures"], now["helper"]) == (f"{sol}/ultrafast/high", f"{sol}/ultrafast/low", f"{sol}/fast/low", f"{sol}/fast"), now)
+    check("models: whoever has chosen nothing", (now["deep"], now["light"], now["pictures"], now["helper"]) == (f"{sol}/ultrafast/medium", f"{sol}/ultrafast/medium", f"{sol}/fast/low", f"{sol}/fast"), now)
     seen("m1")
 
     # The decision model: its company is named, its key is asked for, and the screen stays shared.
@@ -2103,8 +2104,10 @@ def model_scenes():
     offered = choose("Researcher", ultra + deep, fast + "\nAbout $0.26 for a deep question")
     check("models: three speeds with their prices", offered == [ultra + deep, fast + "\nAbout $0.26 for a deep question", "Regular\n$2 in · $0.10 cached · $10 out\nAbout $0.16 for a deep question"], offered)
     now = models()
-    check("models: the speed counts for deep and quick questions, not for the helper", (now["deep"], now["light"], now["pictures"]) == (f"{sol}/fast/high", f"{sol}/fast/low", f"{sol}/fast/low"), now)
+    check("models: the speed counts for deep and quick questions, not for the helper", (now["deep"], now["light"], now["pictures"]) == (f"{sol}/fast/medium", f"{sol}/fast/medium", f"{sol}/fast/low"), now)
 
+    offered = choose("Researcher", "Medium", "High")
+    check("models: three efforts", offered == ["Low", "Medium", "High"], offered)
     offered = choose("Researcher", "GPT-6.2 Sol", "Claude Opus 5.6")
     check("models: two researchers", offered == ["GPT-6.2 Sol", "Claude Opus 5.6"], offered)
     asked = words_on()
@@ -2113,8 +2116,8 @@ def model_scenes():
     press("Use researcher")
     now, said = models(), words_on()
     opus = "claude-opus-5-6/default"
-    check("models: Claude looks things up, and pictures stay with the helper", (now["deep"], now["light"], now["pictures"], now["helper"]) == (f"{opus}/high", f"{opus}/low", f"{sol}/fast/low", f"{sol}/fast"), now)
-    check("models: Claude has one speed and says so", box("Researcher", said)[3:] == ["Claude Opus 5.6", "Speed", ONE_SPEED, "Regular\n$4 in · $0.20 cached · $20 out\nAbout $0.42 for a deep question"], box("Researcher", said))
+    check("models: Claude looks things up, and pictures stay with the helper", (now["deep"], now["light"], now["pictures"], now["helper"]) == (f"{opus}/high", f"{opus}/high", f"{sol}/fast/low", f"{sol}/fast"), now)
+    check("models: Claude has one speed and says so", box("Researcher", said)[3:] == ["Claude Opus 5.6", "Speed", ONE_SPEED, "Regular\n$4 in · $0.20 cached · $20 out\nAbout $0.42 for a deep question", *effort, "High"], box("Researcher", said))
     check("models: its key is asked for, and sharing the screen stays as it was", said[said.index("Anthropic") + 1] == "Missing" and "Save on this phone" in said and now["share"] == "true" and "Allow screen sharing in Permissions." not in said, now)
     bring("Researcher", BOXES["Researcher"])
     picture("m3-claude")
@@ -2126,6 +2129,7 @@ def model_scenes():
     kill()
     opened()
     check("models: the choice outlives a restart of the app", models()["deep"] == f"{opus}/high" and "Claude Opus 5.6" in box("Researcher"), models())
+    choose("Researcher", "High", "Low")
     choose("Researcher", "Claude Opus 5.6", "GPT-6.2 Sol")
     press("Use researcher")
     check("models: back with Sol, at the speed it had", models()["light"] == f"{sol}/fast/low", models())
@@ -2136,6 +2140,9 @@ def model_scenes():
         turned(turn)
         opened()
         seen(f"m4-{name}")
+        if PICTURES:
+            bring("Researcher", "Effort")
+            picture(f"effort-{name}")
     check("models: large letters lose no words", box("Helper") == ["Helper", BOXES["Helper"], "Model", "GPT-6.2 Sol", "Speed", SPEEDS, fast], box("Helper"))
     check("models: nor of the decision model", box("Decision model") == ["Decision model", BOXES["Decision model"], "Model", "OpenAI Decisions API"], box("Decision model"))
     turned(looks)
@@ -4377,6 +4384,7 @@ def main():
     parser.add_argument("--typed", action="store_true", help="only typing while an answer is on its way")
     parser.add_argument("--repairs", action="store_true", help="only what comes in between: a fold while sending, a second tap, a long chat, lent photos, a deleted message, a call, a text too long")
     parser.add_argument("--voice", action="store_true", help="only speaking up while the voice talks")
+    parser.add_argument("--zoom", action="store_true", help="pinch a drawing with and without a panel")
     parser.add_argument("--early", action="store_true", help="only an app that is opened while the owner is still speaking")
     parser.add_argument("--web", action="store_true", help="only pictures from the web")
     parser.add_argument("--files", action="store_true", help="only files on a message")
@@ -4406,7 +4414,7 @@ def main():
                        env=dict(os.environ, AIRHAND_CHAT_HEADERS=recordings))
         return
     # Without a part, everything runs. Parts can run on several labs at the same time.
-    only = [name for name in ("main", "page", "search", "typed", "repairs", "voice", "early", "web", "files", "setup", "models", "first", "name", "lists", "shop", "skills", "instructions", "map", "maps", "press", "stay", "several", "owner", "in_step", "goodbye") if getattr(args, name) not in (None, False)]
+    only = [name for name in ("main", "page", "search", "typed", "repairs", "voice", "zoom", "early", "web", "files", "setup", "models", "first", "name", "lists", "shop", "skills", "instructions", "map", "maps", "press", "stay", "several", "owner", "in_step", "goodbye") if getattr(args, name) not in (None, False)]
     PICTURES = args.pictures
     if PICTURES:
         PICTURES.mkdir(parents=True, exist_ok=True)
@@ -4430,6 +4438,17 @@ def main():
         # The lab counts as a phone with a keyboard of its own. The one on the screen has to come all the same.
         shell(f"pm grant {APP} android.permission.RECORD_AUDIO; settings put secure show_ime_with_hard_keyboard 1")
         service()
+        if args.zoom:
+            for part, extra in (("plain", ""), ("panel", "--ez panel true")):
+                adb("logcat", "-c")
+                shell(f"am start -W -S -n dev.airhand.lab/.MovingActivity --ei towns 0 --ez still true {extra}")
+                wait(lambda: "MovingActivity" in focus() and "Splash Screen" not in shell("dumpsys window windows"))
+                picture(f"zoom-{part}-before")
+                result = answer("zoom-lab", "zoom-lab")
+                picture(f"zoom-{part}-after")
+                events = adb("logcat", "-d", "-v", "raw", "-s", "AirhandLabPage")
+                check(f"zoom {part}: scale decreased without a press", "scale=0." in events and "panel pressed" not in events, events)
+                check(f"zoom {part}: picture alone verified the change", result == "Changed same=true", result)
         if args.page:
             shell("input keyevent WAKEUP; wm dismiss-keyguard")
             looks()

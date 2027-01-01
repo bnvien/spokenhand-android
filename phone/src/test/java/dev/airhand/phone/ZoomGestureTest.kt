@@ -7,6 +7,52 @@ class ZoomGestureTest {
     private val page = ScreenView("viewer", "Viewer",
         listOf(ScreenItem(1, "list", scrollable = true, area = listOf(0, 0, 1000, 1000))), window = "viewer#1")
 
+    @Test fun aTappablePhotoCanBePinchedWithOrWithoutEdgeButtons() {
+        val photo = ScreenItem(1, "image", tappable = true, area = listOf(0, 0, 1000, 1000))
+        val edges = listOf(ScreenItem(2, "button", tappable = true, area = listOf(0, 0, 1000, 200)),
+            ScreenItem(3, "button", tappable = true, area = listOf(0, 800, 1000, 1000)))
+        for (direction in ZoomDirection.entries) for (buttons in listOf(emptyList(), edges)) {
+            val view = page.copy(items = listOf(photo) + buttons)
+            val (up, down) = checkNotNull(ZoomGesture.plan(view, direction, 1000, 1000, 10))
+            for (y in listOf(up.start, up.end, down.start, down.end)) assertTrue(y in 211..789)
+        }
+        val button = photo.copy(role = "button")
+        assertNull(ZoomGesture.plan(page.copy(items = listOf(button)), ZoomDirection.OUT, 1000, 1000, 10))
+    }
+
+    @Test fun bothStrokesClearAFullWidthPanelAndTheOppositeToolbar() {
+        for (direction in ZoomDirection.entries) for (above in listOf(true, false)) {
+            val free = if (above) 100..480 else 520..900
+            val items = listOf(ScreenItem(1, "button", area = listOf(0, 0, 1000, free.first)),
+                ScreenItem(2, "button", area = listOf(0, free.last, 1000, 1000)))
+            val (up, down) = checkNotNull(ZoomGesture.plan(page.copy(items = items), direction, 1200, 1000, 10))
+            for (y in listOf(up.start, up.end, down.start, down.end)) assertTrue(y in free.first + 11 until free.last - 10)
+            assertTrue(kotlin.math.abs(up.endX - up.x) >= 30)
+            assertEquals(direction == ZoomDirection.IN, down.endX - up.endX > down.x - up.x)
+        }
+    }
+
+    @Test fun onlyABroadChangeThatSettlesInTheSameWindowCounts() {
+        val size = 1200 to 1000
+        fun frame(at: Long, colour: (Int) -> Int) = FrameStamp(at, IntArray(48 * 48, colour), size)
+        val before = page.copy(frame = frame(100) { 0 })
+        val after = page.copy(frame = frame(500) { 0x4080ff })
+        assertTrue(ZoomGesture.changed(before, after) { at -> frame(at) { 0x4080ff } })
+        assertFalse(ZoomGesture.changed(before, after) { at -> frame(at) { 0xff8040 } }) // video
+        assertFalse(ZoomGesture.changed(before, after) { after.frame }) // same capture
+        assertFalse(ZoomGesture.changed(before, after) { null })
+        fun unproved(now: ScreenView) = assertFalse(ZoomGesture.changed(before, now) { error("No second capture needed") })
+        unproved(after.copy(frame = frame(500) { if (it in 100..110) 0xffffff else 0 })) // moving dot
+        unproved(after.copy(frame = frame(500) { 0x101010 })) // slight fade
+        unproved(after.copy(window = "viewer#2"))
+        unproved(after.copy(frame = after.frame!!.late()))
+        unproved(after.copy(imageBlock = PictureBlock.PRIVATE))
+        unproved(page)
+        val left = before.copy(front = listOf(0, 0, 600, 1000))
+        val rightChanged = left.copy(frame = frame(500) { if (it % 48 >= 24) 0xffffff else 0 })
+        assertFalse(ZoomGesture.changed(left, rightChanged) { error("Other side only") })
+    }
+
     @Test fun fingersMirrorOneAnotherAndNeverCross() {
         for (w in listOf(360, 900, 1080, 1812, 2176, 2400)) for (h in listOf(640, 1080, 1812, 2176, 2400)) {
             for (direction in ZoomDirection.entries) {

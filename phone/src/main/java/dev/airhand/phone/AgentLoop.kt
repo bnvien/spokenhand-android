@@ -2193,6 +2193,10 @@ internal class AgentLoop(
                 decision.effect == Effect.COMMIT -> "Final step attempted. Verify the result. Do not repeat it."
                 act is Act.Swipe -> if (changed) "Swiped. The screen changed: check what came. From a side edge Android may have gone Back instead; then say so or return, and go on only from what is there now."
                     else "Swiped, but the readable text is the same. Check the picture. If nothing came, do not repeat this swipe: try the place a little differently once, or say so."
+                act is Act.Zoom && result is Done.Changed && result.report.isNotEmpty() -> {
+                    visits.remove(key) // The words alone would make this look like a repeated screen.
+                    result.report
+                }
                 act is Act.Zoom -> "Zoom gesture dispatched. Check scale. Do not repeat to verify it."
                 act is Act.ScrollBy -> PreciseScroll.report(act, view, after)
                 !changed && act is Act.Scroll && (act.direction == Direction.LEFT || act.direction == Direction.RIGHT) ->
