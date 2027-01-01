@@ -4,6 +4,10 @@ Newest first.
 
 ## Unreleased
 
+When you ask for a quick fact, SpokenHand can now say the answer as soon as it finds a source.
+
+## 4.25.0 — December 31, 2026
+
 - In Setup under AI Models, you can choose how long the researcher thinks. Your choice applies to the next question, even during a call.
 - The planner asks for one search for a quick fact and up to three for everyday questions. It asks for up to six when you want thorough research or a wrong answer could be costly.
 - SpokenHand now keeps quick answers and their sources when it searches more than once.
