@@ -2,7 +2,7 @@
 
 Newest first.
 
-## Unreleased
+## 4.27.4 — January 1, 2027
 
 "Swipe right" on an app's first page opens its side menu again, also in apps that offer to turn the page there and then don't.
 
