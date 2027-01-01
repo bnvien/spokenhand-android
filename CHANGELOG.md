@@ -2,6 +2,10 @@
 
 Newest first.
 
+## Unreleased
+
+- The planner can now look things up on the web as it works. For example, it can check when a library closes and put the time in a message.
+
 ## 4.26.0 — December 31, 2026
 
 - SpokenHand can now answer a quick question as soon as it finds the fact.
