@@ -54,6 +54,22 @@ class HostedSearchTest {
         assertEquals(2, LightResearcher.evidence(data)?.links?.size)
     }
 
+    @Test fun quickAnswerKeepsSourcesFromEveryCompletedSearch() {
+        val data = checkNotNull(EngineJson.read("""{"status":"completed","output":[
+            {"type":"web_search_call","status":"completed","action":{"sources":[
+                {"url":"https://one.example/"},{"url":"https://two.example/"}]}},
+            {"type":"web_search_call","status":"searching","action":{"sources":[{"url":"https://unused.example/"}]}},
+            {"type":"web_search_call","status":"completed","action":{"sources":[{"url":"https://three.example/"}]}},
+            {"type":"message","content":[{"type":"output_text","text":"Eight hours."}]}]}"""))
+        val answer = checkNotNull(LightResearcher.evidence(data))
+        assertEquals("Eight hours.", answer.text)
+        assertFalse(answer.inline)
+        assertEquals(listOf("one.example", "two.example", "three.example"), answer.links.keys.map { it.host })
+        val long = EngineJson.write(data).replace("one.example/", "one.example/" + "a".repeat(1600))
+        val shorter = checkNotNull(LightResearcher.evidence(checkNotNull(EngineJson.read(long))))
+        assertEquals(listOf("two.example", "three.example"), shorter.links.keys.map { it.host })
+    }
+
     private fun response(parts: String, status: String = "completed") = checkNotNull(EngineJson.read("""
         {"status":"completed","output":[
         {"type":"web_search_call","status":"$status","action":{"sources":[
