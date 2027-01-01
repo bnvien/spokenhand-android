@@ -932,10 +932,14 @@ internal object AgentGate {
         // In a short chat there need not be a scrollable list. Require an actual
         // title/heading or a control alongside the label in the top bar in that case.
         fun explicit(item: ScreenItem) = item.role == "heading" || titleId.matches(controlId(item))
+        // A list can extend behind the bar. Its children move with it, the title does not.
+        val barEnd = pane?.get(1)?.let { top ->
+            if (lists.any { it.area == pane && it.ref in view.listEntries.values }) maxOf(160, top) else top
+        } ?: anchor[1]
         val bar = view.items.filter {
             val box = it.area
-            box.validBox() && (box[1] < 160 || explicit(it)) &&
-                box[3] <= (pane?.get(1) ?: anchor[1]) && !it.editable
+            it.ref !in view.listEntries && box.validBox() && (box[1] < 160 || explicit(it)) &&
+                box[3] <= barEnd && !it.editable
         }
         fun besideControl(item: ScreenItem) = bar.any {
             it.role == "button" && lists.none { list -> list.area[1] > it.area[1] &&
@@ -970,7 +974,7 @@ internal object AgentGate {
                     presence.matches(Route.words(it.text)))
         }.map { if (identityDetail(it)) detailText(it) else it.text }
         val explicitDetails = view.items.filter { it !== title && identityDetail(it) && candidate(it) &&
-            it.area.validBox() && inPane(it.area) && it.area[3] <= (pane?.get(1) ?: anchor[1])
+            it.ref !in view.listEntries && it.area.validBox() && inPane(it.area) && it.area[3] <= barEnd
         }.map(::detailText)
         return Header(identities, (details + explicitDetails).distinct(), massText)
     }
@@ -1409,7 +1413,7 @@ internal object AgentGate {
         val details = if (kind == Kind.DELETE) rest.filter { it.role == "text" && !it.tappable }.map(::shown)
             else recipient?.details.orEmpty().ifEmpty {
                 if (!unnamed) emptyList() else rest.filter {
-                    !it.editable && !it.truncated && it.text.isNotBlank() &&
+                    it.ref !in view.listEntries && !it.editable && !it.truncated && it.text.isNotBlank() &&
                         (it.role == "heading" && it.area.isEmpty() || it.area.size == 4 && it.area[1] < 220)
                 }.map(::shown).take(8)
             }
