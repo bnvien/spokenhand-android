@@ -1217,24 +1217,7 @@
             "properties": {
               "op": {
                 "type": "string",
-                "const": "AskLightResearcher"
-              },
-              "query": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "op",
-              "query"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "op": {
-                "type": "string",
-                "const": "AskDeepResearcher"
+                "const": "Research"
               },
               "query": {
                 "type": "string"
@@ -1277,8 +1260,13 @@
                   }
                 ]
               },
-              "thorough": {
-                "type": "boolean"
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "quick",
+                  "standard",
+                  "thorough"
+                ]
               },
               "answer": {
                 "type": "boolean"
@@ -1289,7 +1277,7 @@
               "query",
               "facts",
               "picture",
-              "thorough",
+              "kind",
               "answer"
             ],
             "additionalProperties": false

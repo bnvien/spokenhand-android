@@ -112,14 +112,16 @@ class ChatTextTest {
         assertEquals("Sky Cost: $12", ChatText.around("Kit|Cost\n---|---\nSky|$12", "cost"))
     }
 
-    @Test fun theOverlayKeepsOnlyTrustedLinksWithTheirNewPositions() {
-        val good = java.net.URI("https://kite.test/a_(b)")
-        val display = AnswerCard("# Flight\n**[Article]($good)** *today* [other](https://other.test)", listOf(good)).display()
-        assertEquals("Flight\nkite.test today other", display.body)
-        val link = display.links.single()
-        assertEquals("kite.test", display.body.substring(link.start, link.end))
-        assertEquals(good, link.uri)
-        assertEquals("today", display.body.substring(display.form.italic.single()))
+    @Test fun onlyNewResearchLosesCitationsAndKeepsFormatting() {
+        val link = "https://kite.test/a_(b)"
+        val raw = "# Flight\n**[Article]($link)** *today* ([kite.test]($link))"
+        val answer = ChatText.of(ChatText.withoutCitations(raw))
+        assertEquals("Flight\nArticle today", answer.text)
+        assertEquals("today", answer.text.substring(answer.italic.single()))
+        assertTrue(answer.links.isEmpty())
+        // A saved answer and an explicitly requested link still open as written.
+        assertEquals(listOf(link, link), ChatText.of(raw).links.map { it.second })
+        assertEquals(link, ChatText.of("[Article]($link)").links.single().second)
     }
 
     @Test fun rollingCaptionsWaitForClosingMarks() {

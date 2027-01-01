@@ -63,7 +63,7 @@ class SpokenStepTest {
         // What the web was asked or found.
         for (note in listOf("Scrolling to the T31i listing", "Checking runner-up: Novi Bud 4", "Opening the Novi Bud 4 page", "Looking for the HF-210"))
             assertEquals(note, digits(note, searched = found))
-        assertEquals("Reading tests of the Novi Bud 4", digits("Reading tests of the Novi Bud 4", act = Act.AskLightResearcher("Is the Novi Bud 4 good for trains?")))
+        assertEquals("Reading tests of the Novi Bud 4", digits("Reading tests of the Novi Bud 4", act = Act.Research("Is the Novi Bud 4 good for trains?", kind = ResearchKind.QUICK, answer = false)))
         // Nobody said it: in doubt the general line.
         assertNull(digits("Opening the Novi Bud 5", "How about the Novi Bud 4", found))
         assertNull(digits("Opening the Novi Bud 4"))

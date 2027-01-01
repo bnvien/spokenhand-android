@@ -26,7 +26,7 @@ class ResearchPictureTest {
     private val overview = byteArrayOf(3, 4)
     private val pixels = "unique image payload".toByteArray()
     private val collect = PhoneResearch.Selection("collect", "", emptyList())
-    private val deep = Act.AskDeepResearcher("What is shown?", "Public background")
+    private val deep = Act.Research("What is shown?", "Public background")
     private val screen = deep.copy(picture = ResearchPicture())
     private val crop = deep.copy(picture = ResearchPicture(area))
     private val body = "The answer and all its details."
@@ -41,8 +41,8 @@ class ResearchPictureTest {
 
     @Test fun strictSelectionOnlyForResearchWithAnImage() {
         assertTrue("when words would lose what the picture shows" in Skills.named("research")!!.text && "picture" in LineWire.schema.toString())
-        val fields = mapOf("op" to "AskDeepResearcher", "query" to deep.query, "facts" to deep.facts)
-        fun parse(value: Any, act: Map<String, String> = fields) = AgentWire.batch(listOf(mapOf(
+        val fields = mapOf("op" to "Research", "query" to deep.query, "facts" to deep.facts, "kind" to "standard", "answer" to true)
+        fun parse(value: Any, act: Map<String, Any> = fields) = AgentWire.batch(listOf(mapOf(
             "act" to act + ("picture" to value), "note" to "Looking", "effect" to "NONE")), research = collect).act
         val box = mapOf("left" to 100, "top" to 200, "right" to 800, "bottom" to 900)
         assertEquals(deep, parse("none"))
@@ -52,7 +52,7 @@ class ResearchPictureTest {
             box + ("top" to -1), box + ("left" to 0.1), box + ("bottom" to 1001), box + ("right" to 100)))
             assertThrows(IllegalArgumentException::class.java) { parse(bad) }
         assertThrows(IllegalArgumentException::class.java) {
-            parse("screen", mapOf("op" to "AskLightResearcher", "query" to deep.query))
+            parse("screen", fields + mapOf("kind" to "quick", "facts" to ""))
         }
     }
 
@@ -73,13 +73,13 @@ class ResearchPictureTest {
         }
         val engine = deep.engine.copy(model = deep.engine.model.copy(images = false))
         assertThrows(IllegalArgumentException::class.java) { HostedSearch.request(screen, engine, overview) }
-        for (step in listOf(Act.AskLightResearcher("Question"), deep))
+        for (step in listOf(Act.Research("Question", kind = ResearchKind.QUICK, answer = false), deep))
             assertThrows(IllegalArgumentException::class.java) { HostedSearch.request(step, picture = pixels) }
         for (bad in listOf(ByteArray(0), ByteArray(AgentBudget.IMAGE_BYTES + 1)))
             assertThrows(IllegalArgumentException::class.java) { HostedSearch.request(screen, picture = bad) }
     }
 
-    private inner class Script(val act: Act.AskDeepResearcher, val initial: ScreenView = page) : Hands, Brain {
+    private inner class Script(val act: Act.Research, val initial: ScreenView = page) : Hands, Brain {
         override val info = OpenAiProfile.info("openai-sol-low")
         val access = AccessWindow.agent({ 0L }) { true }
         var fresh: ScreenView? = capture(overview)
@@ -99,7 +99,7 @@ class ResearchPictureTest {
             if (image == null) searches += null
             beforeWrite()
             upload.writeTo(sent, scope)
-            WebEvidence("Result", emptyMap(), draft = DeepResearcherDraft("Answer.", body, false))
+            WebEvidence("Result", emptyMap(), draft = DeepResearcherDraft("Answer.", body, false), searched = false)
         })
         override fun apps() = emptyList<String>()
         override fun observe() = initial

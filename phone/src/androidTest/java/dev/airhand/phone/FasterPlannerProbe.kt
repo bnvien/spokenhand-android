@@ -454,11 +454,11 @@ internal class FasterPlannerProbe(private val host: Instrumentation, private val
         // What the researcher found, written out beforehand: the lab's own products are in no real test.
         script.optString("findings").takeIf { it.isNotEmpty() }?.let { told ->
             PhoneService.testSearch = { step, scope, _ ->
-                val end = SystemClock.elapsedRealtime() + if (step is Act.AskDeepResearcher) 6_000 else 2_000
+                val end = SystemClock.elapsedRealtime() + if (step.detailed) 6_000 else 2_000
                 while (scope.active() && SystemClock.elapsedRealtime() < end) Thread.sleep(50)
-                mark("RESEARCH", "deep" to (step is Act.AskDeepResearcher), "query" to step.query)
+                mark("RESEARCH", "deep" to step.detailed, "query" to step.query)
                 val from = mapOf(java.net.URI("https://example.org/tests") to "example.org")
-                if (step is Act.AskDeepResearcher) WebEvidence(told, from, draft = DeepResearcherDraft("The findings.", told, false)) else WebEvidence("Nothing more was found.", from)
+                if (step.detailed) WebEvidence(told, from, draft = DeepResearcherDraft("The findings.", told, false)) else WebEvidence("Nothing more was found.", from)
             }
         }
         if (script.optBoolean("typed")) return typed(said)
@@ -1168,7 +1168,7 @@ internal class FasterPlannerProbe(private val host: Instrumentation, private val
             }
             // As before: the planner's, and nothing of the old task goes on.
             PhoneService.testSearch = { _, _, _ -> Thread.sleep(4_000); WebEvidence("Paris.", mapOf(java.net.URI("https://example.org/atlas") to "Lab atlas")) }
-            scene("command: home during research", listOf(answer(step(op("AskLightResearcher", "query" to "capital of France")))) + List(6) { home }, start = "$busy 60000", thinking = 700) {
+            scene("command: home during research", listOf(answer(step(op("Research", "query" to "capital of France", "facts" to "", "picture" to "none", "kind" to "quick", "answer" to false)))) + List(6) { home }, start = "$busy 60000", thinking = 700) {
                 say("Look around for the capital of France")
                 var since = 0L
                 val said = during("Go home") { if (since == 0L && far.questions.size == 1) since = SystemClock.uptimeMillis(); since > 0 && SystemClock.uptimeMillis() - since > 1_700 }
@@ -1399,7 +1399,7 @@ internal class FasterPlannerProbe(private val host: Instrumentation, private val
             while (scope.active() && SystemClock.elapsedRealtime() < end) Thread.sleep(50)
             if (!scope.active()) throw java.io.IOException("cancelled")
             WebEvidence(findings, mapOf(java.net.URI("https://example.org/lamps") to "example.org"), draft = DeepResearcherDraft("The Harlow Arc 5 leads.", findings, false)) }
-        fun ask(query: String) = answer(step(op("AskDeepResearcher", "query" to query, "facts" to "", "picture" to "none", "thorough" to false, "answer" to false), note = "Reading lamp tests"))
+        fun ask(query: String) = answer(step(op("Research", "query" to query, "facts" to "", "picture" to "none", "kind" to "standard", "answer" to false), note = "Reading lamp tests"))
         fun search(name: String) = step(op("Type", "target" to target("Search Lab Bazaar", "field"), "text" to name, "submit" to true), note = "Looking for the first one")
         fun read(reach: String = "here") = step(op("ReadText", "target" to null, "reach" to reach, "part" to 1), note = "Reading the results")
         fun told(text: String) = step(op("Finish", "text" to text, "evidence" to "", "announce" to true, "photo" to ""))
@@ -1419,16 +1419,18 @@ internal class FasterPlannerProbe(private val host: Instrumentation, private val
         shop("research, then every entry of the product", listOf(opens("shopping", "research"), ask("Desk lamps for reading"),
             answer(store("The tests prefer the Harlow lamp")), answer(search("Harlow Arc 5")), answer(read()), answer(down()), answer(tap("HARLOW Arc-5 desk light (black)")),
             answer(put(lines), told("I'd take the Harlow Arc 5 from Nordlicht for 49 credits.")))) {
+            far.retryMovedType = true
             say("Find me a good desk lamp for reading, under 60 credits, in Lab Bazaar"); ended(90_000)
             expect("both skills in one answer, no new look for them", far.skills.containsAll(listOf("shopping", "research")) && "\"screen\"" !in words(1), far.skills)
             expect("asked once", asks == listOf("Desk lamps for reading"), asks)
             expect("the findings came back", findings in words(2), words(2).take(300))
             expect("the first finding is heard with the next step", "The tests prefer the Harlow lamp" in quiet.told, quiet.told)
-            val page = words(5)
+            val last = far.questions.lastIndex
+            val page = words(last - 2)
             for (entry in listOf("44 credits + 12 delivery", "52 credits, free delivery", "47 credits + 2 delivery", "31 credits + 3 delivery")) expect("the reading has $entry", entry in page)
             expect("the advertisement is marked", "Sponsored" in page)
             expect("one page of forty and more", Regex("1 to 10 of 4\\d results").containsMatchIn(page) && trace("results") == listOf("Harlow Arc 5, page 1"), trace("results"))
-            expect("the seller stands on its own page", "Sold by Nordlicht" in words(7), words(7).take(300))
+            expect("the seller stands on its own page", "Sold by Nordlicht" in words(last), words(last).take(300))
             expect("the pick stays open", trace("offer") == listOf("HARLOW Arc-5 desk light (black), Nordlicht") && ui.windows.mapNotNull { it.root }.any { it.packageName == "dev.airhand.lab" }, trace("offer"))
             expect("nothing in the basket", trace("basket").isEmpty())
             val bubble = phone.chat.page().orEmpty().mapNotNull { it.item }.lastOrNull { it.kind == ChatItem.Kind.FROM_CALL }
@@ -1452,6 +1454,7 @@ internal class FasterPlannerProbe(private val host: Instrumentation, private val
                 }
                 onUi { updates.begin("lab", UpdateLevel.NORMAL, introduced = true); updates.handedOver(); updates.sounding(began + 1_500) }
                 quiet.heard = { step -> main.post { updates.step(step) } }
+                far.retryMovedType = true
                 say("Find me a good desk lamp for reading in Lab Bazaar"); ended(150_000)
                 val end = SystemClock.elapsedRealtime()
                 for ((at, line) in heard) this@FasterPlannerProbe.lines += "  HEARD at ${(at - began) / 100 / 10.0} s: ${line.kind} ${line.words} ${line.seconds}"
@@ -1477,7 +1480,7 @@ internal class FasterPlannerProbe(private val host: Instrumentation, private val
         shop("the research fails and the store is still tried", listOf(ask("Desk lamps for reading"), answer(store("Looking in the store")), answer(told("Only the store was looked at."))),
             search = { step, _, _ -> asks += step.query; throw java.io.IOException("lost") }) {
             say("Find me a good desk lamp for reading in Lab Bazaar"); ended(60_000)
-            expect("it was told", "couldn" in words(1), words(1).take(300))
+            expect("it was told", "Research failed." in words(1), words(1).take(300))
             expect("and went on", state() == "FINISH" && acts().any { it.startsWith("OpenApp") }, "${state()} ${acts()}")
         }
         shop("the list with its filters, one page", listOf(answer(store("Opening the store")), answer(search("fan")), answer(tap("Filters")),
@@ -2928,7 +2931,7 @@ internal class FasterPlannerProbe(private val host: Instrumentation, private val
         // A web question over a password manager's page: asked and answered, and nothing of the page goes along.
         val lookedUp = CopyOnWriteArrayList<String>()
         PhoneService.testSearch = { act, _, picture -> lookedUp += act.query + (picture?.let { " WITH A PICTURE" } ?: ""); WebEvidence("Paris.", mapOf(java.net.URI("https://example.org/atlas") to "Lab atlas")) }
-        scene("closed page: a web question", listOf(answer(step(op("AskLightResearcher", "query" to "capital of France"))), answer(finish("Paris"))), start = ".PrivacyActivity --es page manager") {
+        scene("closed page: a web question", listOf(answer(step(op("Research", "query" to "capital of France", "facts" to "", "picture" to "none", "kind" to "quick", "answer" to false))), answer(finish("Paris"))), start = ".PrivacyActivity --es page manager") {
             onUi { quiet.host.spoken() }
             say("What is the capital of France"); ended()
             expect("answered", state() == "FINISH" && lookedUp == listOf("capital of France"), "${quiet.result?.summary} $lookedUp")

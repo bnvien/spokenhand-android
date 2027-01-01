@@ -92,7 +92,7 @@ class SkillsTest {
         assertEquals(emptySet<String>(), Skills.ALONG - operations)
         // Nothing that changes, asks or ends goes along with the names of skills.
         for (step in listOf("Finish", "Ask", "GiveUp", "Remember", "Forget", "PutInChat", "ShowPictures", "Copy", "Paste", "CopyReading", "ReplyNotification",
-            "AskDeepResearcher", "Control", "Lock", "Point")) assertFalse(step, step in Skills.ALONG)
+            "Research", "Control", "Lock", "Point")) assertFalse(step, step in Skills.ALONG)
     }
 
     /** What protects the owner stands in the basics, where every request has it. A skill does not speak of it at all, so it cannot weaken it. */
@@ -126,7 +126,7 @@ class SkillsTest {
      * beside the version before it, on Claude Sonnet 5.6 alone. Not tried: the words for all skills ahead. */
     @Test fun theTextsAreTheOnesThatWereTried() {
         val all = Skills.all.joinToString("\n") { "${it.needed}\n${it.text}" } + Skills.Way.entries.joinToString("\n") { Skills.way = it; Skills.now().menu }
-        assertEquals("c906c7f780a577e02372f5532d15916f3ab348fe5657f4d54a74984d00bd046a", MessageDigest.getInstance("SHA-256").digest(all.toByteArray()).joinToString("") { "%02x".format(it) })
+        assertEquals("717aadda1f57cf93e67b1debba64858462680ee0d7dafce978b53d61eb40192b", MessageDigest.getInstance("SHA-256").digest(all.toByteArray()).joinToString("") { "%02x".format(it) })
     }
 
     // ---- On the line
@@ -219,9 +219,30 @@ class SkillsTest {
         }
     }
 
+    @Test fun eitherPlannerCanAskForEveryKindWithoutOpeningASkill() {
+        for (profile in companies) for (kind in ResearchKind.entries) for (direct in listOf(false, true)) {
+            val request = step("""{"op":"Research","query":"Train fares","facts":"","picture":"none","kind":"${kind.wire}","answer":$direct}""")
+            val link = Link(answer(request))
+            assertEquals(Act.Research("Train fares", kind = kind, answer = direct), line(profile, link).Request().ask().act)
+            assertEquals(1, link.packets.size)
+        }
+    }
+
+    @Test fun researchCanBringFindingsAlongWithANewSkill() {
+        val research = step("""{"op":"Research","query":"Train fares","facts":"","picture":"none","kind":"standard","answer":false}""")
+        for (profile in companies) {
+            val link = Link(answer(research, skills = listOf("choosing")), answer(home))
+            val brain = line(profile, link).Request()
+            assertFalse((brain.ask().act as Act.Research).answer)
+            assertEquals(1, link.packets.size)
+            brain.ask(history = done)
+            assertTrue(told("choosing") in link.rules(1).single())
+        }
+    }
+
     @Test fun whatDoesMoreThanLookWaitsForTheRules() {
         for (more in listOf(put, copy, step("""{"op":"Finish","text":"Done","evidence":"","announce":true,"photo":""}"""),
-            step("""{"op":"AskDeepResearcher","query":"Tides","facts":"","picture":"none","thorough":false,"answer":true}"""), step("""{"op":"Tap","target":{"ref":1}}""", "COMMIT"))) {
+            step("""{"op":"Research","query":"Tides","facts":"","picture":"none","kind":"standard","answer":true}"""), step("""{"op":"Tap","target":{"ref":1}}""", "COMMIT"))) {
             val link = Link(answer(more, skills = listOf("copying")), answer(home))
             val early = Early()
             assertEquals(more, Act.Home, line(companies[0], link).Request().ask(early = early).act)
@@ -304,16 +325,16 @@ class SkillsTest {
         }
     }
 
-    /** What to buy. Research belongs to another skill, so both come together, and its findings come back for the store. */
+    /** What to buy. Shopping opens the research guidance and asks for findings for the store. */
     @Test fun shoppingBeginsWithResearchAndLosesNoQuestionToIt() {
         for (profile in companies) {
-            val ask = step("""{"op":"AskDeepResearcher","query":"Desk lamps for reading","facts":"","picture":"none","thorough":false,"answer":false}""")
+            val ask = step("""{"op":"Research","query":"Desk lamps for reading","facts":"","picture":"none","kind":"standard","answer":false}""")
             val link = Link(answer(skills = listOf("shopping", "research")), answer(ask))
             val brain = line(profile, link).Request()
             val decision = brain.ask()
-            assertEquals("Desk lamps for reading", (decision.act as Act.AskDeepResearcher).query)
+            assertEquals("Desk lamps for reading", (decision.act as Act.Research).query)
             // The findings come back to the planner, and the request goes on.
-            assertEquals("prepare", decision.research?.mode)
+            assertFalse(decision.act.answer)
             assertEquals(2, link.packets.size)
             val rules = link.rules(1).joinToString("\n")
             assertTrue(told("shopping") in rules && told("research") in rules)
@@ -450,10 +471,11 @@ class SkillsTest {
         val bare = Link(answer(skills = listOf("chat")), answer(put))
         assertEquals(Act.PutInChat("Tea"), line(companies[1], bare).Request().ask().act)
         assertTrue(bare.rules(1).isEmpty() && "You gave no step" in bare.data(1))
-        // A step whose skill is closed still brings the skill, if its rules are not there yet.
-        val research = step("""{"op":"AskDeepResearcher","query":"Tides","facts":"","picture":"none","thorough":false,"answer":true}""")
-        val closed = Link(answer(research), answer(research))
-        assertTrue(line(companies[1], closed).Request().ask().act is Act.AskDeepResearcher)
+        // An operation that belongs to a closed skill still brings that skill.
+        val show = step("""{"op":"ShowAnswer"}""")
+        val closed = Link(answer(show), answer(show))
+        val prior = view.copy(research = mapOf("answer_available" to true, "untrusted_answer" to "Tides"))
+        assertEquals("show", line(companies[1], closed).Request().ask(prior).research?.mode)
         assertTrue(told("research") in closed.rules(1).single())
         // Those that stand there do not count against the four, and what the phone opens comes as before.
         val names = listOf("memory", "copying", "pictures", "chat")

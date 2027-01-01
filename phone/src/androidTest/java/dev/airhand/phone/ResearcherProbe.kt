@@ -59,8 +59,8 @@ internal class ResearcherProbe(private val phone: PhoneApp, private val report: 
     private fun refused(status: Int, type: String) = FarEnd.Reply(status, EngineJson.write(mapOf("type" to "error", "error" to mapOf("type" to type, "message" to "made up"))))
 
     private fun claude() {
-        val deep = Act.AskDeepResearcher("How heavy is the lamp?")
-        val light = Act.AskLightResearcher("How heavy is the lamp?")
+        val deep = Act.Research("How heavy is the lamp?")
+        val light = Act.Research("How heavy is the lamp?", kind = ResearchKind.QUICK, answer = false)
         val good = FarEnd.Reply(200, sse(begins(), *search(0, "s1"), *results(1, "s1"), *says(2, "It weighs 2 kg.\nThe maker says 2 kg."), *ends("end_turn")))
         scene("claude_deep", deep, good) { it.answer?.draft?.summary == "It weighs 2 kg." && it.answer.links.values.toList() == listOf("lamps.example") && it.cost == once && it.held == 0L }
         scene("claude_paused", deep, FarEnd.Reply(200, sse(begins(), *search(0, "s1"), *results(1, "s1"), *search(2, "s2"), *ends("pause_turn"))),
@@ -99,8 +99,8 @@ internal class ResearcherProbe(private val phone: PhoneApp, private val report: 
     private fun tiers() = asked.map { body(it)["service_tier"] }
 
     private fun openAi() {
-        val deep = Act.AskDeepResearcher("How heavy is the lamp?")
-        val light = Act.AskLightResearcher("How heavy is the lamp?")
+        val deep = Act.Research("How heavy is the lamp?")
+        val light = Act.Research("How heavy is the lamp?", kind = ResearchKind.QUICK, answer = false)
         fun streamed(tier: String) = FarEnd.Reply(200, sse(mapOf("type" to "response.completed", "response" to sol(tier, "It weighs 2 kg.\nThe maker says 2 kg."))))
         scene("sol_busy", deep, busy(429), streamed("fast")) { it.answer?.draft?.summary == "It weighs 2 kg." && tiers() == listOf("ultrafast", "fast") && it.held == 0L && it.cost == (2_500L + 1_000) * 2 + 10_000 }
         scene("sol_busy_late", deep, FarEnd.Reply(200, sse(mapOf("type" to "error", "error" to mapOf("code" to "server_is_overloaded")))), streamed("fast")) { it.answer != null && tiers() == listOf("ultrafast", "fast") && it.held == 0L }

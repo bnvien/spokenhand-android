@@ -12,6 +12,19 @@ internal class PhoneResearch(
     /** Each excerpt as it is kept, for the record of what this request found. */
     private val onKept: (String) -> Unit = {}
 ) {
+    /** An offer on the voice thread must either finish before lookup returns or arrive too late. */
+    class FirstLine(private val current: () -> Boolean) {
+        private var closed = false
+        var sent: String? = null
+            private set
+
+        @Synchronized fun offer(line: String, speak: (String) -> Boolean) {
+            if (!closed && sent == null && current() && speak(line)) sent = line
+        }
+
+        @Synchronized fun close() { closed = true }
+    }
+
     data class Selection(val mode: String, val source: String, val refs: List<Int>)
     private data class Page(val label: String, val quote: String, val order: Int, val selection: String? = null,
                             val citations: List<java.net.URI> = emptyList(), val inline: Boolean = true)
@@ -36,13 +49,13 @@ internal class PhoneResearch(
     var released: ResearchRecord? = null
         private set
 
-    private var deep: WebEvidence? = null
-    val hasAnswer get() = deep != null
-    private var detailed: String? = null
+    private var direct: WebEvidence? = null
+    val hasAnswer get() = direct != null
+    private var wholeAnswer: String? = null
     /** The newest whole answer of a researcher, word for word: this request's, or the one before it. */
-    fun whole(): String? = detailed ?: previous?.answer
+    fun whole(): String? = wholeAnswer ?: previous?.answer
     /** What the public web was asked and what it answered, in this conversation. Nothing that was read on a page of the phone. */
-    val searched: List<String> get() = (previous?.searched.orEmpty() + listOfNotNull(detailed) +
+    val searched: List<String> get() = (previous?.searched.orEmpty() + listOfNotNull(wholeAnswer) +
         pages.entries.filter { it.key.web }.flatMap { listOf(it.key.name, it.value.quote) }).distinct().takeLast(12)
 
     class Rejected(val reason: String) : IllegalArgumentException(reason)
@@ -55,7 +68,13 @@ internal class PhoneResearch(
         put("previous_report", previous != null)
         if (previous?.card != null) put("answer_available", true)
         put("observed", pages.values.map { it.label })
-        if (!collecting && previous != null) put("untrusted_answer", previous.answer)
+        if (!collecting && previous != null) {
+            put("untrusted_answer", previous.answer)
+            previous.card?.let { card ->
+                val links = (card.citations + card.consulted).map { it.toString() }.filter { it.toByteArray().size <= 120 }.take(2)
+                if (links.isNotEmpty()) put("untrusted_links", links)
+            }
+        }
         if (collecting) {
             latestWeb?.let { put("untrusted_web", it.quote) }
             val sources = evidence().filter { it !== latestWeb }.map { it.quote }
@@ -88,7 +107,7 @@ internal class PhoneResearch(
 
     // A correction can retain evidence, but the old answer must never be released.
     fun invalidateAnswer() {
-        deep = null
+        direct = null
         released = null
     }
 
@@ -111,7 +130,7 @@ internal class PhoneResearch(
 
     fun close(success: Boolean) {
         if (!success) released = null
-        deep = null
+        direct = null
         clearEvidence()
         unique.clear()
     }
@@ -158,7 +177,7 @@ internal class PhoneResearch(
     /** Only full, visible screen labels. A model-supplied label is never evidence. */
     fun observe(view: ScreenView, selection: Selection, used: Int, retain: Boolean = true,
                 act: Act? = null) {
-        require(selection.mode in setOf("collect", "prepare"))
+        require(selection.mode == "collect")
         collecting = true
         fun reject(reason: String): Nothing {
             rejection = reason
@@ -214,8 +233,8 @@ internal class PhoneResearch(
     // Replacement cancels just this search. Hang-up and Stop close the root.
     @Volatile private var searching: AccessWindow? = null
     fun cancelSearch() = searching?.close()
-    fun lookup(step: Act.Lookup, used: Int, permit: AccessWindow, forDraft: Boolean = false,
-               picture: ResearchPicture.Attachment? = null, current: () -> Boolean): String {
+    fun lookup(step: Act.Lookup, used: Int, permit: AccessWindow,
+               picture: ResearchPicture.Attachment? = null, early: FirstLine? = null, current: () -> Boolean): String {
         val lookup = checkNotNull(search)
         check(collecting && used in 1..limit)
         invalidateAnswer()
@@ -224,7 +243,7 @@ internal class PhoneResearch(
         val pictures = step is Act.FindPictures
         if (pictures) { album?.close(); album = null }
         // An answer that ends the request takes no place among the sources.
-        if (if (pictures) { finds++; ++tries > FINDS } else (step !is Act.AskDeepResearcher || forDraft) && full(key)) return if (pictures) "Pictures were searched often enough. $NO_PICTURE" else "Web search skipped. Web source limit reached."
+        if (if (pictures) { finds++; ++tries > FINDS } else !step.answer && full(key)) return if (pictures) "Pictures were searched often enough. $NO_PICTURE" else "Web search skipped. Web source limit reached."
         if (!permit.renewAgent() || !current()) return "Web search cancelled."
         val scope = permit.child()
         permit.bind(scope::close)
@@ -238,8 +257,9 @@ internal class PhoneResearch(
         } catch (problem: Exception) {
             if (problem is Blocked && problem.over) throw problem
             if (pictures && (!permit.active() || !current())) { finds--; tries--; return "Web search cancelled." }
-            return if (pictures) "The search for pictures failed. $NO_PICTURE" else if (step is Act.AskDeepResearcher) "The Deep Researcher couldn’t finish the answer." else "Light Researcher failed. No web evidence saved."
+            return if (pictures) "The search for pictures failed. $NO_PICTURE" else "Research failed. No web evidence saved."
         } finally {
+            early?.close()
             searching = null
             permit.unbind()
             scope.close()
@@ -257,42 +277,47 @@ internal class PhoneResearch(
             latestWeb = Page("Pictures", clean("Pictures found, by their numbers | " + found.told), used)
             return "${found.size} pictures were found. They are numbered in the attached picture. ShowPictures puts those that clearly fit in the chat, here at most $wanted. If none does: $NO_PICTURE"
         }
-        val detailed = step is Act.AskDeepResearcher
-        result?.draft?.answer?.takeIf { it.isNotBlank() }?.let { this.detailed = it }
-        if (result == null || result.text.isBlank() || detailed != (result.draft != null)) return if (detailed) "I couldn’t get a usable detailed answer in time."
-            else "Light Researcher returned no usable answer."
-        if (detailed && !forDraft) {
-            deep = result
-            return "Deep Researcher answer ready."
+        if (result == null || !step.detailed && !result.searched || !LightResearcher.hasWords(ChatText.of(result.text))) return "Research returned no usable answer."
+        // Even a retry with a different first line must not speak a second summary.
+        val sent = early?.sent
+        if (sent != null && result.draft != null) {
+            val prefix = DeepResearcher.caveat(result.draft.partial)
+            direct = result.copy(draft = result.draft.copy(summary = prefix + sent))
+            wholeAnswer = result.draft.answer
+            return "Answer ready."
         }
-        val label = when {
-            detailed -> "Deep Researcher"
-            result.inline -> "Light Researcher: " + clean(result.links.values.first()).take(46)
-            result.links.isEmpty() -> "Light Researcher: no source given"
-            else -> "Light Researcher: consulted links only"
+        val draft = result.draft
+        if (draft != null && draft.answer.any(Char::isLetterOrDigit)) wholeAnswer = draft.answer
+        // An answer that needs rewording is still a finding, with its sources.
+        if (step.answer && step.detailed == (draft != null)) {
+            val ready = if (draft == null) LightResearcher.answer(result.text)
+                else draft.takeIf { it.answer.any(Char::isLetterOrDigit) && LightResearcher.speakable(it.summary) }
+            if (ready != null) {
+                direct = result.copy(draft = ready)
+                wholeAnswer = ready.answer
+                return "Answer ready."
+            }
         }
-        fun page(quote: String) = Page(label, clean(quote), used, citations = result.links.keys.toList(), inline = result.inline)
-        // Findings that name many sources keep their words. The list of addresses gives way first: the answer still shows them.
-        var page = page(result.quote).takeIf { !detailed || overflow(key, it) == null } ?: page("Deep Researcher | ${result.text}")
+        val label = if (result.cited) "Research: " + clean(result.links.values.first()).take(46) else "Research"
+        fun page(quote: String) = Page(label, clean(quote), used, citations = (result.links.keys + draft?.consulted.orEmpty()).toList(), inline = result.inline)
+        // Findings that name many sources keep their words. The list of addresses gives way first: the card still keeps them.
+        var page = page(result.quote).takeIf { draft == null || overflow(key, it) == null } ?: page("Research | ${result.text}")
         // Then their end, rather than all of them after minutes of work.
         var room = result.text.toByteArray().size
-        while (detailed && room > 500 && overflow(key, page) == "evidence_limit") {
+        while (draft != null && room > 500 && overflow(key, page) == "evidence_limit") {
             room = room * 9 / 10
-            page = page("Deep Researcher | ${FilePages.clip(result.text, room)} [Cut here: no more room.]")
+            page = page("Research | ${FilePages.clip(result.text, room)} [Cut here: no more room.]")
         }
-        if ((!detailed && page.quote.length > 1600) || overflow(key, page) != null)
+        if ((draft == null && page.quote.length > 1600) || overflow(key, page) != null)
             return "Web answer exceeded the evidence limit. No web evidence saved."
         save(key, page)
         latestWeb = page
-        return if (detailed) "Findings saved for the draft. See research.untrusted_web."
-            else if (result.inline) "Cited Light Researcher answer saved. See research.untrusted_web."
-            else if (result.links.isEmpty()) "Light Researcher answer saved. It gave no source, so name none. See research.untrusted_web."
-            else "Light Researcher answer saved with consulted links only. Check research.untrusted_web for gaps."
+        return "Findings saved. See research.untrusted_web."
     }
 
     /** Publish only after the loop has re-read the screen and checked the active turn. */
     fun answer(finish: Act.Finish?, recall: Boolean): String? {
-        val result = if (finish == null) deep else null
+        val result = if (finish == null) direct else null
         val detail = result?.draft
         val spoken = finish?.summary ?: detail?.summary ?: return null
         // Any length is shown whole. The voice gets a long one in parts ([ResearchSpeech.live]).

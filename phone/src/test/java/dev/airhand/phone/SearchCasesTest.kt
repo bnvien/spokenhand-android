@@ -49,17 +49,17 @@ class SearchCasesTest {
         planner("delegate", comparison)
         planner("fact", fact)
         for ((name, question) in mapOf("math" to math, "comparison" to comparison)) {
-            val step = Act.AskDeepResearcher(question)
+            val step = Act.Research(question)
             cases[name] = mapOf("body" to checkNotNull(EngineJson.read(HostedSearch.request(step))),
                 "timeout_ms" to step.engine.timeoutMs)
         }
         cases["separate"] = (cases["fact"] as Map<*, *>) - "options"
-        val picture = Act.AskDeepResearcher("Calculate the total units from the attached label using the shell.",
+        val picture = Act.Research("Calculate the total units from the attached label using the shell.",
             picture = ResearchPicture())
         cases["picture"] = mapOf("body" to checkNotNull(EngineJson.read(HostedSearch.request(picture, picture = label()))),
             "timeout_ms" to picture.engine.timeoutMs)
         assertEquals(16, cases.size)
-        assertTrue("AskDeepResearcher" in spec.toString() && "AskLightResearcher" in spec.toString())
+        assertTrue("Research" in spec.toString())
         System.getenv("AIRHAND_SEARCH_REPLAY")?.let { folder ->
             File(folder).listFiles()!!.filter { it.extension == "sse" }.forEach { file ->
                 val name = file.nameWithoutExtension
@@ -72,10 +72,10 @@ class SearchCasesTest {
                 } else {
                     val (step, ready, evidence) = replay(trace)
                     if (name.startsWith("plan-")) {
-                        val deep = step.act as Act.AskDeepResearcher
+                        val deep = step.act as Act.Research
                         val jpeg = File(folder, "$name.jpg").takeIf { it.exists() }?.readBytes()
                         val now = AgentWire.now()
-                        fun export(name: String, act: Act.AskDeepResearcher, bytes: ByteArray?) {
+                        fun export(name: String, act: Act.Research, bytes: ByteArray?) {
                             val body = HostedSearch.request(act, picture = bytes, now = now)
                             cases[name] = mapOf("body" to checkNotNull(EngineJson.read(body)), "timeout_ms" to act.engine.timeoutMs)
                         }
@@ -84,7 +84,7 @@ class SearchCasesTest {
                     }
                     if (name.startsWith("phone-")) assertTrue("missing first step", ready)
                     if (name == "separate") {
-                        val lookup = step.act as Act.AskLightResearcher
+                        val lookup = step.act as Act.Research
                         cases["lookup"] = mapOf("body" to checkNotNull(EngineJson.read(HostedSearch.request(lookup))),
                             "timeout_ms" to lookup.engine.timeoutMs)
                         val reply = File(folder, "lookup.json")

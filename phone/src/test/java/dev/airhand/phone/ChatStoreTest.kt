@@ -68,6 +68,13 @@ class ChatStoreTest {
     }
     private fun files() = File(folder, "outbox").list().orEmpty().toList()
 
+    @Test fun savedAnswersCanStillMentionBothFormerNames() {
+        val previous = item("AskLightResearcher and AskDeepResearcher", ChatItem.Kind.ANSWER).copy(research = true)
+        assertTrue(chat.add(previous))
+        now = process()
+        assertEquals(previous, chat.item(previous.key))
+    }
+
     @Test fun aTextWrittenOnALockedPhoneOutlivesTheAppAndIsReadAfterTheUnlock() {
         locked = true
         val names = item("Pebble lamp\nMeadow lantern\nHarbor Blue folding lamp")
@@ -126,6 +133,14 @@ class ChatStoreTest {
         assertFalse(chat.cancelled(asked.key))
         assertEquals(1, chat.page()!!.size)
         assertTrue(mark.key in forgotten)
+    }
+
+    @Test fun aSavedResearchAnswerKeepsItsOriginalLinks() {
+        val old = item("Noon.\n\n[example.org](https://example.org/hours)", ChatItem.Kind.ANSWER)
+        assertTrue(chat.add(old))
+        val saved = checkNotNull(process().second.item(old.key))
+        assertEquals(old.text, saved.text)
+        assertEquals("https://example.org/hours", ChatText.of(saved.text).links.single().second)
     }
 
     @Test fun anAnswerRemembersTheMessagesItTookIn() {
@@ -453,7 +468,7 @@ class ChatStoreTest {
             t.chat(row.key, row.owner, row.text, private = ChatScreen.private(row, of = chat::item))
         }
         assertEquals(3, t.size())
-        val packet = HostedSearch.request(Act.AskDeepResearcher("What is a kite?"), conversation = t.researchBlock())
+        val packet = HostedSearch.request(Act.Research("What is a kite?"), conversation = t.researchBlock())
         assertFalse("hyacinth" in packet)
         assertFalse("Old answer included in the research request", "marigold" in packet)
     }

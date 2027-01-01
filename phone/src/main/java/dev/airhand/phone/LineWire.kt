@@ -124,7 +124,7 @@ internal object LineWire {
 
     /** What the researchers found, and whether an earlier researched answer is there. Null when there is nothing. */
     fun research(view: ScreenView): Map<String, Any?>? = view.research?.filterKeys { it in RESEARCH }?.takeIf { it.isNotEmpty() }
-    private val RESEARCH = setOf("untrusted_web", "untrusted_sources", "untrusted_answer", "answer_available")
+    private val RESEARCH = setOf("untrusted_web", "untrusted_sources", "untrusted_answer", "untrusted_links", "answer_available")
 
     /** How many steps before the newest a new conversation is told about. */
     const val OLDER = 40
@@ -218,9 +218,11 @@ internal object LineWire {
     /** Whether a step may run. The planner has read the rules of its skill, or [fresh] names skills whose rules are on their way and the step
      * is one that may go with their names. */
     private fun allowed(step: Map<*, *>, open: Set<Skill>, fresh: List<Skill>, set: SkillSet): Boolean {
-        val op = (step["act"] as? Map<*, *>)?.get("op")
+        val act = step["act"] as? Map<*, *>
+        val op = act?.get("op")
         val known = Skills.of(op).let { it == null || it in open || it in fresh || set.stands(it) }
-        return known && (fresh.all(set::stands) || step["effect"] == "NONE" && op in Skills.ALONG)
+        val alongside = op in Skills.ALONG || op == "Research" && act["answer"] == false
+        return known && (fresh.all(set::stands) || step["effect"] == "NONE" && alongside)
     }
 
     /** Reserve the address for exactly one lookup and its call. The ordinary parser rejects it, even in a streamed first step.
@@ -260,7 +262,7 @@ internal object LineWire {
             // A step the phone checks itself and its ending in one answer, so no text is named ([AgentLoop.proved]). An ending to be
             // spoken may say more than that check shows: its steps run, and the planner looks before anything is said.
             val proved = act["op"] == "Finish" && (raw.getOrNull(i - 1)?.get("act") as? Map<*, *>)?.get("op") in PROVED
-            val most = when (act["op"]) { "Type", "CopyReading" -> 4_000; "AskDeepResearcher" -> ResearchSettings.deepResearcher.queryLimit
+            val most = when (act["op"]) { "Type", "CopyReading" -> 4_000; "Research" -> ResearchKind.parse(act["kind"]).engine.queryLimit
                 "PutInChat" -> Act.PutInChat.MOST
                 "Draw" -> Drawing.LENGTH
                 "Finish" -> if (shown.chat) CHAT_RESULT else if (final) WORDS else RESULT
@@ -333,7 +335,7 @@ internal object LineWire {
     private val LEAVES = setOf("Home", "OpenSettings", "Request", "Back")
     /** A result the planner must read, a gesture whose outcome it must see, or a question. Nothing goes with them, but ReadText may end an answer. */
     private val ALONE = setOf("Lock", "LongPress", "Zoom", "Swipe", "DragDrop", "DragTo", "FindContact", "ReadNotifications",
-        "ReplyNotification", "Recall", "Remember", "Forget", "SeePhoto", "ReadFile", "ReadText", "Ask", "GiveUp", "LookCloser", "AskLightResearcher", "AskDeepResearcher", "ShowAnswer", "FindPictures")
+        "ReplyNotification", "Recall", "Remember", "Forget", "SeePhoto", "ReadFile", "ReadText", "Ask", "GiveUp", "LookCloser", "Research", "ShowAnswer", "FindPictures")
 
     private fun check(steps: List<DescribedStep>) = try { together(steps) } catch (problem: IllegalArgumentException) {
         throw Unusable(Reason.BATCH, problem)
@@ -462,12 +464,7 @@ internal data class DescribedStep(val op: String, val act: Map<String, Any?>, va
                 require(effect == Effect.NONE && fields.size == 1)
                 Decision(Act.Finish("Here’s the answer.", ""), note, research = PhoneResearch.Selection("show", "", emptyList()))
             }
-            "AskLightResearcher", "FindPictures" -> parsed(PhoneResearch.Selection("collect", "", emptyList()))
-            "AskDeepResearcher" -> {
-                // Its answer is spoken and ends the request, or comes back to the planner as findings.
-                val direct = requireNotNull(fields.remove("answer") as? Boolean)
-                parsed(PhoneResearch.Selection(if (direct) "collect" else "prepare", "", emptyList()))
-            }
+            "Research", "FindPictures" -> parsed(PhoneResearch.Selection("collect", "", emptyList()))
             else -> AgentWire.parseChecked(mapOf("note" to note, "effect" to effect.name, "act" to fields), chat = from.chat)
         }
     }

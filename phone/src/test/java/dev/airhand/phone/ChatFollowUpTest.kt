@@ -90,9 +90,22 @@ class ChatFollowUpTest {
         assertTrue(ChatScreen.view(b.copy(photo = ""), earlier = listOf(a)).items.last().text.endsWith("It is attached."))
     }
 
+    @Test fun aTypedFactKeepsItsLinkOnlyForFollowUps() {
+        val brain = Script(listOf(Decision(Act.Research("Height", kind = ResearchKind.QUICK), "Looking",
+            research = PhoneResearch.Selection("collect", "", emptyList()))))
+        val link = java.net.URI("https://example.org/tower")
+        val research = PhoneResearch(search = { _, _, _ -> WebEvidence("330 metres, says [Tower Facts]($link).", mapOf(link to "Tower Facts")) })
+        val result = AgentLoop(brain, ChatHands(item("How tall?")), permit(), research = research).start("How tall?", "run")
+        assertEquals(1, brain.goals.size)
+        assertEquals("330 metres, says Tower Facts.", result.fullAnswer)
+        val card = checkNotNull(research.released?.card)
+        assertEquals(result.fullAnswer, card.text)
+        assertEquals(listOf(link.toString()), PhoneResearch(research.released).context()["untrusted_links"])
+    }
+
     @Test fun aSearchTellsItsNoteBeforeItBegins() {
         val told = mutableListOf<String>()
-        val brain = Script(listOf(Decision(Act.AskLightResearcher("lamps"), "Comparing the lamps", research = PhoneResearch.Selection("collect", "", emptyList())),
+        val brain = Script(listOf(Decision(Act.Research("lamps", kind = ResearchKind.QUICK, answer = false), "Comparing the lamps", research = PhoneResearch.Selection("collect", "", emptyList())),
             Decision(Act.Finish("Two", ""), "Answering", research = PhoneResearch.Selection("collect", "", emptyList()))))
         val research = PhoneResearch(search = { _, _, _ -> told += "search"; WebEvidence("Two lamps.", mapOf(java.net.URI("https://example.org/lamps") to "Lamp guide")) })
         val result = AgentLoop(brain, ChatHands(item("Lamps?")), permit(), research = research, onLookup = { told += it }).start("Lamps?", "run")

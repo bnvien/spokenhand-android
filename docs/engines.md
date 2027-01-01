@@ -14,14 +14,18 @@ The planner comes from OpenAI or Anthropic; hearing is Android's own on-device r
 
 ## How long a lookup can take
 
-The planner asks for one search for a quick fact, up to three for an everyday question and up to six for thorough research. It chooses thorough research when asked or when a mistake could be costly. The researcher gets the limit in words. A key also sends the provider’s tool limit. A ChatGPT subscription leaves that parameter out, so the model can go over the limit. A usable answer still counts.
+The planner chooses a search budget and who should use the result in one `Research` step. With `answer=true`, a supported answer goes straight to the voice or chat. With `answer=false`, the findings come back to the planner for another step, a choice or a final goodbye. A failed search or an empty answer goes back while there is time. A calculation can stand on its own. A web answer needs no citations. Once the voice has started a summary, it reports only a partial answer or a failure. The planner does not answer again.
+
+The chat and answer card leave out citations. The planner gets up to two short web addresses alongside the last answer for follow-ups. In a call it can put a requested link in the chat or open it with Android. In a typed conversation it can reply with the link. If it lacks the address, it can search again.
+
+The planner asks for one search for a quick fact, up to three for standard research and up to six for thorough research. It chooses thorough research when asked or when a mistake could be costly. The researcher gets the limit in words. A key also sends the provider’s tool limit. A ChatGPT subscription leaves that parameter out, so the model can go over the limit. A usable answer still counts.
 
 | Time allowed in seconds | Low | Medium | High |
 | --- | ---: | ---: | ---: |
 | Quick | 25 | 27 | 29 |
-| Everyday at Fast or Ultrafast | 60 | 70 | 80 |
+| Standard at Fast or Ultrafast | 60 | 70 | 80 |
 | Thorough at Fast or Ultrafast | 70 | 80 | 90 |
-| Everyday at Regular | 90 | 95 | 100 |
+| Standard at Regular | 90 | 95 | 100 |
 | Thorough at Regular | 100 | 105 | 110 |
 
 A quick lookup can be silent until it ends. Its deadline stays below the call’s 30 seconds without progress. Longer answers report progress as they arrive. Regular speed has taken 58 seconds, so even Low keeps the previous 90 seconds there and 60 at faster speeds. More thinking and more searches get extra time, within the two minutes of an access window. After a lost connection a longer lookup can start its allowance again once. A quick lookup gets only the time left.
@@ -34,7 +38,7 @@ A quick lookup can be silent until it ends. Its deadline stays below the call’
 ## Add a researcher or a helper
 
 1. Add a `SearchModel` with its title, prices, speeds and the room a question gets, and put it in the list of its `Job`. An OpenAI model needs nothing else.
-2. Another company as the researcher needs its request and a reader that puts its answer into the form of OpenAI's, as `ClaudeSearch.kt` does, and its address and key in `OpenAI.Company`. Limits, sources, the spoken first line, holds and the second try after a lost connection are shared. Then run the prepared answers: `am instrument -w -r -e case researchers` with `ResearcherProbe`.
+2. Another company as the researcher needs its request and a reader that puts its answer into the form of OpenAI's, as `ClaudeSearch.kt` does, and its address and key in `OpenAI.Company`. Limits, sources, holds and the second try after a lost connection are shared. During a call, Sol can send a short first line to the voice as soon as a newline arrives in a final assistant message marked `final_answer`. Claude waits for the full answer. Then run the prepared answers: `am instrument -w -r -e case researchers` with `ResearcherProbe`.
 
 ## Add a provider
 

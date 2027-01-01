@@ -183,7 +183,7 @@ class RequestLimitTest {
     @Test fun whatWasWrittenDownSurvivesANewConversationAfterAnyStep() {
         val read = """{"op":"ReadText","target":null,"reach":"here","part":1}"""
         val near = """{"op":"LookCloser","left":0,"top":0,"right":500,"bottom":500}"""
-        val web = """{"op":"AskLightResearcher","query":"kettle test"}"""
+        val web = """{"op":"Research","query":"kettle test","facts":"","picture":"none","kind":"quick","answer":false}"""
         val tap = """{"op":"Tap","target":{"ref":2}}"""
         for (profile in companies) for (second in listOf(tap, read, near, web)) {
             val pages = object : Hands by Pages() {
@@ -207,11 +207,11 @@ class RequestLimitTest {
     /** The other requests of the app: what each can carry at the most is far below the line. */
     @Test fun theOtherRequestsCannotReachTheLineEither() {
         // The researchers: the longest question, facts and conversation, and an area of the screen in full detail.
-        val deep = HostedSearch.request(Act.AskDeepResearcher("q".repeat(ResearchSettings.deepResearcher.queryLimit), "f".repeat(1_600)), conversation = "c".repeat(AgentBudget.CONVERSATION_BYTES))
+        val deep = HostedSearch.request(Act.Research("q".repeat(ResearchSettings.deepResearcher.queryLimit), "f".repeat(1_600)), conversation = "c".repeat(AgentBudget.CONVERSATION_BYTES))
         val own = deep.toByteArray().size + CloserLook.tokens(AgentBudget.CLOSER_PATCHES)
         assertTrue("$own", own < 100_000)
         // One question and its pages. The most seen until December 24, 2026 was 59,723.
-        assertTrue(HostedSearch.request(Act.AskLightResearcher("q".repeat(400))).toByteArray().size < 10_000)
+        assertTrue(HostedSearch.request(Act.Research("q".repeat(400), kind = ResearchKind.QUICK, answer = false)).toByteArray().size < 10_000)
         // The summary takes entries that pile up while it fails, so it is checked before it goes out.
         RequestLimit.check(RequestLimit.NEVER)
         assertThrows(Blocked::class.java) { RequestLimit.check(RequestLimit.NEVER + 1) }

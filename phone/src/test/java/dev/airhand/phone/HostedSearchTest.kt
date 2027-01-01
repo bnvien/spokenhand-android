@@ -4,9 +4,9 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class HostedSearchTest {
-    @Test fun onlyTheQueryGoesToOneHostedTool() {
-        val request = checkNotNull(EngineJson.read(HostedSearch.request(Act.AskLightResearcher("What is the weight?"))))
-        assertEquals("What is the weight?", request["input"])
+    @Test fun onlyTheQueryAndTimeGoToOneHostedTool() {
+        val request = checkNotNull(EngineJson.read(HostedSearch.request(Act.Research("What is the weight?", kind = ResearchKind.QUICK, answer = false))))
+        assertEquals(mapOf("question" to "What is the weight?"), EngineJson.read(request["input"] as String)!! - "now")
         assertEquals(listOf(mapOf("type" to "web_search", "search_context_size" to "low")), request["tools"])
         assertEquals("required", request["tool_choice"])
         assertEquals(listOf("web_search_call.action.sources"), request["include"])
@@ -18,9 +18,9 @@ class HostedSearchTest {
         assertEquals(Sol.MAX_OUTPUT, request["max_output_tokens"])
         assertEquals("light_researcher duration_ms=84 result_bytes=321 input_tokens=40 output_tokens=12 " +
             "reasoning_tokens=unknown searches=1 code_runs=0 result=cited tools=ok asked=default",
-            HostedSearch.timing(Act.AskLightResearcher("private"), 84, 321, mapOf("input_tokens" to 40, "output_tokens" to 12,
+            HostedSearch.timing(Act.Research("private", kind = ResearchKind.QUICK, answer = false), 84, 321, mapOf("input_tokens" to 40, "output_tokens" to 12,
                 "other" to 10), HostedSearch.Result.CITED, 1, 0, "ok"))
-        assertTrue(HostedSearch.timing(Act.AskLightResearcher("private"), 1, 0, emptyMap(), HostedSearch.Result.FAILED,
+        assertTrue(HostedSearch.timing(Act.Research("private", kind = ResearchKind.QUICK, answer = false), 1, 0, emptyMap(), HostedSearch.Result.FAILED,
             0, 0, "ok").contains("input_tokens=unknown"))
     }
 
@@ -34,12 +34,12 @@ class HostedSearchTest {
         for ((old, replacement) in listOf("completed" to "incomplete", "web_search_call" to "other",
                 "Eight hours." to " ")) assertNull(read(snippet.replace(old, replacement)))
         assertNull("A search that never completed", read(snippet.replace("\"web_search_call\",\"status\":\"completed\"", "\"web_search_call\",\"status\":\"failed\"")))
-        // No link, or none that can be shown: the answer stays and says that it has no source.
+        // No link, or none that can be shown: the answer stays.
         for ((old, replacement) in listOf("url_citation" to "other", "https://" to "file://", "https://" to "https://user@")) {
             val status = mutableListOf<HostedSearch.Result>()
             val answer = checkNotNull(LightResearcher.evidence(checkNotNull(EngineJson.read(snippet.replace(old, replacement)))) { status += it })
             assertEquals("Eight hours." to emptyMap<java.net.URI, String>(), answer.text to answer.links)
-            assertEquals("Light Researcher | Eight hours. | No source given.", answer.quote)
+            assertEquals("Research | Eight hours.", answer.quote)
             assertEquals(listOf(HostedSearch.Result.NO_LINKS), status)
         }
     }
@@ -96,7 +96,7 @@ class HostedSearchTest {
         val part = """{"type":"output_text","text":"Unknown. https://fake.example"}"""
         val answer = checkNotNull(LightResearcher.evidence(response(part)))
         assertFalse(answer.inline)
-        assertTrue("no inline attribution" in answer.quote)
+        assertTrue("Consulted links only" in answer.quote)
         assertEquals(listOf("consulted.example"), answer.links.keys.map { it.host })
         assertNull(LightResearcher.evidence(response(part, "searching")))
         assertNull(LightResearcher.evidence(response(part.replace("Unknown.", "x".repeat(1600)))))

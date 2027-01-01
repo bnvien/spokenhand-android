@@ -38,6 +38,15 @@ internal enum class Job(val key: String, val models: List<SearchModel>, private 
     val preselected get() = choice(null) { null }
 }
 
+internal enum class ResearchKind(val wire: String, val rules: String) {
+    QUICK("quick", LightResearcher.RULES), STANDARD("standard", DeepResearcher.RULES), THOROUGH("thorough", DeepResearcher.RULES);
+
+    val engine get() = ResearchSettings.engine(this)
+    companion object {
+        fun parse(value: Any?) = requireNotNull(entries.find { it.wire == value })
+    }
+}
+
 /** The researcher and the helper, whichever model plans. */
 internal object ResearchSettings {
     const val DEFAULT_EFFORT = "medium"
@@ -65,9 +74,10 @@ internal object ResearchSettings {
     }
 
     /** Keep each read and a fresh attempt within the same allowance as the whole answer. */
-    fun deep(thorough: Boolean): SearchEngine {
+    fun engine(kind: ResearchKind): SearchEngine {
+        if (kind == ResearchKind.QUICK) return lightResearcher
         val base = deepResearcher
-        if (!thorough) return base
+        if (kind == ResearchKind.STANDARD) return base
         val most = minOf(110_000L, base.timeoutMs + 10_000L)
         return base.copy(maxCalls = 6, timeoutMs = most, readMs = most.toInt(), againMs = most)
     }

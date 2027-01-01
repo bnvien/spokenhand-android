@@ -189,8 +189,10 @@ internal class ChatDesk(private val phone: PhoneApp) : ChatTurns.Host {
         // What stands in a file is nobody else's: a later search on the web is not told this answer.
         val private = context.privateRequest || files.isNotEmpty() || apart.isNotEmpty()
         return when (result.state) {
-            AgentState.FINISH -> if (result.pictures.isNotEmpty()) shown(run, result, private) else ChatTurns.Outcome(ChatItem.Kind.ANSWER, result.fullAnswer ?: result.detail?.text ?: result.summary,
-                result.spoken, result.fullAnswer != null, private)
+            AgentState.FINISH -> if (result.pictures.isNotEmpty()) shown(run, result, private) else {
+                val text = result.fullAnswer ?: result.detail?.text ?: result.summary
+                ChatTurns.Outcome(ChatItem.Kind.ANSWER, text, result.spoken, result.fullAnswer != null, private)
+            }
             AgentState.ASK -> ChatTurns.Outcome(ChatItem.Kind.ANSWER, result.summary, private = private)
             AgentState.STOPPED -> ChatTurns.Outcome(ChatItem.Kind.FAILED, STOPPED, stopped = true)
             // The loop's closing words are about steps on the phone. There were none.

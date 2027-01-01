@@ -29,8 +29,8 @@ class ResearchEligibilityTest {
     private fun save() = book.remember(PersonalFact("mom", contact.name, contact))
 
     private fun lookup(deep: Boolean, words: String = query, facts: String = ""): Decision {
-        val act = if (deep) mapOf("op" to "AskDeepResearcher", "query" to words, "facts" to facts)
-            else mapOf("op" to "AskLightResearcher", "query" to words)
+        val act = mapOf("op" to "Research", "query" to words, "facts" to facts, "picture" to "none",
+            "kind" to if (deep) "standard" else "quick", "answer" to deep)
         return AgentWire.batch(listOf(mapOf("note" to "Checking", "effect" to "NONE", "act" to act)), research = collect)
     }
 
@@ -72,8 +72,8 @@ class ResearchEligibilityTest {
                 assertTrue(scope.active())
                 assertNull(picture)
                 searches += checkNotNull(EngineJson.read(HostedSearch.request(step)))
-                if (step is Act.AskDeepResearcher) WebEvidence(result, emptyMap(), false,
-                    DeepResearcherDraft(result, result, false))
+                if (step.detailed) WebEvidence(result, emptyMap(), false,
+                    DeepResearcherDraft(result, result, false), searched = false)
                 else WebEvidence(result, mapOf(URI("https://example.org/mars") to "Observatory"))
             }
             val loop = AgentLoop(planner, this, AccessWindow.agent({ 0L }) { true }, approval, actions = memory.actions, research = research, thread = context::text, onAct = memory.thread::step)
@@ -101,11 +101,9 @@ class ResearchEligibilityTest {
             val common = setOf("model", "service_tier", "store", "reasoning", "max_output_tokens", "tools",
                 "max_tool_calls", "include", "instructions", "input")
             assertEquals(common + (if (deep) "stream" else "tool_choice"), sent.keys)
-            if (deep) {
-                val input = checkNotNull(EngineJson.read(sent["input"] as String))
-                java.time.OffsetDateTime.parse(input["now"] as String)
-                assertEquals(mapOf("question" to query, "untrusted_facts" to ""), input - "now")
-            } else assertEquals(query, sent["input"])
+            val input = checkNotNull(EngineJson.read(sent["input"] as String))
+            java.time.OffsetDateTime.parse(input["now"] as String)
+            assertEquals(if (deep) mapOf("question" to query, "untrusted_facts" to "") else mapOf("question" to query), input - "now")
             for (value in listOf(contact.name, contact.lookup, contact.number, "Private screen marker", "Prior marker", "Hidden note"))
                 assertFalse(value in sent.toString())
         }
@@ -121,7 +119,7 @@ class ResearchEligibilityTest {
         assertTrue("query is only the public question" in instructions)
         assertTrue("No private facts unless the request needs them, never credentials." in instructions)
         val schema = LineWire.schema.toString()
-        assertTrue("AskLightResearcher" in schema && "AskDeepResearcher" in schema)
+        assertTrue("Research" in schema)
         book.remember(PersonalFact("instruction", "Hidden note"))
         for (saved in listOf(false, true)) {
             if (saved) save()

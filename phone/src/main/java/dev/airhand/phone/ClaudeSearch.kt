@@ -27,7 +27,7 @@ internal object ClaudeSearch {
     /**
      * The search is called directly: run from code, as is the default, its results never reached the answer in the comparison. This model
      * cannot be made to use a tool. Asked for a well-known fact it left out the search (3 of 3), and [LightResearcher.evidence]
-     * refuses such an answer, because it has no source. So it is told to search.
+     * refuses such an answer, because no search ran. So it is told to search.
      */
     fun request(engine: SearchEngine, rules: String, words: String, mime: String? = null, picture: ByteArray? = null): Map<String, Any?> {
         require(engine.web && (mime == null) == (picture == null))

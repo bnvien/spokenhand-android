@@ -3580,6 +3580,89 @@ internal class LiveVoiceAgentTest : VoiceAudio, PlaybackPosition, VoiceAgentHost
         assertEquals(1, requests.size)
     }
 
+    @Test fun earlyLineSuppressesCheckInsAndOnlyTheDetailsFollowEvenAfterALock() {
+        for (how in UpdateLevel.entries) LiveVoiceAgentTest().apply {
+            level = how
+            delegatedAt(1000)
+            doing("Comparing lamps")
+            playUntil(4_000)
+            assertTrue(agent.firstLine("The blue one."))
+            assertTrue(commentary().last()["content"].toString().contains("The blue one."))
+            val count = commentary().size
+            agent.firstLine("The blue one.")
+            assertFalse(agent.firstLine("A retry."))
+            agent.sourceChange("More research")
+            audioChunks(2, 3)
+            assertTrue(pendingSamples > 0)
+            playUntil(50_000)
+            agent.screen(false)
+            agent.step(TaskStep.Ended)
+            done(VoiceOutcome("Done: The blue one.", fullAnswer = "Blue lasts longer."))
+            playUntil(70_000)
+            assertEquals(how.name, count, commentary().size)
+            assertEquals(1, sent.count { "Blue lasts longer." in it && "session.thinking.append" in it })
+        }
+    }
+
+    @Test fun earlyLineFallsBackToTheNormalAnswerIfTheVoiceIsBusyOrTheScreenIsOff() {
+        for (locked in listOf(false, true)) LiveVoiceAgentTest().apply {
+            level = UpdateLevel.QUIET
+            delegatedAt(1000)
+            if (locked) agent.screen(false) else agent.sourceChange("Comparing")
+            assertFalse(agent.firstLine("Blue."))
+            assertFalse(commentary().any { "Blue." in it["content"].toString() })
+            playUntil(4_000)
+            done(VoiceOutcome("Done: Blue.", fullAnswer = "Blue lasts longer."))
+            playUntil(4_100)
+            assertEquals(1, commentary().count { "Blue." in it["content"].toString() })
+            assertEquals(1, sent.count { "Blue lasts longer." in it })
+        }
+    }
+
+    @Test fun earlyLineLeavesTheUsualFailureOrALateCaveatAudible() {
+        for (result in listOf(VoiceOutcome("Not done or not sure. Search failed."),
+                VoiceOutcome("Done: Partial answer. Blue.", fullAnswer = "Partial answer. The test."))) {
+            LiveVoiceAgentTest().apply {
+                startTask()
+                agent.firstLine("Blue.")
+                assertTrue("Blue." in commentary().single()["content"].toString())
+                audioChunks(2, 3)
+                playUntil(3_000)
+                done(result)
+                val texts = commentary().map { it["content"] as String }
+                assertEquals(1, texts.count { "Blue." in it })
+                assertEquals(if (result.fullAnswer == null) result.text else "Partial answer.", texts.last())
+            }
+        }
+    }
+
+    @Test fun earlyLineAndLateDetailsEndWithStopHangUpOrNewWords() {
+        for (how in listOf("Stop", "close", "new")) LiveVoiceAgentTest().apply {
+            delegatedAt(1000)
+            playUntil(4_000)
+            agent.firstLine("Blue.")
+            assertTrue("Blue." in commentary().last()["content"].toString())
+            val old = done
+            audioChunks(4, 3)
+            assertTrue(pendingSamples > 0)
+            when (how) {
+                "close" -> agent.close()
+                "Stop" -> { words("Stop", 4_100); assertTrue(cancelled); assertEquals(0, pendingSamples) }
+                else -> {
+                    words("Check the other lamp instead", 4_100)
+                    handOff("next", 4_300)
+                    playUntil(5_500)
+                    assertTrue(revisions.isNotEmpty())
+                    assertEquals(0, pendingSamples)
+                }
+            }
+            old(VoiceOutcome("Done: Blue.", fullAnswer = "Stale details."))
+            playUntil(10_000)
+            assertFalse(sent.any { "Stale details." in it })
+            assertEquals(1, commentary().count { "Blue." in it["content"].toString() })
+        }
+    }
+
     @Test fun sendCheckedGistThenTheWholeQuotedReportAsSilentContext() {
         startTask()
         val text = ("a".repeat(419) + "🌲\n\"雪\\").repeat(13)

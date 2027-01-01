@@ -133,7 +133,7 @@ https://github.com/user-attachments/assets/d7660767-d382-4bb2-b17a-361540ba6d5a
 - **Final steps with a warning.** Sending, calling, posting, deleting, sharing and paying are meant to happen only if you asked for them, after the spoken warning. The warning can be wrong or incomplete.
 - **Simple moves at once.** Opening apps, Back, Home, scrolling, volume and the like do not wait for the planner. The phone knows common words itself; a small model online recognizes your own.
 - **Drawing on the screen.** “Circle the eight gates in red and number them.” The drawing lies over the page and presses nothing.
-- **Questions, research and shopping.** It can search the web, compare offers and answer in the call. Say “put that in the chat” and it is written there.
+- **Questions, research and shopping.** It can search the web, compare offers and answer in the call. Ask for the answer or a link in the chat, or ask it to open the website.
 - **A chat.** Each call leaves a summary and its transcript. You can also type or dictate, and send photos and files. Typed messages never control the phone.
 - **Camera.** During a call you can show it something and ask about it. With GPT Live 1.2, the camera’s live picture goes into the same call as your voice, and a request can use what it showed, also after the camera is off.
 - **Memory.** It remembers what you ask it to, such as who “my sister” is. You can read, change and delete all of it.

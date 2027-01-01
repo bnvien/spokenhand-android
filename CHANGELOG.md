@@ -2,6 +2,12 @@
 
 Newest first.
 
+## Unreleased
+
+- SpokenHand can now answer a quick question as soon as it finds the fact.
+- Research answers leave out citations, and you can ask for a link afterward.
+- During a call, the voice can start giving you Sol’s summary while the rest of the answer is still coming in.
+
 ## 4.25.0 — December 31, 2026
 
 - In Setup under AI Models, you can choose how long the researcher thinks. Your choice applies to the next question, even during a call.

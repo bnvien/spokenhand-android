@@ -135,6 +135,12 @@ class AppMapBookTest {
         assertEquals("32.21", AppVersion.short("32.21.0.100 #7"))
     }
 
+    @Test fun formerResearchNamesInAMapRemainPlainText() {
+        val saved = map(text = "HOME\nButtons: “AskLightResearcher”, “AskDeepResearcher”.")
+        book().save(saved)
+        assertEquals(saved, book().shelf()!!.maps.single())
+    }
+
     @Test fun aMapIsSealedAndComesBackAsItWas() {
         book().run { save(map()); save(map("lab.oak")); save(map(text = "HOME\n“Sort”")) }
         val back = book().shelf()!!

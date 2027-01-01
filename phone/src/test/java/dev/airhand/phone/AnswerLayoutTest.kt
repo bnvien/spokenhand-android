@@ -1,6 +1,5 @@
 package dev.airhand.phone
 
-import java.net.URI
 import kotlin.math.roundToInt
 import org.junit.Assert.*
 import org.junit.Test
@@ -44,18 +43,5 @@ class AnswerLayoutTest {
         assertEquals("Close answer", AnswerLayout.CLOSE)
         assertEquals(28, AnswerLayout.DISC_DP)
         assertTrue(AnswerLayout.TARGET_DP >= 48)
-    }
-
-    @Test fun onlyTheConsultedFooterIsDimmedEvenWhenTheAnswerContainsItsTitle() {
-        val title = "Also opened, without inline citations"
-        val page = URI("https://example.org/article")
-        val other = URI("https://example.org/extra")
-        val card = AnswerCard("Opening\n\n$title\n\n[Article]($page)", listOf(page, other), listOf(other, page))
-        val display = card.display()
-        val start = AnswerLayout.footerStart(display, card.consulted.size)
-        assertEquals(display.body.lastIndexOf(title), start)
-        assertTrue(display.body.indexOf("Sources") in 0 until start!!)
-        assertNull(AnswerLayout.footerStart(answer.display(), 0))
-        assertNull(AnswerLayout.footerStart(AnswerCard("Body", listOf(page)).display(), 0))
     }
 }

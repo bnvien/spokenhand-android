@@ -69,7 +69,7 @@ class ChatGptTest {
         val small = ChatGpt.streamed(ChatFollowUp.request(helper, emptyList(), ChatItem("k", 0L, ChatItem.Kind.TYPED, "Hello")))
         for (engine in listOf(ResearchSettings.deepResearcher, ResearchSettings.lightResearcher)) {
             assertEquals(KeySlot.CHATGPT, engine.model.slot)
-            val step = if (engine === ResearchSettings.deepResearcher) Act.AskDeepResearcher("A lamp", "") else Act.AskLightResearcher("A lamp")
+            val step = if (engine === ResearchSettings.deepResearcher) Act.Research("A lamp", "") else Act.Research("A lamp", kind = ResearchKind.QUICK, answer = false)
             val asked = checkNotNull(EngineJson.read(HostedSearch.request(step, engine)))
             assertFalse("no code runs at OpenAI's side", "shell" in EngineJson.write(asked["tools"]!!.let { mapOf("x" to it) }))
             form(asked)
@@ -92,8 +92,8 @@ class ChatGptTest {
         assertSame(OpenAiProfile.SOL_LOW_FAST, ChatGpt.running(OpenAiProfile.SOL_LOW_FAST))
         val job = Job.HELPER.preselected
         assertSame(job, ChatGpt.running(job))
-        val asked = checkNotNull(EngineJson.read(HostedSearch.request(Act.AskLightResearcher("A lamp"), ResearchSettings.lightResearcher)))
-        assertTrue("max_output_tokens" in asked && "max_tool_calls" in asked && "stream" !in asked && asked["input"] == "A lamp")
+        val asked = checkNotNull(EngineJson.read(HostedSearch.request(Act.Research("A lamp", kind = ResearchKind.QUICK, answer = false), ResearchSettings.lightResearcher)))
+        assertTrue("max_output_tokens" in asked && "max_tool_calls" in asked && "stream" !in asked && EngineJson.read(asked["input"] as String)?.get("question") == "A lamp")
     }
 
     @Test fun anEmptyEndIsFilledFromTheParts() {
@@ -196,13 +196,13 @@ class ChatGptTest {
     }
 
     @Test fun aSearchThatIsRefusedForGoodEndsTheTaskWithTheReason() {
-        for (step in listOf(Act.AskLightResearcher("tower"), Act.AskDeepResearcher("tower"), Act.FindPictures("tower")))
+        for (step in listOf(Act.Research("tower", kind = ResearchKind.QUICK, answer = false), Act.Research("tower"), Act.FindPictures("tower")))
             for ((problem, words) in listOf(ChatGpt.refusal(429, "subscription_sharing_usage_limit_exceeded") to ChatGpt.LIMIT, ChatGpt.refusal(401, null) to ChatGpt.AGAIN)) {
                 val (result, asked) = searching(step, problem)
                 assertEquals("$step", 1, asked)
                 assertTrue(result.summary, words in result.summary)
             }
-        assertEquals("any other failure leaves the planner to go on", 2, searching(Act.AskLightResearcher("tower"), ChatGpt.refusal(503, null)).second)
+        assertEquals("any other failure leaves the planner to go on", 2, searching(Act.Research("tower", kind = ResearchKind.QUICK, answer = false), ChatGpt.refusal(503, null)).second)
         assertFalse("nor does the key's own limit change", OpenAI.refusal(429).over)
     }
 

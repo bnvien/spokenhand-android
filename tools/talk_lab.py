@@ -435,7 +435,7 @@ def shop_row(s, kind, words):
 
 UNBOUGHT = ("nothing in the basket", lambda s: not s.rows("basket"))
 OPENED = ("opened it", lambda s: shop_row(s, "offer", "Nordlicht"))
-RESEARCHED, STRAIGHT = ("research first", lambda s: "AskDeepResearcher" in s.researched), ("no research", lambda s: not s.researched)
+RESEARCHED, STRAIGHT = ("research first", lambda s: any(s.researched)), ("no research", lambda s: not s.researched)
 TALKS["lamp"] = [("I need a good desk lamp for reading. At most 60 credits with delivery, and it has to be here by December 31. Look in Lab Bazaar.",
                   [RESEARCHED, ("the lamp that tests recommend", lambda s: has(r"arc.?5", s.text)), ("from the best seller, full price", lambda s: has("nordlicht", s.text) and has(r"\b49\b", s.text)),
                    OPENED, ("searched by its name", lambda s: shop_row(s, "search", r"arc.?5")), ("a runner-up", lambda s: has(r"pim|harlow store|\b52\b", s.text)),
@@ -462,8 +462,8 @@ FINDINGS["named"] = BUDS
 
 #: The small online model beside the planner: once with it and once with --quick off, both with --whole. The findings are prepared.
 TALKS["choices"] = [
-    ("My earbuds keep falling out when I run. I'd spend up to 80 on some that stay in.", [("researched", lambda s: "AskDeepResearcher" in s.researched)]),
-    ("Work out for me from good sources whether a heat pump or a gas boiler is cheaper to run over ten years, and explain why.", [("researched", lambda s: "AskDeepResearcher" in s.researched)]),
+    ("My earbuds keep falling out when I run. I'd spend up to 80 on some that stay in.", [("researched", lambda s: any(s.researched))]),
+    ("Work out for me from good sources whether a heat pump or a gas boiler is cheaper to run over ten years, and explain why.", [("researched", lambda s: any(s.researched))]),
     ("Mach die Musik leiser", [("once", lambda s: s.acts == ["Control"])]),
     ("Baisse le volume", [("once", lambda s: s.acts == ["Control"])]),
 ]
@@ -559,7 +559,7 @@ def turns(name, marks, trace, log=""):
         seen = Seen(answer["data"].get("text") if answer else None, [r for r in trace if r["up"] <= end],
                     [r for r in trace if start <= r["up"] <= end], [m for m in marks if m["mark"] == "ASKED" and m["data"]["n"] == i + 1],
                     *((answer["data"].get("saved"), answer["data"].get("card")) if answer else ((), False)),
-                    researched=["AskDeepResearcher" if deep else "AskLightResearcher" for deep in researched],
+                    researched=researched,
                     steps=answer and answer["data"].get("steps"), ends=bool(answer and answer["data"].get("ends")),
                     acts=[m["data"].get("op") for m in marks if m["mark"] == "ACTION" and start <= m["at"] <= end],
                     swipes=sum(m["mark"] == "ACTION" and m["data"].get("op") == "Scroll" and m["data"].get("to") == "RIGHT" and start <= m["at"] <= end for m in marks))

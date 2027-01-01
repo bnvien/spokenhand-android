@@ -31,10 +31,9 @@ class LineWireTest {
     /** The rules were measured in the lab when they were written, and most changes since in small paid rounds (tools/talk_lab.py, tools/skills_measure.py). What only some
      * requests need stands in the skills ([SkillsTest]). Not measured: that Finish and Ask are in English again. Measure again before changing them. */
     @Test fun theRulesAreTheOnesThatWereMeasured() {
-        val measured = LineWire.instructions.substringBefore("\nAskLightResearcher (NONE)")
-            .replace("Recall, Remember, Forget, SeePhoto, LookCloser, AskLightResearcher, AskDeepResearcher, ShowAnswer, Ask", "Recall, Ask")
+        val measured = LineWire.instructions
         val hash = MessageDigest.getInstance("SHA-256").digest(measured.toByteArray()).joinToString("") { "%02x".format(it) }
-        assertEquals("62bd8aacae725ffdc1b8e61780ca2ced6bf0c1fa0905b16f42cc83b4ed52b60b", hash)
+        assertEquals("01c18b9154332363ca8cf474b5dfb92d9cf2930710121eaeb3ceb12c8a5497e6", hash)
     }
 
     @Test fun aQuestionCarriesTheShippedFormOfTheScreenAndIsNeverStored() {
@@ -125,7 +124,7 @@ class LineWireTest {
         val shipped = forms(checkNotNull(EngineJson.read(java.io.File("../tools/old_planner/airhand-step-memory.json").readText()))["schema"] as Map<*, *>)
         val line = forms(LineWire.schema)
         assertEquals(setOf("TapWhen"), shipped.keys - line.keys)
-        assertEquals(setOf("AskLightResearcher", "AskDeepResearcher", "ShowAnswer", "Forget", "SeePhoto", "PutInChat", "FindPictures", "ShowPictures", "ReadFile", "ReadText", "CopyReading", "Paste", "Swipe", "Draw"), line.keys - shipped.keys)
+        assertEquals(setOf("Research", "ShowAnswer", "Forget", "SeePhoto", "PutInChat", "FindPictures", "ShowPictures", "ReadFile", "ReadText", "CopyReading", "Paste", "Swipe", "Draw"), line.keys - shipped.keys)
         // A save also says its kind, whether the camera's picture goes with it and what it replaces. A Finish can show a photo.
         // And say which words would ask for its move once more. And end the call.
         val more = mapOf("Remember" to setOf("term", "picture", "replaces"), "Finish" to setOf("photo", "again", "end_call"))
@@ -163,23 +162,25 @@ class LineWireTest {
     private fun why(text: String, view: ScreenView = form) = (runCatching { LineWire.decode(text, view) }.exceptionOrNull() as? LineWire.Unusable)?.reason
 
     @Test fun researchIsAskedForAloneAndSaysWhatItWants() {
-        val light = act(answer(step("""{"op":"AskLightResearcher","query":"Height of the Eiffel Tower"}""")))
-        assertEquals(Act.AskLightResearcher("Height of the Eiffel Tower") to "collect", light.act to light.research?.mode)
-        fun deep(picture: String, answer: Boolean, thorough: Boolean = false) = act(answer(step("""{"op":"AskDeepResearcher","query":"Compare","facts":"","picture":$picture,"thorough":$thorough,"answer":$answer}""")))
-        assertEquals(1, (light.act as Act.Lookup).engine.calls)
-        for (answer in listOf(true, false)) for (thorough in listOf(false, true)) {
-            val lookup = deep("\"none\"", answer, thorough).act as Act.AskDeepResearcher
-            assertEquals(if (thorough) 6 else 3, lookup.engine.calls)
+        fun research(kind: String, direct: Boolean, picture: String = "\"none\"") =
+            """{"op":"Research","query":"Compare","facts":"","picture":$picture,"kind":"$kind","answer":$direct}"""
+        for ((kind, calls) in listOf("quick" to 1, "standard" to 3, "thorough" to 6)) for (direct in listOf(true, false)) {
+            val lookup = act(answer(step(research(kind, direct)))).act as Act.Research
+            assertEquals(calls, lookup.engine.calls)
+            assertEquals(direct, lookup.answer)
             assertEquals(ResearchSettings.lightResearcher.effort, lookup.engine.effort)
         }
-        assertEquals("collect", deep("\"none\"", true).research?.mode)
-        assertEquals("prepare", deep("\"screen\"", false).research?.mode)
-        assertEquals(Act.LookCloser(1, 2, 3, 4), (deep("""{"left":1,"top":2,"right":3,"bottom":4}""", true).act as Act.AskDeepResearcher).picture?.area)
+        val box = """{"left":1,"top":2,"right":3,"bottom":4}"""
+        assertEquals(Act.LookCloser(1, 2, 3, 4), (act(answer(step(research("standard", true, box)))).act as Act.Research).picture?.area)
+        val quick = research("quick", false)
+        for (bad in listOf(research("other", true), research("quick", true, box), quick.replace(",\"answer\":false", ""),
+            quick.replace("false", "\"yes\""), quick.replace("\"facts\":\"\"", "\"facts\":\"private\"")))
+            assertEquals(bad, LineWire.Reason.FORM, why(answer(step(bad))))
         val show = answer(step("""{"op":"ShowAnswer"}"""))
         assertEquals("show", act(show, form.copy(research = mapOf("answer_available" to true))).research?.mode)
         assertEquals(LineWire.Reason.ANSWER, why(show))
-        assertEquals(LineWire.Reason.BATCH, flaw(answer(open("Lab Shop"), step("""{"op":"AskLightResearcher","query":"x"}"""))))
-        assertEquals(LineWire.Reason.FORM, why(answer(step("""{"op":"AskLightResearcher","query":"x"}""", "COMMIT"))))
+        assertEquals(LineWire.Reason.BATCH, flaw(answer(open("Lab Shop"), step(quick))))
+        assertEquals(LineWire.Reason.FORM, why(answer(step(quick, "COMMIT"))))
     }
 
     @Test fun aSpotIsTappedOnlyOnThePictureThatWasSeen() {
@@ -231,7 +232,7 @@ class LineWireTest {
         assertEquals(LineWire.Reason.TEXT_CHARACTERS, why(answer(finish("a\u202eb", "b"))))
         fun ask(text: String) = answer(step("""{"op":"Ask","text":"$text"}"""))
         assertEquals("A question is never cut", LineWire.Reason.TEXT_LONG, why(ask("a".repeat(401))))
-        fun light(query: String) = answer(step("""{"op":"AskLightResearcher","query":"$query"}"""))
+        fun light(query: String) = answer(step("""{"op":"Research","query":"$query","facts":"","picture":"none","kind":"quick","answer":false}"""))
         assertEquals(listOf(LineWire.Reason.QUERY_EMPTY, LineWire.Reason.QUERY_LONG, LineWire.Reason.QUERY_CHARACTERS),
             listOf("", "a".repeat(401), "a\u202eb").map { why(light(it)) })
         // What the planner hears names the field and the fault, in fixed words.

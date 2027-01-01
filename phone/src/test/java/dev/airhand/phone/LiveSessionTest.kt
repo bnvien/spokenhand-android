@@ -186,10 +186,11 @@ class LiveSessionTest {
         }
     }
 
-    private fun currentSession(muted: Boolean = false): VoiceSession {
+    private fun currentSession(muted: Boolean = false, screenOn: () -> Boolean = { awake }): VoiceSession {
         val agent = object : VoiceAgent {
             override val id = VoiceAgents.LIVE_2
             override fun start(host: VoiceAgentHost) = Unit
+            override fun firstLine(line: String) = calls.add("early $line")
             override fun close() = Unit
         }
         val recorder = SessionRecorder(java.io.File("."), object : RecordSeal {
@@ -197,7 +198,21 @@ class LiveSessionTest {
             override fun open(sealed: ByteArray) = error("disabled")
         }, { false }, "test", background = {})
         return VoiceSession(agent, host, recorder, "planner", { awake }, { true }, {}, {},
-            mutedReplies = { muted }, pace = null, uptime = { 10000L }).also { it.start() }
+            mutedReplies = { muted }, pace = null, uptime = { 10000L }, screen = screenOn).also { it.start() }
+    }
+
+    @Test fun onlyALiveSpokenRequestWithAnUnlockedScreenTakesAnEarlyLine() {
+        for (kind in listOf("voice", "typed", "locked", "muted", "closed")) {
+            calls.clear()
+            var screen = true
+            val live = currentSession(kind == "muted") { screen }
+            if (kind == "typed") live.typed("Compare") else live.phoneTask("Compare", {}) {}
+            if (kind == "locked") { screen = false; live.screenGone(null) }
+            if (kind == "closed") live.stop()
+            assertEquals(kind, kind == "voice", live.firstLine("Blue"))
+            assertEquals(kind, kind == "voice", "early Blue" in calls)
+            live.stop()
+        }
     }
 
     @Test fun typedFailureQuestionAndResearchGetOneVisibleReplyEach() {
