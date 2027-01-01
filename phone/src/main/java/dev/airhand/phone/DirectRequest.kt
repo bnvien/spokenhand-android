@@ -14,6 +14,7 @@ internal object DirectRequest {
         companion object { fun of(wire: String) = entries.singleOrNull { it.wire == wire } }
     }
 
+    const val CONTACT = "tel:contact"
     const val MOST_EXTRAS = 12
     private const val MOST_URI = 2000
     private const val MOST_VALUE = 2000
@@ -30,6 +31,7 @@ internal object DirectRequest {
     /** Shape only, from the planner's fields. Returns null when the request is malformed. */
     fun form(action: String, uri: String, app: String, mime: String, extras: List<Act.Request.Extra>, screen: Boolean): Act.Request? {
         if (action.length > 200 || !NAME.matches(action)) return null
+        if (uri.equals(CONTACT, ignoreCase = true)) return null
         if (uri.length > MOST_URI || uri.any { it.isISOControl() || it.isWhitespace() && it != ' ' }) return null
         if (uri.isNotEmpty() && scheme(uri) == null) return null
         if (mime.isNotEmpty() && (mime.length > 100 || !MIME.matches(mime))) return null

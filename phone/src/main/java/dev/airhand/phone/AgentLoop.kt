@@ -1296,6 +1296,7 @@ internal class AgentLoop(
         var closer: CloserLook? = null
         var closerSpeech = 0L
         val planned = ArrayDeque<Decision>()
+        var callSpeech = 0L
         // A step since the last question moved the page under the planner's plan.
         var swiped = false
         // The last step can have opened a page that is still empty.
@@ -1403,6 +1404,11 @@ internal class AgentLoop(
             val scrollOnly = if (whole(active) && !acted && !LocalMoves.onlyMore(active.goal)) Reflexes.scrollOnly(LocalMoves.said(active.goal)) else null
             val speech = speechStarts()
             if (held()) continue
+            // A contact call still belongs to the words before the lookup, even while a correction is being transcribed.
+            if (planned.firstOrNull()?.effect == Effect.COMMIT && callSpeech != speech) {
+                clearPlanned()
+                continue
+            }
             val notice = PrivateScreens.notice(view)
             if (notice != toldPrivate) {
                 toldPrivate = notice
@@ -1430,6 +1436,7 @@ internal class AgentLoop(
             var fromPlan = false
             var early: Done? = null
             var pointing: Decision? = null
+            var contactCall: Decision? = null
             // Done here and now, so what the words may repeat no longer matters.
             if (directScroll != null || navigation != null || appChoice != null) synchronized(this) { sorting = null }
             val proposed = if (again != null) {
@@ -1723,7 +1730,8 @@ internal class AgentLoop(
                 early = preview.result
                 pointing = batch.takeIf { it.act is Act.Point }
                 // The first step runs here; each later one is found on its own screen, and the ending needs its evidence on the last one.
-                if (batch.following.isNotEmpty() && batch.act !is Act.Point) {
+                if (batch.act is Act.FindContact) contactCall = batch.following.singleOrNull()
+                else if (batch.following.isNotEmpty() && batch.act !is Act.Point) {
                     planned.addAll(batch.following)
                     plans.plans++
                 }
@@ -2213,7 +2221,18 @@ internal class AgentLoop(
             val turn = Turn(decision, if (repeat != null && result !is Done.Refused)
                 "The owner said “${repeat.words.joinToString(" ")}”, and the phone made this move once more for it. That is done, do not repeat it. $note"
                 else if (repeated) "Repeat of an earlier step on this screen. $note" else note)
-            history += turn
+            // Queue only a filled request. The normal next iteration checks for corrections and runs the final action.
+            val match = (result as? Done.Unchanged)?.contact
+            val call = contactCall?.act as? Act.Request
+            if (match != null && call != null && DirectRequest.isCall(call) && call.uri.isEmpty() &&
+                current() && hands.contactName(match.number) == match.name) {
+                callSpeech = speech
+                planned.addLast(contactCall.copy(act = call.copy(uri = "tel:${match.number}")))
+            }
+            // The planner saw both steps in its answer. A lookup result alone can look like a call still in progress.
+            history += if (call != null && planned.isEmpty() && current())
+                turn.copy(result = "${turn.result} No call was started. Call by number or ask.")
+            else turn
             loose = null
             view = after
         }

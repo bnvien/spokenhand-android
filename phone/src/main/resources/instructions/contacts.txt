@@ -1,4 +1,4 @@
 title: Looking up contacts
 for: planner
 
-FindContact gives saved numbers and emails; CALL a sole match. If refused or nothing opens, go on by tapping.
+FindContact gives numbers and emails. To call one person now with no number preference, pair it once with Request android.intent.action.CALL uri tel:contact.

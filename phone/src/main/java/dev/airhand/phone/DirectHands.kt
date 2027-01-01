@@ -218,9 +218,9 @@ internal class DirectHands(private val context: Context,
     }
 
     /** Contacts whose name matches, with their numbers and emails, in a few words for the planner. */
-    fun find(name: String): String {
+    fun find(name: String, view: ScreenView): Done.Unchanged {
         if (!granted(android.Manifest.permission.READ_CONTACTS))
-            return "$APP_NAME may not read contacts (Setup, Contacts). Search Contacts on screen."
+            return Done.Unchanged(view, "$APP_NAME may not read contacts (Setup, Contacts). Search Contacts on screen.")
         val resolver = context.contentResolver
         val people = runCatching {
             resolver.query(Uri.withAppendedPath(ContactsContract.Contacts.CONTENT_FILTER_URI, Uri.encode(name)),
@@ -228,9 +228,9 @@ internal class DirectHands(private val context: Context,
                 ContactsContract.Contacts.DISPLAY_NAME)?.use { c ->
                 buildList { while (c.moveToNext() && size < MOST_PEOPLE + 1) add(c.getLong(0) to (c.getString(1) ?: "")) }
             }
-        }.getOrNull() ?: return "Contacts could not be read. Search Contacts on screen."
+        }.getOrNull() ?: return Done.Unchanged(view, "Contacts could not be read. Search Contacts on screen.")
         TimingLog.i("AirhandHands", "FindContact matches=${people.size}")
-        if (people.isEmpty()) return "No contact matches “$name”. Try another spelling or search Contacts on screen."
+        if (people.isEmpty()) return Done.Unchanged(view, "No contact matches “$name”. Try another spelling or search Contacts on screen.")
         fun rows(uri: Uri, column: String, typeColumn: String, labels: (Int) -> Int, id: Long): List<ContactDetails.Entry> = runCatching {
             resolver.query(uri, arrayOf(column, typeColumn), "${ContactsContract.Data.CONTACT_ID}=?", arrayOf(id.toString()), null)?.use { c ->
                 buildList {
@@ -242,9 +242,11 @@ internal class DirectHands(private val context: Context,
                 }
             }
         }.getOrNull().orEmpty()
+        var match: ContactDetails.Match? = null
         val shown = people.take(MOST_PEOPLE).map { (id, person) ->
             val numbers = rows(ContactsContract.CommonDataKinds.Phone.CONTENT_URI, ContactsContract.CommonDataKinds.Phone.NUMBER,
                 ContactsContract.CommonDataKinds.Phone.TYPE, ContactsContract.CommonDataKinds.Phone::getTypeLabelResource, id)
+            match = ContactDetails.match(name, people.size, person, numbers)
             val emails = rows(ContactsContract.CommonDataKinds.Email.CONTENT_URI, ContactsContract.CommonDataKinds.Email.ADDRESS,
                 ContactsContract.CommonDataKinds.Email.TYPE, ContactsContract.CommonDataKinds.Email::getTypeLabelResource, id)
             val details = (ContactDetails.lines(numbers, "number", "numbers") +
@@ -252,7 +254,8 @@ internal class DirectHands(private val context: Context,
             "$person: ${details.joinToString(", ")}"
         }
         val more = if (people.size > MOST_PEOPLE) " More match; use a fuller name." else ""
-        return "${people.size.coerceAtMost(MOST_PEOPLE)} found. " + shown.joinToString(". ") + "." + more
+        val report = "${people.size.coerceAtMost(MOST_PEOPLE)} found. " + shown.joinToString(". ") + "." + more
+        return Done.Unchanged(view, report, contact = match)
     }
 
     companion object {

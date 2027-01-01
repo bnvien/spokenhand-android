@@ -34,7 +34,7 @@ class LineWireTest {
         val measured = LineWire.instructions.substringBefore("\nAskLightResearcher (NONE)")
             .replace("Recall, Remember, Forget, SeePhoto, LookCloser, AskLightResearcher, AskDeepResearcher, ShowAnswer, Ask", "Recall, Ask")
         val hash = MessageDigest.getInstance("SHA-256").digest(measured.toByteArray()).joinToString("") { "%02x".format(it) }
-        assertEquals("5c68bfe908ef96e4d747e92cd8fad27d392dd05a6f5195d1025c65031b050e42", hash)
+        assertEquals("6cc69e0f964bcb058ce16d7020f0fac7ff5091bd64706f00d50aba50d1333c46", hash)
     }
 
     @Test fun aQuestionCarriesTheShippedFormOfTheScreenAndIsNeverStored() {
