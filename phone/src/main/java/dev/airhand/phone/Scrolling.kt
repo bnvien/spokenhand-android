@@ -134,9 +134,20 @@ internal object Scrolling {
         return lists.map { now.view.items[it] }.singleOrNull { it.axis == "horizontal" }
     }
 
-    /** The one list of the page that moves sideways, when it is also the one that a step without a name would take. */
-    fun onlySideways(view: ScreenView): Boolean = view.items.filter { it.scrollable && it.enabled && it.axis == "horizontal" }.singleOrNull()
-        ?.let { !it.overlay && !it.secret && middle(it.area, view.panes.firstOrNull { p -> p.active }?.area) } == true
+    /**
+     * The place that several lists like [old] share when neither [front] nor [stacked] can tell them apart, or null. A finger there reaches
+     * the one on top, as a person's does. A list that is gone, or a strip beside the middle of the page, has no such place.
+     */
+    fun shared(old: ScreenItem, view: ScreenView): List<Int>? {
+        if (!old.scrollable || view.partial || !middle(old.area, view.panes.firstOrNull { it.active }?.area)) return null
+        val lists = view.items.filter { it.scrollable && ScreenReader.same(old, it) }
+        return lists.firstOrNull()?.area?.takeIf { lists.size > 1 && lists.none { !it.enabled || it.overlay || it.secret } }
+    }
+
+    /** One list of the page moves sideways, or several in one place, and a step without a name would take it. */
+    fun onlySideways(view: ScreenView): Boolean = view.items.filter { it.scrollable && it.enabled && it.axis == "horizontal" }.let { lists ->
+        lists.isNotEmpty() && lists.all { !it.overlay && !it.secret && ScreenReader.same(lists[0], it) } &&
+            middle(lists[0].area, view.panes.firstOrNull { it.active }?.area) }
 
     const val ON_ROW = "On a row this can archive or delete. " + Swiping.RETRY
     /** Why a sideways step was not a finger swipe where it was asked for. [word] is all the log says, [reason] goes to the planner. */

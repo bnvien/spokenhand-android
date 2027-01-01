@@ -118,8 +118,24 @@ class SidewaysSwipeTest {
         for (over in listOf(read(pager(), feed()), read(feed(), pager()))) for (named in lists(over)) {
             assertNull(ScreenReader.shifted(named, over.view))
             assertNull(Scrolling.stacked(named, over))
+            assertEquals("A finger reaches the one on top", page, Scrolling.shared(named, over.view))
         }
         assertNull(Scrolling.stacked(lists(stack)[1].copy(area = listOf(0, 0, 1000, 160)), stack))
+    }
+
+    @Test fun onlyListsInOnePlaceAcrossTheMiddleShareAFinger() {
+        val one = item(1, "list", all, list = true, axis = "horizontal")
+        val two = one.copy(ref = 2)
+        for (named in listOf(one, two)) assertEquals(all, Scrolling.shared(named, view(one, two)))
+        assertNull("gone", Scrolling.shared(one, view(rows[0])))
+        assertNull("one is left", Scrolling.shared(one, view(two)))
+        assertNull("another page", Scrolling.shared(one.copy(text = "Cards"), view(one, two)))
+        assertNull("a row", Scrolling.shared(rows[0], view(rows[0], rows[0].copy(ref = 9))))
+        assertNull("half read", Scrolling.shared(one, view(one, two).copy(partial = true)))
+        for (bad in listOf(two.copy(enabled = false), two.copy(overlay = true))) assertNull(Scrolling.shared(one, view(one, bad)))
+        assertNull("secret", Scrolling.shared(one.copy(secret = true), view(one.copy(secret = true), two.copy(secret = true))))
+        val strip = one.copy(area = listOf(0, 80, 1000, 160))
+        assertNull("a strip at the top", Scrolling.shared(strip, view(strip, strip.copy(ref = 2))))
     }
 
     @Test fun swipeLeftIsClearOnlyWhereOneListMovesSidewaysAcrossTheMiddle() {
@@ -128,6 +144,8 @@ class SidewaysSwipeTest {
         val strip = pager.copy(ref = 3, area = listOf(0, 80, 1000, 160))
         fun clear(vararg items: ScreenItem) = listOf(Direction.LEFT, Direction.RIGHT).map { Reflexes.movable(view(*items), it) }.distinct().single()
         assertTrue(clear(feed)); assertTrue(clear(pager, feed))
+        assertTrue("two pagers in one place", clear(pager, pager.copy(ref = 4)))
+        assertFalse("a strip twice", clear(strip, strip.copy(ref = 4)))
         assertFalse("two feeds", clear(feed, feed.copy(ref = 2)))
         assertFalse("a pager and a strip", clear(pager, feed, strip))
         assertFalse("only a strip at the top", clear(feed, strip))

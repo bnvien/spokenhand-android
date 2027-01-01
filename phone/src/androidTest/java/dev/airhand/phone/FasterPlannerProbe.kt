@@ -2607,7 +2607,7 @@ internal class FasterPlannerProbe(private val host: Instrumentation, private val
             expect("the planner heard why the shortcut stopped", far.questions.any { Scrolling.Held.ACTIONS.reason in far.words(it) }, acts())
             expect("no row moved", "down" !in shell("logcat -d -v raw -s LabSwipe"))
         }
-        fun feeds() = shell("logcat -d -v raw -s LabSwipe").lines().filter { it.startsWith("feed ") }
+        fun feeds() = shell("logcat -d -v raw -s LabSwipe").lines().filter { it.startsWith("feed ") || it.startsWith("menu ") || it == "back moved" }
         fun hands() = shell("logcat -d -v raw -s AirhandHands").lines().filter { "Sideways" in it || "Moved" in it || "Scroll ->" in it }
         for (kind in listOf("stack", "stack-finger")) {
             scene("sideways shortcut on a pager and its page, $kind", emptyList(), start = ".SwipeActivity --es scene $kind") {
@@ -2628,6 +2628,32 @@ internal class FasterPlannerProbe(private val host: Instrumentation, private val
                     expect("there and back", feeds() == listOf("feed 2", "feed 1"), "${feeds()} ${acts()} ${hands()}")
                 }
             }
+        }
+        // Nothing tells which of two lists is in front, and a side menu that opens from the first page of a pager.
+        scene("sideways shortcut on lists that look alike", emptyList(), start = ".SwipeActivity --es scene twins-apart") {
+            say("Swipe left"); ended()
+            expect("the front one moved", feeds() == listOf("feed 2") && far.questions.isEmpty(), "${feeds()} ${far.questions.size} ${hands()}")
+        }
+        scene("sideways shortcut on a side menu around a pager", emptyList(), start = ".SwipeActivity --es scene stack-menu") {
+            val way = listOf("menu open", "menu closed", "feed 2")
+            for ((i, words) in listOf("Swipe right", "Swipe left", "Swipe left").withIndex()) {
+                quiet.result = null
+                say(words); ended()
+                expect("$words ${i + 1}", feeds() == way.take(i + 1), "${feeds()} ${hands()}")
+                Thread.sleep(500)
+            }
+            expect("without the planner", far.questions.isEmpty(), far.questions.size)
+        }
+        for (ref in listOf(null, 1, 2)) {
+            fun turn(way: String, on: Int? = ref) = answer(step(op("Scroll", "target" to on?.let { JSONObject().put("ref", it) }, "direction" to way), "NONE", "Swiping"))
+            fun across(name: String, start: String, answers: List<String>, want: List<String>) = scene("sideways on $name, list $ref", answers + answer(finish("Done")), start = ".SwipeActivity --es scene $start") {
+                swipes = true
+                say("Look at the other posts for me"); ended()
+                swipes = false
+                expect("every step arrived", feeds() == want, "${feeds()} ${acts()} ${hands()}")
+            }
+            across("lists that look alike", "twins-apart", listOf(turn("RIGHT")), listOf("feed 2"))
+            across("a side menu around a pager", "stack-menu", listOf(turn("LEFT"), turn("RIGHT", null), turn("RIGHT")), listOf("menu open", "menu closed", "feed 2"))
         }
         scene("a row swipe is final", listOf(answer(swipe("RIGHT", "Sam Park, lab news", "COMMIT")), answer(giveUp())), start = ".SwipeActivity --es scene mail") {
             say("Archive the mail from Sam Park")
