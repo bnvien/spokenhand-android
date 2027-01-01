@@ -2207,7 +2207,86 @@ internal class FasterPlannerProbe(private val host: Instrumentation, private val
         }
     }
 
+    /** The planner on a subscription: steps on one connection, the web on another. Nothing real is asked. */
+    private fun twoLineScenes() = with(LineAnswers) {
+        val price = "Price 34 credits"
+        val search = answer(step(op("SearchWeb"), note = "Looking it up"))
+        fun told(words: String) = answer(step(op("Finish", "text" to words, "evidence" to "", "announce" to true)))
+        fun finding(answer: String, notes: String) = JSONObject(answer).put("notes", notes).toString()
+        val closes = told("It closes at 5 PM.")
+        val goal = "When does the Lab Museum close?"
+        /** What the decision model says about the web: sure from 0 to 1, or nothing in time. */
+        fun lines(name: String, answers: List<String>, web: Double?, faults: Map<Int, PreparedLine.Fault> = emptyMap(), session: Boolean = true, work: () -> Unit) {
+            ChatGpt.on = true
+            try { scene("lines: $name", answers, faults, session = session) {
+                far.searches = true
+                PhoneService.testQuick = QuickChoice(emptyList(), { emptyList() }, false, web = true) { _, permit ->
+                    if (web == null) { while (permit.active()) Thread.sleep(20); error("late") }
+                    mapOf("answers" to listOf(mapOf("type" to "predicate", "name" to "web", "probability" to web))) }
+                if (session) expect("both opened with their rules", until(3_000) { far.ahead == 2 } && far.open == 2, "${far.ahead} ${far.open}")
+                work()
+            } } finally { ChatGpt.on = false }
+        }
+        fun asked() = far.questions.joinToString("") { if (it.has("tools")) "W" else "s" }
+        fun chosen() = shell("logcat -d -v raw -s AirhandTiming").lines().filter { "Planner line asks=" in it }.map { it.substringAfter("asks=") }
+        lines("a question for the web", listOf(closes), 0.9) {
+            say(goal); ended()
+            expect("asked on the search line alone", asked() == "W" && state() == "FINISH" && "5 PM" in quiet.result!!.summary, "${asked()} ${quiet.result?.summary}")
+            expect("why is in the log", chosen() == listOf("search why=quick", "steps why=found"), chosen())
+            expect("no other line was opened", far.lines.size == 2, far.lines.size)
+        }
+        lines("the web, then steps", listOf(finding(answer(app("Lab Market")), "The red kettle is the best one."), answer(tap("Red kettle"), finish(price))), 0.9) {
+            say("Find the best kettle and open it in Lab Market"); ended()
+            expect("the steps went on, on the quick line", asked() == "Ws" && state() == "FINISH", "${asked()} ${quiet.result?.summary}")
+            val next = far.words(far.questions.last())
+            expect("with the goal, what was done and what was found", listOf("Find the best kettle", "Opening|Working", "The red kettle is the best one.", "already under way").all { any -> any.split('|').any { it in next } }, next.takeLast(900))
+        }
+        lines("a phone task", listOf(answer(app("Lab Market"), tap("Red kettle"), finish(price))), 0.1) {
+            say("Open the red kettle in Lab Market"); ended()
+            expect("nothing on the search line", asked() == "s" && state() == "FINISH", asked())
+        }
+        for ((name, web) in listOf("missed" to 0.1, "the decision model is late" to null)) lines(name, listOf(search, closes), web) {
+            val before = SystemClock.elapsedRealtime()
+            say(goal)
+            until(5_000) { far.questions.isNotEmpty() }
+            lines += "  first question after ${SystemClock.elapsedRealtime() - before} ms"
+            ended()
+            expect("passed on and answered", asked() == "sW" && "5 PM" in quiet.result?.summary.orEmpty(), "${asked()} ${quiet.result?.summary}")
+            expect("nothing touched, and only the search is said", acts().isEmpty() && quiet.told.toList() == listOf(TaskStep.WEB.words), "${acts()} ${quiet.told}")
+            expect("why is in the log", chosen() == listOf("steps why=${if (web == null) "late" else "quick"}", "search why=planner", "steps why=found"), chosen())
+        }
+        lines("missed in the middle", listOf(answer(app("Lab Market"), step(op("SearchWeb"))), finding(answer(tap("Red kettle")), "Red is the newest."), answer(finish(price))), 0.1) {
+            say("Open Lab Market and show me the newest kettle"); ended()
+            expect("first the step, then the web, then the steps", asked() == "sWs" && state() == "FINISH", "${asked()} ${quiet.result?.summary}")
+            expect("the web line knew the page", "Red kettle" in far.words(far.questions[1]))
+        }
+        lines("the search line is lost", listOf(closes), 0.9, mapOf(0 to PreparedLine.Fault.DROP)) {
+            say(goal); ended()
+            expect("asked again on a new one", asked() == "WW" && far.lines.size == 3 && "5 PM" in quiet.result?.summary.orEmpty(), "${asked()} ${far.lines.size}")
+        }
+        lines("typed", listOf(closes), 0.9, session = false) {
+            onUi { phone.lastAgent = null; service.beginAgent(goal, Engines.brain(planner, phone)) }
+            until(45_000) { phone.lastAgent != null && !service.busy }
+            expect("only the line it needed", asked() == "W" && far.lines.size == 1 && "5 PM" in phone.lastAgent?.summary.orEmpty(), "${asked()} ${far.lines.size} ${phone.lastAgent?.summary}")
+        }
+        lines("typed in the chat", listOf(closes, search, closes), 0.9) {
+            fun ask(words: String): String {
+                phone.desk.send(words)
+                Thread.sleep(1_000)
+                until(30_000) { phone.desk.work == null && !phone.typing.open }
+                return phone.chat.page().orEmpty().mapNotNull { it.item }.last().text
+            }
+            val kept = phone.chat.page().orEmpty().mapNotNull { it.item?.key }.toSet()
+            try {
+                expect("answered", "5 PM" in ask(goal) && asked() == "W", asked())
+                PhoneService.testQuick = null
+                expect("without the decision model too", "5 PM" in ask("When does it open again?") && asked() == "WsW", asked())
+            } finally { phone.chat.page().orEmpty().mapNotNull { it.item }.filter { it.key !in kept }.forEach(phone.chat::delete) }
+        }
+    }
+
     private fun all() = with(LineAnswers) {
+        if (checkNotNull(LineProfile.find(planner)) is OpenAiProfile) twoLineScenes()
         drawScenes()
         swipeScenes()
         ownScenes()

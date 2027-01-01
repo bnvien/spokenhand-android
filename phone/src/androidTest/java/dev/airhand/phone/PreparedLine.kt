@@ -34,6 +34,8 @@ internal class PreparedLine(answers: List<String>, faults: Map<Int, Fault> = emp
     val skills get() = questions(sent).flatMap { Regex("(?m)^Skill ([a-z]+)$").findAll(it).map { m -> m.groupValues[1] } }
     private fun questions(packets: List<JSONObject>) = packets.flatMap(::content).filter { it.startsWith("From the phone, open until") }
     private var screen: JSONObject? = null
+    /** A connection that can search the web does so before it answers. */
+    @Volatile var searches = false
     /** Whether a spot refused for want of a picture, or an enlarged area that could not be taken, is asked for again. */
     var again = true
     /** A newly opened shop can still be moving. Repeat only a refused edit, once, on the new screen. */
@@ -152,6 +154,7 @@ internal class PreparedLine(answers: List<String>, faults: Map<Int, Fault> = emp
             // A spot sent without a picture is refused with that reason. As a real planner would, it is given again to the next question.
             if (again && "\"TapAt\"" in said && "\"input_image\"" !in packet.toString()) next--
             val answer = numbered(JSONObject(said), screen).toString()
+            if (searches && packet.has("tools")) waiting.put("""{"type":"response.web_search_call.searching"}""")
             if (fault == Fault.DROP_LATE) {
                 val first = JSONObject(answer).getJSONArray("steps").getJSONObject(0).toString()
                 delta("""{"steps":[$first,""")
