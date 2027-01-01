@@ -2,7 +2,7 @@
 
 Newest first.
 
-## Unreleased
+## 4.24.2 — December 31, 2026
 
 Calls to a single matching contact with one number can start sooner, with the same spoken warning and time to stop.
 
