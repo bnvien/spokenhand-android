@@ -39,9 +39,7 @@ internal object ClaudeSearch {
             put("stream", true)
             put("thinking", mapOf("type" to "adaptive"))
             put("output_config", mapOf("effort" to engine.effort))
-            // Two tools cannot share one limit there, so the model is told of it.
-            put("system", rules + if (several) "\nYou have at most ${engine.calls} web calls in all, searches and page openings together. Running code does not count."
-                else "\nAlways search once before you answer, also when you already know the answer.")
+            put("system", if (several) rules else rules + "\nAlways search once before you answer, also when you already know the answer.")
             put("tools", buildList {
                 add(mapOf("type" to SEARCH, "name" to "web_search", "max_uses" to engine.calls, "allowed_callers" to direct))
                 if (several) {

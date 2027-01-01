@@ -41,7 +41,7 @@ internal object HostedSearch {
             require(step !is Act.FindPictures)
             if (step !is Act.AskDeepResearcher) return EngineJson.write(ClaudeSearch.request(engine, LightResearcher.RULES, step.query))
             if (selection != null) require(engine.model.images && picture != null && picture.size in 1..selection.maxBytes)
-            return EngineJson.write(ClaudeSearch.request(engine, DeepResearcher.RULES + engine.restrictions + if (selection == null) "" else PICTURE_RULE,
+            return EngineJson.write(ClaudeSearch.request(engine, DeepResearcher.rules(engine) + if (selection == null) "" else PICTURE_RULE,
                 words(step, now, conversation), selection?.mime, picture))
         }
         val web = mapOf("type" to "web_search", "search_context_size" to engine.context) + if (step is Act.FindPictures)
@@ -65,9 +65,7 @@ internal object HostedSearch {
             }
             if (step is Act.AskDeepResearcher) {
                 put("stream", true)
-                // A subscription drops max_tool_calls. Both ways the researcher gets the same limit in words.
-                val rules = DeepResearcher.RULES + engine.restrictions + if (engine.web && engine.calls > 1)
-                    "\nUse at most ${engine.calls} searches." else ""
+                val rules = DeepResearcher.rules(engine)
                 val text = words(step, now, conversation)
                 if (selection == null) {
                     put("instructions", rules)

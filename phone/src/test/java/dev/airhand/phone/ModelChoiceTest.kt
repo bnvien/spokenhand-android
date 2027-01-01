@@ -46,13 +46,21 @@ class ModelChoiceTest {
     @Test fun oneChoiceChangesTheNextPacketForEitherResearcherAndLeavesTheHelperAlone() {
         val quick = Act.AskLightResearcher("How tall?")
         val deep = Act.AskDeepResearcher("Compare the heights.")
+        val output = java.io.ByteArrayOutputStream()
+        val permit = AccessWindow.agent({ 0L }) { true }
         try {
             for (plan in listOf(false, true)) for (choice in listOf(Job.RESEARCHER.preselected, opus)) {
                 ChatGpt.on = plan
                 for (effort in ResearchSettings.efforts) {
                     ResearchSettings.use(ChatGpt.running(choice), ChatGpt.running(Job.HELPER.preselected), effort)
-                    for (step in listOf(quick, deep, Act.FindPictures("Trees"))) {
-                        val packet = checkNotNull(EngineJson.read(HostedSearch.request(step)))
+                    for (step in listOf(quick, deep, deep.copy(thorough = true), Act.FindPictures("Trees"))) {
+                        output.reset()
+                        HostedSearch.Upload(step, null) { fail("No picture expected") }.writeTo(output, permit)
+                        val packet = checkNotNull(EngineJson.read(output.toString("UTF-8")))
+                        val slot = if (choice == opus && step !is Act.FindPictures) KeySlot.ANTHROPIC
+                            else if (plan) KeySlot.CHATGPT else KeySlot.OPENAI
+                        assertEquals(slot, step.engine.model.slot)
+                        if (slot == KeySlot.CHATGPT) assertFalse("max_tool_calls" in packet)
                         assertEquals(mapOf("effort" to if (step is Act.FindPictures) "low" else effort),
                             packet[if (step.engine.model.slot == KeySlot.ANTHROPIC) "output_config" else "reasoning"])
                     }
@@ -71,9 +79,16 @@ class ModelChoiceTest {
                         Act.AskDeepResearcher("Why?", thorough = true) to 6)) {
                     val sent = checkNotNull(EngineJson.read(HostedSearch.request(step)))
                     val rules = (sent["instructions"] ?: sent["system"]) as String
-                    if (limit == 1) assertTrue("Search once" in rules) else {
-                        assertTrue("at most $limit " in rules)
-                        assertTrue("Start independent searches together" in rules)
+                    if (limit == 1) {
+                        assertTrue("At most one search." in rules)
+                        assertTrue("one call for all queries" in rules)
+                        assertTrue("Do not open pages" in rules)
+                    } else {
+                        val count = if (limit == 3) "three" else "six"
+                        assertTrue("At most $count searches, start them together where they don't depend on each other." in rules)
+                        assertTrue("several queries as one call" in rules)
+                        assertTrue("Opening a page takes time and uses one of these calls." in rules)
+                        assertTrue("Open only pages that can decide the answer." in rules)
                     }
                     when (step.engine.model.slot) {
                         KeySlot.ANTHROPIC -> assertEquals(limit, ((sent["tools"] as List<*>).first() as Map<*, *>)["max_uses"])

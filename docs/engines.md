@@ -14,7 +14,7 @@ The planner comes from OpenAI or Anthropic; hearing is Android's own on-device r
 
 ## How long a lookup can take
 
-The planner asks for one search for a quick fact, up to three for an everyday question and up to six for thorough research. It chooses thorough research when asked or when a mistake could be costly. The researcher gets the limit in words. A key also sends the provider’s tool limit. A ChatGPT subscription leaves that parameter out, so the model can go over the limit. A usable answer still counts.
+The planner asks for one search for a quick fact, up to three for an everyday question and up to six for thorough research. It chooses thorough research when asked or when a mistake could be costly. The researcher gets the limit in words. A search with several queries counts as one call. Opening a page uses another call, so the researcher opens pages only for facts that could decide the answer. Sol counts code execution against the same limit. Claude limits searches and page requests separately and gets their combined limit in words. A key also sends the provider’s tool limit. A ChatGPT subscription leaves that parameter out, so the model can go over the limit. A usable answer still counts.
 
 | Time allowed in seconds | Low | Medium | High |
 | --- | ---: | ---: | ---: |
