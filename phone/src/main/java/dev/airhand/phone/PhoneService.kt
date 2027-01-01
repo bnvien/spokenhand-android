@@ -740,7 +740,13 @@ class PhoneService : AccessibilityService() {
             onDropped = { ms -> recording?.questionDropped(ms) },
             liveRouter = if (testBrain != null) testRouter else LiveFollowUp.create(phone.model),
             research = context.research { step, access, picture ->
-                phone.lookUp(step, access, ::taskProgress, picture, context.conversation())
+                val current = run.loop.directAnswer
+                phone.lookUp(step, access, ::taskProgress, picture, context.conversation()) { line ->
+                    if (current != null && opened is VoiceSession) handler.post {
+                        if (session === opened && agentRun === run && access.active() && current() && !context.privateRequest)
+                            opened.firstLine(line)
+                    }
+                }
             },
             thread = context::text, onAct = { thread?.step(it) }, work = now ?: thread,
             onPrivate = { notice -> privatePage(live, notice) },

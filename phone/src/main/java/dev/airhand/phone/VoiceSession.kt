@@ -603,6 +603,11 @@ internal class VoiceSession(
         if (!host.begin(request)) finish(NOT_STARTED)
     }
 
+    fun firstLine(line: String) {
+        if (!closed && done != null && done !== typedReply && !mutedReplies() && available() && screen())
+            agent.firstLine(line)
+    }
+
     override fun sourceChange(note: String) {
         if (!closed && done != null && available() && readback?.active != true) agent.sourceChange(note)
     }

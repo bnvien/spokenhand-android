@@ -34,7 +34,7 @@ A quick lookup can be silent until it ends. Its deadline stays below the call’
 ## Add a researcher or a helper
 
 1. Add a `SearchModel` with its title, prices, speeds and the room a question gets, and put it in the list of its `Job`. An OpenAI model needs nothing else.
-2. Another company as the researcher needs its request and a reader that puts its answer into the form of OpenAI's, as `ClaudeSearch.kt` does, and its address and key in `OpenAI.Company`. Limits, sources, the spoken first line, holds and the second try after a lost connection are shared. Then run the prepared answers: `am instrument -w -r -e case researchers` with `ResearcherProbe`.
+2. Another company as the researcher needs its request and a reader that puts its answer into the form of OpenAI's, as `ClaudeSearch.kt` does, and its address and key in `OpenAI.Company`. Limits, sources, holds and the second try after a lost connection are shared. During a call, Sol can send a short first line to the voice as soon as a newline arrives in a final assistant message marked `final_answer`. Claude waits for the full answer. Then run the prepared answers: `am instrument -w -r -e case researchers` with `ResearcherProbe`.
 
 ## Add a provider
 

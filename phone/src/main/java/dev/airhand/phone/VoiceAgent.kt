@@ -12,6 +12,8 @@ internal interface VoiceAgent : AutoCloseable {
     fun start(host: VoiceAgentHost)
     /** A research source change, separate from ordinary on-screen progress. */
     fun sourceChange(note: String) = Unit
+    /** A short summary from a final answer whose details are still coming. */
+    fun firstLine(line: String) = Unit
     /** The running task's newest step, already cleared for speech ([SpokenStep]). The agent decides whether to say it. */
     fun step(step: TaskStep) = Unit
     /** What the phone shows and the planner does and found ([PhoneNow]), so that the model knows it. Silent. */

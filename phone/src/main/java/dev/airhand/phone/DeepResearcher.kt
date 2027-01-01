@@ -56,11 +56,12 @@ characters. Lead with the conclusion. Never claim an action or include private t
 
     class Stream(private val engine: SearchEngine = ResearchSettings.deepResearcher,
                  private val now: () -> Long = { System.nanoTime() / 1_000_000 },
+                 private var firstLine: ((String) -> Unit)? = null,
                  private val progress: (String) -> Unit = {}) {
         private var lastProgress = now()
 
         // Keep the voice stall check informed of actual work. Silence and keepalives do not count.
-        // The voice agents own spoken check-ins. No generated content leaves the stream here.
+        // The voice agents own spoken check-ins.
         private fun moved() {
             val note = engine.progress ?: return
             val at = now()
@@ -73,6 +74,19 @@ characters. Lead with the conclusion. Never claim an action or include private t
         private val completed = linkedMapOf<Any, Map<*, *>>()
         private val annotations = mutableListOf<Any>()
         private var message: Any? = null
+        private var finalAnswer = false
+        private fun offerLine() {
+            val offer = firstLine ?: return
+            if (!finalAnswer) return
+            val end = text.indexOf('\n')
+            if (end < 0 && text.length < 320) return
+            firstLine = null
+            if (end < 0) return
+            val line = text.substring(0, end).trim()
+            if (line.isEmpty() || line.toByteArray().size >= 320 || line.any(LocalDraft::unsafeCharacter)) return
+            if (Regex("""(?i)\b[a-z][a-z0-9+.-]*:\S|www\.|[\[\]@]|[\p{L}\d-]+\.[\p{L}]{2,}\b""").containsMatchIn(line)) return
+            offer(line)
+        }
         var searches = 0
             private set
         var runs = 0
@@ -86,11 +100,12 @@ characters. Lead with the conclusion. Never claim an action or include private t
             when (event["type"]) {
                 "response.output_item.added" -> if (item?.get("type") == "message") {
                     message = item["id"].takeIf { item["phase"] != "commentary" && item["role"] == "assistant" }
+                    finalAnswer = engine.model.id == Sol.MODEL && item["phase"] == "final_answer"
                     text.clear()
                     annotations.clear()
                 }
                 "response.output_text.delta" -> if (message != null && message == event["item_id"] && text.length < 12000)
-                    text.append(event["delta"] as String).also { moved() }
+                    text.append(event["delta"] as String).also { moved(); offerLine() }
                 "response.output_text.annotation.added" -> if (message != null && message == event["item_id"])
                     event["annotation"]?.let(annotations::add)
                 "response.output_item.done" -> if (item != null && item["id"] != null) {

@@ -694,6 +694,21 @@ class FasterPlannerLoopTest {
         assertTrue("failed" in planner.histories[1].last().result)
     }
 
+    @Test fun onlyADirectDeepAnswerCanSendAFirstLineDuringLookup() {
+        for (direct in listOf(false, true)) {
+            lateinit var task: AgentLoop
+            val planner = Planner(answer(deep(direct)), answer(finish("Blue.", "x")))
+            val seen = mutableListOf<Boolean>()
+            task = AgentLoop(planner, Lab(), AccessWindow.agent({ time }) { true }, research = PhoneResearch(search = { _, _, _ ->
+                seen += task.directAnswer?.invoke() == true
+                WebEvidence("Long", fact.links, draft = DeepResearcherDraft("Blue.", "Long", false))
+            }))
+            task.start("Compare them", "run")
+            assertEquals(listOf(direct), seen)
+            assertNull(task.directAnswer)
+        }
+    }
+
     @Test fun theDeepAnswerIsSpokenOrComesBackAsFindings() {
         val found = WebEvidence("Long", fact.links, draft = DeepResearcherDraft("The first one.", "The first one, because.", false))
         val direct = Planner(answer(deep(true)))

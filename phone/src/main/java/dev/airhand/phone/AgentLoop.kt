@@ -475,6 +475,9 @@ internal class AgentLoop(
     private var locking = false
     /** A question to a researcher is out. It needs no screen. */
     private var researching = false
+    /** A direct answer only. Recheck the same request and speech boundary on the voice thread. */
+    @Volatile var directAnswer: (() -> Boolean)? = null
+        private set
     /** The request as it is asked about anew because the screen went away, not because of new words. */
     private var relook: Request? = null
     private var refusals = 0
@@ -1216,13 +1219,18 @@ internal class AgentLoop(
             onLookup(batch.note)
             val status = try {
                 synchronized(this) { if (request !== active) return Again(view); researching = true }
+                if (!prepare && batch.act is Act.AskDeepResearcher) directAnswer = ::current
                 research.lookup(batch.act, decisions, permit, prepare, picture, ::current)
             } catch (_: ResearchPicture.Unavailable) {
                 if (!permit.active()) return End(stopped())
                 if (!current()) return Again(view)
                 refusePicture(ResearchPicture.UNAVAILABLE)
                 return Again(look() ?: return End(unavailable()))
-            } finally { synchronized(this) { researching = false }; onSay(TaskStep.Ended) }
+            } finally {
+                directAnswer = null
+                synchronized(this) { researching = false }
+                onSay(TaskStep.Ended)
+            }
             if (!permit.active()) return End(stopped())
             if (!current()) return Again(view)
             if (batch.act is Act.AskLightResearcher || batch.act is Act.FindPictures || prepare) {

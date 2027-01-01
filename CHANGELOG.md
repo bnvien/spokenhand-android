@@ -4,6 +4,8 @@ Newest first.
 
 ## Unreleased
 
+During a call, the voice can start giving you Sol’s summary while the rest of the answer is still coming in.
+
 In Setup under AI Models, you can choose how long the researcher thinks. Your choice applies to the next question, even during a call.
 
 The planner asks for one search for a quick fact and up to three for everyday questions. It asks for up to six when you want thorough research or a wrong answer could be costly.
