@@ -381,7 +381,8 @@ class QuickChoiceTest {
         planned("a number is needed", reply = reply("volume_set"))
         planned("a page with something over it", screen = plain.copy(dialog = true))
         planned("letters the check of today refuses", words = "cuộn xuống chút nữa")
-        planned("two lists beside each other", reply = reply("scroll_left"), words = "swipe right", screen = plain.copy(items = listOf(list.copy(axis = "horizontal"), list.copy(ref = 2, axis = "horizontal"))))
+        planned("two lists beside each other", reply = reply("scroll_left"), words = "swipe right", screen = plain.copy(items = listOf(list.copy(axis = "horizontal", area = listOf(0, 0, 500, 1000)),
+            list.copy(ref = 2, axis = "horizontal", area = listOf(500, 0, 1000, 1000)))))
         planned("the dark phone", screen = CallScreen.view())
     }
 
