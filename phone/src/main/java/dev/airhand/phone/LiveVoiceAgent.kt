@@ -1006,7 +1006,8 @@ internal class LiveVoiceAgent(
         clockMs = clockMs,
         shortcutSilence = { host.shortcutSilence },
         speaking = { state == VoiceAgentState.TALKING },
-        refused = { reason, end -> refused("owner", reason, end) }
+        refused = { reason, end -> refused("owner", reason, end) },
+        voiceEnd = { submitted.audibleEnd?.let { sentMs - clockMs() + it } ?: -1L }
     )
     @Volatile private var sentMs = 0L
     // A Shortcut started from the transcript has no Live hand-off yet. Its updates wait here
@@ -1024,7 +1025,7 @@ internal class LiveVoiceAgent(
         val id = "$QUICK${++quickCount}"
         held[id] = mutableListOf()
         lastQuick = id
-        delegate(id, words, before = turns.along)
+        delegate(id, words)
         later(5_000) {
             if (held.remove(id) != null) decision("Live turns: no hand-off for $id; its updates stay unsaid")
             if (lastQuick == id) lastQuick = null
@@ -1044,6 +1045,8 @@ internal class LiveVoiceAgent(
     }
 
     override val unsettledInput get() = turns.unsettledInput
+    override val wordsOpen get() = turns.wordsOpen
+    override fun typed() = turns.end()
     override val ownersTurn get() = turns.unsettledInput || ending?.current() == true || ownerMayStart?.let { clockMs() - it < OWNER_ONSET_MS } == true
 
     override fun start(host: VoiceAgentHost) {

@@ -55,7 +55,7 @@ internal object LineWire {
             if (view.card.isNotEmpty()) put("closed_card", view.card)
             if (view.early.isNotEmpty()) put("done_while_they_spoke", view.early)
             if (view.drawing.isNotEmpty()) put("your_drawing", view.drawing)
-            before(view)
+            before(view, goal)
             put("apps", AgentWire.relevantApps((view.before.map { it.words } + goal).joinToString("\n"), apps, view.browser))
             AgentWire.defaultBrowser(apps, view.browser)?.let { put("default_browser", it) }
             if (view.files.isNotEmpty()) put("chat_files", view.files)
@@ -77,7 +77,7 @@ internal object LineWire {
              said: List<String> = emptyList()): String =
         EngineJson.write(linkedMapOf<String, Any?>().apply {
             goal?.let { put("updated_goal", it) }
-            before(view)
+            before(view, goal.orEmpty())
             talk(said)
             put("results", listOfNotNull(invalid) + results(fresh, OLDER).ifEmpty {
                 if (invalid != null) emptyList() else listOf("Nothing new was done. Check the picture.") })
@@ -94,8 +94,10 @@ internal object LineWire {
     const val LACKED = "No step has run yet: the first one belongs to the skill"
 
     /** What the owner said before a pause, apart from the goal: what the two have to do with each other is for the planner to say. */
-    private fun MutableMap<String, Any?>.before(view: ScreenView) { if (view.before.isNotEmpty())
-        put("said_before", linkedMapOf("note" to BEFORE, "said" to view.before.map { linkedMapOf("seconds_before_goal" to it.seconds, "words" to it.words) })) }
+    private fun MutableMap<String, Any?>.before(view: ScreenView, goal: String) { if (view.before.isNotEmpty())
+        put("said_before", linkedMapOf<String, Any>("note" to BEFORE, "said" to view.before.map { linkedMapOf("seconds_before_goal" to it.seconds, "words" to it.words) }).apply {
+            // A phrase the owner chose for a command says nothing to the planner.
+            Shortcuts.expand(goal).let { (words, mine) -> if (mine) put("goal_means", words) } }) }
     private const val BEFORE = "The owner's own words before a pause, oldest first. Nobody has answered or acted on them. Decide by meaning. " +
         "If goal goes on with their sentence, both are one request. If they are a request of their own, do it too, in the order they were said. " +
         "If goal takes them back or changes them, follow goal. A remark or talk with somebody else needs nothing: do goal alone and don't mention it."

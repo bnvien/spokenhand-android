@@ -574,6 +574,8 @@ class PhoneService : AccessibilityService() {
                             card: String = "",
                             /** What was done for it while the owner spoke, asked on the thread of the run, where that was done too. */
                             early: () -> HeadStart.Opened? = { null },
+                            /** What the owner said before a pause in front of it, still open. */
+                            before: List<SaidBefore> = emptyList(),
                             /** A session's reading made while the person spoke, checked again when the run first looks. */
                             primed: () -> PhoneHands.Ready? = { null }): Boolean {
         val opened = session
@@ -599,8 +601,9 @@ class PhoneService : AccessibilityService() {
         // something private stays with the planner.
         val quick = (if (testBrain != null) testQuick else if (retry != null || context.privateRequest || !phone.providerReady(phone.quickModel.slot)) null
             else QuickChoice.create(phone.model, phone.quickModel, FasterPlanner.holds ?: Skills.now(), dark, moves = session != null, web = FasterPlanner.splits(brain.info.id), apps = { PhoneHands.apps(this) }))
-        fun askQuick(goal: String, words: List<String>) = quick?.begin(goal, words, { if (dark) "" else frontTitle() }, record.moves, permit.child(), approval?.before.orEmpty())
-        val quickAsked = askQuick(goal, words)?.also { quickAt = phone.quickModel to SystemClock.uptimeMillis() }
+        // It can have come to rest on something private since.
+        fun askQuick(goal: String, words: List<String>, before: List<SaidBefore> = emptyList()) = quick?.takeUnless { context.privateRequest }?.begin(goal, words, { if (dark) "" else frontTitle() }, record.moves, permit.child(), before)
+        val quickAsked = askQuick(goal, words, before)?.also { quickAt = phone.quickModel to SystemClock.uptimeMillis() }
         lateinit var run: AgentRun
         val panelMemory = MemoryConversation(phone.personalMemory)
         val live = sessionLive ?: LiveOverlay(this, object : LiveOverlay.Listener {
@@ -769,7 +772,7 @@ class PhoneService : AccessibilityService() {
         }
         if (context.contacts != null) (opened as? VoiceSession)?.privateRun(liveRun, id)
         // Extra shortcut wording is for whole requests: from the typed panel and from a call.
-        val initial = AgentLoop.Request(goal, words.toList(), revision, settled = session == null || session is VoiceSession || testSettled, card = card)
+        val initial = AgentLoop.Request(goal, words.toList(), revision, settled = session == null || session is VoiceSession || testSettled, card = card, before = before)
         agentThread.execute {
             if (covered) awaitPage()
             val result = runCatching { loop.start(early()?.let { initial.copy(early = it) } ?: initial, id, retry) }.getOrElse {
@@ -781,7 +784,7 @@ class PhoneService : AccessibilityService() {
     }
 
     /** Continues the same run with the person's answer to its question. */
-    internal fun answerAgent(answer: String): Boolean {
+    internal fun answerAgent(answer: String, open: List<SaidBefore> = emptyList()): Boolean {
         val run = agentRun ?: return false
         if (run.question == null) return false
         if (MemoryConversation.command(answer)) {
@@ -796,7 +799,7 @@ class PhoneService : AccessibilityService() {
         // A voice session never learns a fact from an answer by itself: only the planner's Remember saves there.
         val sure = session !is VoiceSession
         agentThread.execute {
-            val result = runCatching { run.loop.resume(answer, sure) }.getOrElse {
+            val result = runCatching { run.loop.resume(answer, sure, open) }.getOrElse {
                 AgentResult(AgentState.FAILED, "I couldn’t continue.", 0, "", FeedbackKind.AGENT_UNVERIFIED, run.permit.elapsedMs)
             }
             handler.post { agentEnded(run, result) }
@@ -1215,8 +1218,9 @@ class PhoneService : AccessibilityService() {
                 show(LiveEvent.Result("Wait for the previous task to end, then ask again.", false))
                 return false
             }
-            if (agentRun != null) { memory.hold(words); return true }
-            return begin(AgentLoop.Request(words))
+            val before = liveApproval.take()
+            if (agentRun != null) { memory.hold(words, before); return true }
+            return begin(AgentLoop.Request(words, before = before))
         }
 
         // Never queue a continuation behind a finishing task.
@@ -1247,7 +1251,7 @@ class PhoneService : AccessibilityService() {
             val covered = sessionLive?.cameraFocus == true
             return beginAgent(words, brain, request.owner, words, liveApproval, request.version, personal = liveApproval.personal,
                 thread = memory.thread, retry = retry,
-                card = sessionLive?.closedCard().orEmpty(), early = ::takeEarly) {
+                card = sessionLive?.closedCard().orEmpty(), early = ::takeEarly, before = request.before) {
                 sessionHands?.takeIf { phone.shareScreen && session != null && !covered }?.ready()
             }
         }
@@ -1259,7 +1263,7 @@ class PhoneService : AccessibilityService() {
             speechStarts++
             speakingNow = true
             try {
-                if (!run.loop.liveFollowUp(words)) return false
+                if (!run.loop.liveFollowUp(words, liveApproval.take())) return false
                 sessionLive?.withdraw()
                 liveApproval.input(words, typed = false, followUp = true)
                 if (!run.context.privateRequest) memory.thread.owner(words)
@@ -1276,7 +1280,7 @@ class PhoneService : AccessibilityService() {
 
         override fun answer(words: String): Boolean {
             val private = agentRun?.context?.privateRequest == true
-            return answerAgent(words).also {
+            return answerAgent(words, liveApproval.take()).also {
                 if (!it) return@also
                 memory.thread.answer(words, private)
                 if (private) phone.recorder.privateReply()

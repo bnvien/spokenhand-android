@@ -100,7 +100,7 @@ internal class AgentLoop(
     /** The live session so far, when there is any of it. */
     private fun session() = thread()?.takeIf { it.levels.isNotEmpty() || it.conversation != null }
     private fun plannerView(view: ScreenView) =
-        view.copy(files = if (view.dark && !view.chat) emptyList() else files, call = inCall, systemLocales = hands.systemLocales, browser = browser, unavailable = hands.unavailable, available = hands.availableNow, card = request.card, early = request.early?.told.orEmpty(), before = approval?.before.orEmpty(), drawing = drawing(), web = web?.context() ?: view.web,
+        view.copy(files = if (view.dark && !view.chat) emptyList() else files, call = inCall, systemLocales = hands.systemLocales, browser = browser, unavailable = hands.unavailable, available = hands.availableNow, card = request.card, early = request.early?.told.orEmpty(), before = request.before, drawing = drawing(), web = web?.context() ?: view.web,
             memory = recalled)
     private val tried = mutableSetOf<Pair<ScreenKey, Any>>()
     private var repeats = 0
@@ -137,14 +137,19 @@ internal class AgentLoop(
                        /** What the planner is told about a card that closed as this request began ([ClosedCard]). */
                        val card: String = "",
                        /** The app that was opened for it while the owner was still speaking. */
-                       val early: HeadStart.Opened? = null) {
-        fun revised(words: String, replace: Boolean, answer: Boolean = false) =
+                       val early: HeadStart.Opened? = null,
+                       /** What was open when it began ([SaidBefore]). It is this request's alone: one that replaces it has none of it. */
+                       val before: List<SaidBefore> = emptyList(),
+                       /** The same of words that came since. If those begin a request of their own, it is that one's. */
+                       val later: List<SaidBefore> = emptyList()) {
+        /** [open]: what the owner said before a pause in front of [words]. It is among their turns, in its place. */
+        fun revised(words: String, replace: Boolean, answer: Boolean = false, open: List<String> = emptyList()) =
             if (replace) Request(words, version = version + 1)
             // Words that followed the answer before the run took it stay queued behind it.
             // An answer never evicts the first request.
-            else copy(owner = if (answer && owner.size >= 5) owner.take(1) + owner.takeLast(3) + words else (owner + words).takeLast(5),
-                exchange = exchange.owner(words), version = if (answer) version else version + 1,
-                incoming = if (answer) incoming else emptyList(), relation = null, answers = if (answer) answers + 1 else answers,
+            else copy(owner = if (answer) owner.take(1) + (owner.drop(1) + open + words).takeLast(4) else (owner + words).takeLast(5),
+                exchange = exchange.owners(open + words), version = if (answer) version else version + 1,
+                incoming = if (answer) incoming else emptyList(), relation = null, answers = if (answer) answers + open.size + 1 else answers,
                 from = if (answer) from else null)
 
         fun prompt(): String {
@@ -184,7 +189,7 @@ internal class AgentLoop(
     /** Publish a new identity immediately so queued moves and outstanding
      * previews cannot dispatch while the agent thread interprets the speech. */
     @Synchronized
-    fun liveFollowUp(words: String): Boolean {
+    fun liveFollowUp(words: String, open: List<SaidBefore> = emptyList()): Boolean {
         // A run that is already giving its result cannot take them: they start the next one.
         if (liveRouter == null || ending || !permit.active() || request.goal.isEmpty()) return false
         val said = plain(words)
@@ -194,7 +199,7 @@ internal class AgentLoop(
         }
         // Nothing that could be heard as a word. The task goes on as it was.
         if (said.isEmpty()) return true
-        request = request.copy(incoming = request.incoming + said)
+        request = request.copy(incoming = request.incoming + open.map { plain(it.words) } + said, later = request.later + open)
         web?.cancelSearch()
         // The loop would throw this answer away: whatever it says was thought without these words.
         asking?.close()
@@ -282,18 +287,20 @@ internal class AgentLoop(
     private fun plain() = !consequential && !memoryStep && !wroteDraft && !parked && web?.released == null
 
     /** The sorting said that [words] replace the task. They then go the way of any new request. */
-    private fun replaced(words: List<String>, version: Int): Request {
+    private fun replaced(all: List<String>, active: Request): Request {
+        val before = active.later.filter { plain(it.words) in all }
+        val words = (all - before.map { plain(it.words) }.toSet()).ifEmpty { all.takeLast(1) }
         history.clear()
         lastQuestion = ""
         checkedGiveUp = false
         // It was asked about the words before.
         quickAsked?.close()
-        quickAsked = askQuick?.invoke(words)?.also { it.arrived = ::quickCame }
-        return Request(words.first(), words, version + 1, from = decisions.takeIf { plain() })
+        quickAsked = (if (before.isEmpty()) askQuick?.invoke(words) else null)?.also { it.arrived = ::quickCame }
+        return Request(words.first(), words, active.version + 1, from = decisions.takeIf { plain() }, before = before)
     }
 
-    /** Nothing that the owner said before is open. Else only a model can tell whether the words stand for themselves, but for a phrase of the owner's own. */
-    private val alone get() = approval?.before.isNullOrEmpty() || Shortcuts.hasCustomPrefix(request.goal)
+    /** Nothing that the owner said before is open. Else only a model can tell whether the words stand for themselves. */
+    private val alone get() = request.before.isEmpty()
     /** The owner's words are the whole request. */
     private fun whole(active: Request) = active.from != null && active.owner == listOf(active.goal)
 
@@ -338,7 +345,7 @@ internal class AgentLoop(
                     repeating = sorter
                     sorted.copy(relation = LiveFollowUp.Intent.CONTINUE)
                 }
-                LiveFollowUp.Intent.REPLACE -> replaced(sorter.words, active.version)
+                LiveFollowUp.Intent.REPLACE -> replaced(sorter.words, active)
                 LiveFollowUp.Intent.PAUSE -> {
                     request = active.copy(unsorted = emptyList())
                     return end(AgentState.STOPPED, "I paused here.", FeedbackKind.STOPPED)
@@ -373,13 +380,13 @@ internal class AgentLoop(
     fun update(instruction: String, replace: Boolean = true): Boolean = change(instruction, replace, answer = false)
 
     @Synchronized
-    private fun change(instruction: String, replace: Boolean, answer: Boolean): Boolean {
+    private fun change(instruction: String, replace: Boolean, answer: Boolean, open: List<SaidBefore> = emptyList()): Boolean {
         if (!permit.active() || request.goal.isEmpty() || instruction.isBlank() ||
             instruction.length > room || instruction.any(LocalDraft::unsafeCharacter)) return false
         request = if (answer) {
             val asked = (question?.act as? Act.Ask)?.question
             val current = if (asked == null) request else request.copy(exchange = request.exchange.ask(asked))
-            current.revised(instruction, replace, answer)
+            current.revised(instruction, replace, answer, open.map { plain(it.words) })
         } else request.revised(instruction, replace, answer)
         web?.cancelSearch()
         if (searchingWeb) asking?.close()
@@ -612,12 +619,12 @@ internal class AgentLoop(
         return permit.active() && answer.length in 1..room && !MemoryConversation.command(answer)
     }
 
-    fun resume(answer: String, sure: Boolean = true): AgentResult {
+    fun resume(answer: String, sure: Boolean = true, open: List<SaidBefore> = emptyList()): AgentResult {
         val waited = (permit.elapsedMs - askedAt) / 60_000
         if (!permit.renewAgent()) return stopped()
         val pending = checkNotNull(question)
         val words = plain(answer)
-        if (words.isEmpty() || words.length > room || !change(words, replace = false, answer = true))
+        if (words.isEmpty() || words.length > room || !change(words, replace = false, answer = true, open = open))
             return end(AgentState.FAILED, "I didn’t get a usable answer.")
         question = null
         executor.answers = request.answers
@@ -718,7 +725,7 @@ internal class AgentLoop(
         private var announced = false
         private var received = false
         private fun current() = request === active && permit.active()
-        override val said get() = approval?.before.orEmpty().map { it.words } + active.owner
+        override val said get() = active.before.map { it.words } + active.owner
         override fun needs() = quickAsked?.needs()
         override fun web() = quickAsked?.web()
         var links: List<java.net.URI>? = null
@@ -1129,7 +1136,7 @@ internal class AgentLoop(
         // Short words may only ask for the move before them once more. A direct command is never held up by that.
         val opening = request
         val said = LocalMoves.said(opening.goal)
-        val move = actions.moves.get()?.takeIf { LocalMoves.follows(opening.goal, it.words) && liveRouter != null && decisions == 0 && opening.version == 0 && opening.incoming.isEmpty() &&
+        val move = actions.moves.get()?.takeIf { alone && LocalMoves.follows(opening.goal, it.words) && liveRouter != null && decisions == 0 && opening.version == 0 && opening.incoming.isEmpty() &&
             opening.owner == listOf(opening.goal) && said.length <= LastMove.MOST &&
             // A bare "next" also reads as a scroll down there, but only words that name the scroll run without the planner.
             (Reflexes.scrollOnly(said) == null || "scroll" !in Route.words(said).split(' ')) && Reflexes.appShortcut(said) == null }
@@ -1261,7 +1268,7 @@ internal class AgentLoop(
             val directScroll = direct?.scroll
             val navigation = direct?.step
             val own = navigation.takeIf { direct?.own == true }
-            val scrollOnly = if (whole(active) && !acted && !LocalMoves.onlyMore(active.goal)) Reflexes.scrollOnly(LocalMoves.said(active.goal)) else null
+            val scrollOnly = if (alone && whole(active) && !acted && !LocalMoves.onlyMore(active.goal)) Reflexes.scrollOnly(LocalMoves.said(active.goal)) else null
             val speech = speechStarts()
             if (held()) continue
             // A contact call still belongs to the words before the lookup, even while a correction is being transcribed.

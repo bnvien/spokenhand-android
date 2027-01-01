@@ -19,6 +19,10 @@ internal interface VoiceAgent : AutoCloseable {
     /** Whether the phone's screen can be used, so the model announces nothing the phone can't do now. Silent. */
     fun screen(on: Boolean) = Unit
     val unsettledInput: Boolean get() = false
+    /** The owner said something before the words of this moment that nobody has acted on or answered. */
+    val wordsOpen: Boolean get() = false
+    /** The owner typed something, so what they had said before is over. */
+    fun typed() = Unit
     /** The owner is speaking or was a moment ago, or their goodbye has not ended the call yet. */
     val ownersTurn: Boolean get() = unsettledInput
     /** A typed replacement or Stop can arrive without a voice transcript. */

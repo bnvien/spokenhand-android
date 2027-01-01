@@ -47,9 +47,16 @@ internal class LiveVoiceTurns(
     private val shortcutSilence: () -> ShortcutSilence? = { null },
     private val speaking: () -> Boolean = { false },
     /** Why a goodbye did not end the call, and when it ended. Never the words. */
-    private val refused: (String, Int) -> Unit = { _, _ -> }
+    private val refused: (String, Int) -> Unit = { _, _ -> },
+    /** Where the sound of the voice that was last heard ends, on Live's clock. -1: not known. */
+    private val voiceEnd: () -> Long = { -1L }
 ) {
     private class Caption(val start: Int, val emit: (String, Boolean) -> Unit) {
+        /** Where the sentence began that it goes on with, and how long the pause before it was. */
+        var begun = start
+        var pause = 0
+        /** What is open of the parts it goes on with. */
+        var open = ""
         var text = ""
         var hasWords = false
         /** Where the first spoken fragment began; punctuation can come before it. */
@@ -276,25 +283,57 @@ internal class LiveVoiceTurns(
         stopWords = late
         stopEnd = event.end
         newSpeech(event)
+        waiting.clear()
         cancel()
     }
 
-    /** Words that nobody has acted on or answered, each with its beginning and end on Live's clock. The next hand-over takes them along, once. */
+    /** The one place for words that nobody has acted on or answered, each with its beginning and end on Live's clock. The next hand-over takes them along,
+     * once. From then on they belong to that request. */
     private val waiting = mutableListOf<Triple<String, Int, Int>>()
+    /** What began until then is over. */
+    private var over = -1L
     /** Those that go with the hand-over that is being made. */
     var along = emptyList<SaidBefore>()
         private set
 
-    /** The owner begins anew at [start], too long after [last] to be joined to it here. */
-    private fun keep(last: Caption, start: Int) {
-        if (last.control || closes(last)) waiting.clear()
-        else if (pending == null && last.fired == null && !last.overlap && last.text.isNotBlank() && start - last.end > MAX_AGE_MS)
-            waiting += Triple((earlier + last.text.trim()).joinToString(" ").take(MAX_REQUEST), last.start, last.end)
+    /** The owner has typed: what they had said until then is over. */
+    fun end() {
+        waiting.clear()
+        over = maxOf(now(), lastInputEnd.toLong())
     }
 
+    /** What is open of [c] and the parts before it: no Shortcut that ran, and not the voice itself. */
+    private fun open(c: Caption): String = if (c.control || c.begun <= over || c.begun < replyStarted || closes(c)) "" else
+        "${c.open} ${c.rest.trim().takeUnless { c.overlap || heardVoice(c) || it.none(Char::isLetterOrDigit) || OwnName.only(it) }.orEmpty()}".trim()
+
+    /** The microphone took up the voice: [c] began while it could be heard, or right behind it, and says nothing but words of its, in their order. One word
+     * alone can be an answer. */
+    private fun heardVoice(c: Caption): Boolean {
+        val words = Route.words(c.text).split(' ')
+        return words.size > 1 && listOfNotNull(c.after, reply).any { voice ->
+            val said = Route.words(voice.text).split(' ').iterator()
+            c.start <= (voiceEnd().takeIf { it >= 0 } ?: voice.end.toLong()) + ECHO_MS && words.all { word -> said.asSequence().any { it == word } }
+        }
+    }
+
+    /** The owner begins anew at [start], too long after [last] to be joined to it here. A hand-over that is open can still mean [last] if it came in time. */
+    private fun keep(last: Caption, start: Int) {
+        if (last.control || closes(last)) waiting.clear()
+        else if (start - last.end > MAX_AGE_MS && pending?.let { it.offset - last.end <= MAX_AGE_MS } != true)
+            open(last).takeIf { it.isNotEmpty() }?.let { waiting += Triple(it.take(MAX_REQUEST), last.begun, last.end) }
+    }
+
+    private fun old(at: Int) { waiting.removeAll { (_, begin, end) -> begin < replyStarted || at - end > WAITING_MS } }
+
     private fun take(caption: Caption) {
-        along = waiting.map { (words, _, end) -> SaidBefore(words, (caption.start - end) / 1_000) }
+        along = waiting.map { (words, _, end) -> SaidBefore(words, (caption.begun - end) / 1_000) }
         waiting.clear()
+    }
+
+    /** Words are open that came before those of this moment. Live's words come late, and the phone's recognizer knows only the newest sentence. */
+    val wordsOpen: Boolean get() {
+        old(now().toInt())
+        return waiting.isNotEmpty() || owner?.let { (now() - it.end in HeadStart.OVER_MS..WAITING_MS || it.pause > HeadStart.OVER_MS) && open(it).isNotEmpty() } == true
     }
 
     fun words(piece: LiveVoiceWire.Words, busy: Boolean) {
@@ -337,7 +376,7 @@ internal class LiveVoiceTurns(
                 replyStarted = maxOf(replyStarted, event.start.toLong())
                 earlier.clear()
             } else if (caption != null) {
-                if (caption.control || caption.overlap || event.start - caption.end > MAX_AGE_MS || answered) {
+                if (caption.control || caption.overlap || event.start - caption.end > MAX_AGE_MS || answered || caption.start <= over) {
                     keep(caption, event.start)
                     earlier.clear()
                     quickCaption = null
@@ -352,12 +391,14 @@ internal class LiveVoiceTurns(
             val lead = caption?.takeIf { event.owner && !it.overlap && !it.control &&
                 event.start - it.end <= if (answered) GAP_MS else MAX_AGE_MS.toLong() }
                 ?.let { "${it.lead} ${it.rest.trim()}".trim().take(MAX_REQUEST) }.orEmpty()
-            if (event.owner) waiting.removeAll { (_, begin, end) -> begin < replyStarted || event.start - end > WAITING_MS }
+            val last = caption.takeIf { event.owner && earlier.isNotEmpty() }
             caption = Caption(event.start, if (overlap) overlapping else if (event.owner) heard else said)
+            if (last != null) { caption.open = open(last); caption.begun = last.begun; caption.pause = event.start - last.end }
+            if (event.owner) old(caption.begun)
             caption.continuation = earlier.isNotEmpty()
             caption.lead = lead
             // The reply began in the owner's pause, and they went on with their sentence: the request is all of it, not its last words.
-            if (answered && lead.isNotEmpty() && !guarded()) earlier += lead
+            if (answered && lead.isNotEmpty() && !guarded()) { earlier += lead; caption.open = lead }
             caption.after = reply
             if (event.owner) owner = caption else { model = caption; reply = caption }
         }
@@ -398,11 +439,12 @@ internal class LiveVoiceTurns(
             }
             if (pending == null && spoken && (caption.control || event.start >= replyStarted))
                 newSpeech(event)
+            if (caption.control) waiting.clear()
             if (caption.control && !alreadyStopped) cancel()
             pending?.let { settle(it) }
             // Only idle shortcuts can fire early. A short fragment during work can belong to a longer revision.
             if (!activeTask() && !caption.control && !caption.overlap && caption.fired == null && pending == null && earlier.isEmpty() &&
-                Reflexes.quick(text.trim())) {
+                waiting.isEmpty() && Reflexes.quick(text.trim())) {
                 timing("transcript ${caption.start}-${caption.end} is a Shortcut, ${now() - event.end} ms after the words")
                 waitForQuiet(caption, text, spoken)
             }
@@ -550,6 +592,7 @@ internal class LiveVoiceTurns(
             consumedThrough = maxOf(caption.end, event.offset)
             lastMatched = consumedThrough
             caption.finish()
+            take(caption)
             val whole = (earlier + captured.trim()).joinToString(" ").trim()
             // "Swipe left" can acquire "wards" or "once" after firing. Only adopt a settled,
             // equivalent whole command from that caption. Targets and corrections still go to Live.
@@ -580,7 +623,6 @@ internal class LiveVoiceTurns(
             val bye = fired?.takeIf { !closed && !caption.control && whole.startsWith(it) }?.let { behind(whole, it) }
             if (bye != null && Goodbye.closes(bye)) {
                 adopt(event.id)
-                take(caption)
                 handoff(event.id, bye, bye, caption.end)
                 return@later
             }
@@ -596,7 +638,6 @@ internal class LiveVoiceTurns(
             if (caption.control) note("caption is a control word, no task")
             if (!closed && !caption.control) {
                 timing("start path=live ${now() - caption.end} ms after the last word")
-                take(caption)
                 val turn = handoff(event.id, told, whole, caption.end)
                 allowLateBrake(whole, turn)
                 // "And again" then "one more time": keep pointing at the request that said what to do.
@@ -636,7 +677,6 @@ internal class LiveVoiceTurns(
         caption.fired = caption.text
         quickCaption = caption
         timing("start path=quick ${now() - caption.end} ms after the last word wait_ms=$waited why=$why")
-        take(caption)
         quick(words)
         caption.firedTurn = phoneTurn()
         // A fired shortcut is already a complete instruction, however short.
@@ -684,6 +724,8 @@ internal class LiveVoiceTurns(
         private const val MAX_AGE_MS = 5_000
         /** Older words than these belong to nothing any more. */
         private const val WAITING_MS = 60_000
+        /** So soon behind the voice its own sound still comes in. */
+        private const val ECHO_MS = 500
         /** Live can begin its sign-off over the end of the owner's goodbye. */
         private const val REPLY_OVERLAP_MS = 600
         /** How long a Shortcut's words must hold still before it runs. */

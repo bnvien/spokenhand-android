@@ -15,7 +15,7 @@ internal class SessionMemory(
         private set
 
     /** Right after "wait" the old task may still be ending. Keep the new request to start once it has. */
-    fun hold(words: String) { waiting = AgentLoop.Request(words) }
+    fun hold(words: String, before: List<SaidBefore> = emptyList()) { waiting = AgentLoop.Request(words, before = before) }
 
     /**
      * Start over, or anything forgotten in Memory, or Delete all recordings: a fresh memory for a fresh session, on

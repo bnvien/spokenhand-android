@@ -1565,7 +1565,7 @@ def before_scenes():
             lab("word", first)
             time.sleep(pause)
         check(f"before: {what}: nothing runs in the pause", "planner #" not in log() and not scroll(), log()[-400:])
-        lab("word" if then == "scroll down" else "say", then)
+        lab("say" if first else "word", then)
         wait(lambda: scroll() or "planner #" in log(), 10)
         wait(lambda: facts().get("busy") != "true", 30)
         time.sleep(3)  # For a second request, which must not come.
@@ -1574,11 +1574,20 @@ def before_scenes():
         if then != "scroll down" or first.startswith("When"):
             check(f"before: {what}", asked and all(words == first for _, words in asked) and [n for n, _ in asked] == (["1", "2", "3"] if "clock" in first else ["1"]), text[-800:])
         else:
-            at = re.findall(r"^\s*([\d.]+).*is a Shortcut", timing(), re.M)
+            at = re.findall(r"^\s*([\d.]+).*(?:is a Shortcut|start path=live)", timing(), re.M)
             # A question to the planner may have gone out meanwhile. It was given up, so nothing of its answer is told.
             check(f"before: {what}", scroll() and not re.search(r"^to_live .*One sentence\.", text, re.M) and ("quick=scroll_down" in timing()) == bool(first), (text[-600:], timing()[-800:]))
             if at and scroll():
-                print(f"  from the words to the scroll: {float(scroll()[0]) - float(at[0]):.2f} s", flush=True)
+                print(f"  from the {'hand-over' if first else 'words'} to the scroll: {float(scroll()[0]) - float(at[0]):.2f} s", flush=True)
+    lab("word", "Turn on the lamp")
+    time.sleep(7)
+    lab("say", "Stop")
+    time.sleep(7)
+    adb("logcat", "-c")
+    lab("say", "show me the settings")
+    check("before: a stop ends what was said before it, also when it is handed over", until("planner #1", 10) and "planner before" not in log(), log()[-600:])
+    wait(lambda: facts().get("busy") != "true", 30)
+    time.sleep(3)
     lab("word", "Turn on the lamp")
     time.sleep(6)
     adb("logcat", "-c")

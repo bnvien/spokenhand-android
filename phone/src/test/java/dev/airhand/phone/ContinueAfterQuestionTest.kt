@@ -78,7 +78,7 @@ class ContinueAfterQuestionTest {
             run = made
             runs += nextRun
             thread.begin(listOf(words))
-            deliver(made, loop.start(words, nextRun))
+            deliver(made, loop.start(AgentLoop.Request(words, before = approval.take()), nextRun))
             return true
         }
         private fun deliver(made: Run, raw: AgentResult) {
@@ -105,7 +105,7 @@ class ContinueAfterQuestionTest {
             made.question = null
             thread.answer(words, privateRun)
             if (privateRun) recorder.privateReply()
-            deliver(made, made.loop.resume(words, sure = false))
+            deliver(made, made.loop.resume(words, sure = false, approval.take()))
             return true
         }
         override fun stopTask() {
@@ -355,8 +355,35 @@ class ContinueAfterQuestionTest {
         room.waits(9_000)
         room.say("sailing club")
         assertEquals("The same run", 1, room.runs.size)
-        assertTrue(room.calls.last().goal.endsWith("Owner said: sailing club"))
-        assertEquals(listOf(SaidBefore("The one from the", 9)), room.calls.last().before)
+        assertTrue(room.calls.last().goal.endsWith("Owner said: The one from the\nOwner said: sailing club"))
+    }
+
+    @Test fun typedWordsAndATypedStopEndWhatWasSaidBefore() {
+        val room = Room(Act.Finish("It is noon.", ""), Act.Finish("Friday.", "")).open()
+        room.caption(lamp)
+        room.waits(3_000)
+        room.session.typed("What time is it")
+        room.waits(9_000)
+        room.say("Which day is it")
+        assertEquals(listOf<List<SaidBefore>>(emptyList(), emptyList()), room.calls.map { it.before })
+        val asked = Room(*fiveSteps(Act.Finish("Friday.", ""))).open()
+        asked.say(order)
+        asked.caption(lamp)
+        asked.waits(3_000)
+        asked.session.typed("Stop")
+        asked.waits(9_000)
+        asked.say("Which day is it")
+        assertEquals("Which day is it" to emptyList<SaidBefore>(), asked.calls.last().let { it.goal.substringBefore(LocalMoves.EARLIER) to it.before })
+    }
+
+    @Test fun bothPartsOfAnAnswerAreTheOwnersWordsForMemory() {
+        val room = Room(Act.Ask("What shall I keep in mind?"), Act.Finish("Saved.", "")).open()
+        room.say("Keep something in mind")
+        room.caption("My sister's boat")
+        room.waits(8_000)
+        room.say("is called Marigold")
+        assertEquals(listOf("owner" to "My sister's boat", "owner" to "is called Marigold"), room.exchange.flatMap { it.toList() }.takeLast(2))
+        assertTrue(ReviewExchange().owners(room.exchange.mapNotNull { it["owner"] }).said("My sister's boat is called Marigold"))
     }
 
     @Test fun aGoodbyeOrTypedWordsTakeNothingAlong() {

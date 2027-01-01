@@ -59,7 +59,8 @@ internal fun voiceSession(phone: PhoneApp, choice: EngineChoice, host: SessionHo
         voice = audio::follow)
     // The phone listens along while nothing else goes on.
     val early = host.early?.takeIf { HeadStart.on }?.let { stage ->
-        EarlyStart(phone, stage, audio) { session.ownersFloor && stage.free() && WarningCapability.rests && !phone.chatInFront }
+        // No app opens while an earlier part of what they say is open: what comes first there, only the planner knows.
+        EarlyStart(phone, object : HeadStart.Stage by stage { override fun free() = stage.free() && !agent.wordsOpen }, audio) { session.ownersFloor && stage.free() && WarningCapability.rests && !phone.chatInFront }
     }
     val devices = object : android.media.AudioDeviceCallback() {
         override fun onAudioDevicesAdded(added: Array<out android.media.AudioDeviceInfo>?) = loudspeaker.update()
@@ -340,6 +341,7 @@ internal class VoiceSession(
     override fun typed(words: String) {
         if (closed || words.isBlank()) return
         agent.cancelOutcomeRetry()
+        agent.typed()
         if (readback?.typedStop(words) == true || resumeFinal.guarded && LiveVoiceTurns.brake(words))
             return cancelPhoneTask()
         typing = true
@@ -511,8 +513,9 @@ internal class VoiceSession(
 
     override fun revisePhoneTask(words: String, done: (VoiceOutcome) -> Unit): Boolean {
         if (retrying || resumeFinal.guarded && SpokenResume.command(words)) return false
+        host.approval.before = before
         if (closed || this.done == null || asking || !available() || !host.liveFollowUp(words)) return false
-        if (before.isNotEmpty()) host.approval.before = before
+        before = emptyList()
         forgetFinal()
         recording?.event("phone_follow_up", words)
         submission++
@@ -563,7 +566,7 @@ internal class VoiceSession(
         host.approval.input(request, typed, followUp = resume)
         val said = before.takeUnless { typed }.orEmpty()
         before = emptyList()
-        if (said.isNotEmpty()) host.approval.before = said
+        host.approval.before = said
         if (!resume) host.approval.voiceExchange = (prior ?: ReviewExchange()).owners(said.map { it.words }).owner(input ?: request)
         origin = input
         if (resume) activeRun = askedRun

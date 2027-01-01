@@ -20,6 +20,7 @@ class ReplacedTaskTest {
         val acts = mutableListOf<Act>()
         val asked = mutableListOf<String>()
         val pasts = mutableListOf<List<Turn>>()
+        val before = mutableListOf<List<SaidBefore>>()
         val told = mutableListOf<String>()
         val records = mutableListOf<String>()
         var sorts = 0
@@ -45,6 +46,7 @@ class ReplacedTaskTest {
         override fun next(goal: String, view: ScreenView, history: List<Turn>, apps: List<String>, permit: AccessWindow, run: String): Decision {
             asked += goal
             pasts += history
+            before += view.before
             if (asked.size == at && said.isNotEmpty()) {
                 said.forEach { assertTrue(loop.liveFollowUp(it)) }
                 // A real connection ends here: the question was closed.
@@ -59,6 +61,40 @@ class ReplacedTaskTest {
             onAct = { told += it }, onEvent = { records += it }, askQuick = { words -> heardAll += words; move },
             liveRouter = LiveFollowUp { _, _, _ -> sorts++; sorted ?: error("Sorted") })
         fun go(words: String = TASK) = loop.forDelivery(loop.start(words, "one"))
+    }
+
+    private val open = listOf(SaidBefore("With the long handle", 8))
+
+    @Test fun whatWasSaidBeforeTheOldTaskEndsWithIt() {
+        val back = Run(listOf(swipe), at = 2, said = arrayOf("Go back"))
+        back.loop.start(AgentLoop.Request(TASK, before = open), "one")
+        assertEquals("At once, as ever", listOf(swipe.act, Act.Back), back.acts)
+        assertFalse("Go back" in back.asked)
+        val other = Run(listOf(swipe), at = 2, said = arrayOf("How many stars does the blue one have"))
+        other.loop.start(AgentLoop.Request(TASK, before = open), "one")
+        assertEquals(open to emptyList<SaidBefore>(), other.before.first() to other.before.last())
+        assertEquals("How many stars does the blue one have", other.asked.last())
+    }
+
+    @Test fun theSameWordsTwiceAreStillARequest() {
+        val run = Run(listOf(swipe), Intent.REPLACE, at = 9)
+        run.during = { if (run.acts.isEmpty()) assertTrue(run.loop.liveFollowUp("Show me the lids", listOf(SaidBefore("Show me the lids", 8)))) }
+        run.loop.start(AgentLoop.Request(TASK), "one")
+        assertEquals("Show me the lids" to 1, run.asked.last() to run.before.last().size)
+    }
+
+    @Test fun whatIsSaidBeforeNewWordsGoesWithThemToTheTask() {
+        for (sorted in listOf(Intent.REPLACE, Intent.CONTINUE)) {
+            lateinit var exchange: ReviewExchange
+            val run = Run(listOf(swipe), sorted, at = 2)
+            run.during = { assertTrue(run.loop.liveFollowUp("Go back", listOf(SaidBefore("When the page has loaded", 8)))) }
+            run.loop.start(AgentLoop.Request(TASK), "one")
+            exchange = run.loop.exchange
+            assertFalse("$sorted: not a command alone", Act.Back in run.acts)
+            if (sorted == Intent.REPLACE) assertEquals("Go back" to listOf("When the page has loaded"), run.asked.last() to run.before.last().map { it.words })
+            else assertTrue(run.asked.last(), run.asked.last().endsWith("Owner said: When the page has loaded\nOwner said: Go back"))
+            if (sorted == Intent.CONTINUE) assertEquals(listOf("When the page has loaded", "Go back"), exchange.wire().mapNotNull { it["owner"] }.takeLast(2))
+        }
     }
 
     private val swipe = Decision(Act.Scroll(1, Direction.DOWN), "Further down")

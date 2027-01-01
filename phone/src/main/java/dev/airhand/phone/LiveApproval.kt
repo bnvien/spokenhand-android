@@ -9,8 +9,9 @@ internal class LiveApproval {
 
     @Volatile var voiceExchange: ReviewExchange? = null
 
-    /** What the owner said before the newest words that had any with them. */
+    /** What goes along with the words that are being handed over. Whoever takes those words takes it too. */
     @Volatile var before = emptyList<SaidBefore>()
+    @Synchronized fun take() = before.also { before = emptyList() }
 
     @Synchronized fun input(words: String, typed: Boolean, followUp: Boolean) {
         if (!followUp) clear()

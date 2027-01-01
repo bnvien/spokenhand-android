@@ -65,16 +65,6 @@ class SaidBeforeTest {
         assertEquals(listOf(listOf(SaidBefore(first, 7)), emptyList()), call.asked.map { it.second })
     }
 
-    @Test fun aShortcutTakesTheOlderWordsAlong() {
-        val call = Call()
-        call.says(first, 1_000); call.says("Scroll down", 9_000); call.until(9_800 + 600L)
-        assertEquals("At once, from the transcript", listOf("quick: Scroll down" to listOf(SaidBefore(first, 7))), call.asked)
-        call.handsOver(10_500)
-        call.says(rest, 20_000); call.handsOver(21_000)
-        assertEquals("The hand-over of the same words is no second request", 2, call.asked.size)
-        assertEquals(rest to emptyList<SaidBefore>(), call.asked.last())
-    }
-
     @Test fun severalPartsKeepTheirOrderAndTheirAge() {
         val call = Call()
         call.says(first, 1_000); call.says("no later than", 5_000); call.says("Friday, and", 15_000); call.says(rest, 30_000); call.handsOver(31_000)

@@ -218,7 +218,8 @@ class LocalMovesTest {
 
     // In the loop.
     private inner class Run(var screen: ScreenView = plain, val result: (Act, ScreenView) -> Done = { _, v -> Done.Changed(v.copy(items = v.items + item(8, "text", "New"))) },
-                            val quick: QuickChoice.Asked? = null, val before: List<SaidBefore> = emptyList()) : Hands, Brain {
+                            val quick: QuickChoice.Asked? = null, val before: List<SaidBefore> = emptyList(),
+                            val router: LiveFollowUp? = null, val plan: (Int) -> Decision = { Decision(Act.Ask("Which one?"), "Checking") }) : Hands, Brain {
         val acts = mutableListOf<Act>()
         val plans = mutableListOf<String>()
         val notes = mutableListOf<String>()
@@ -236,10 +237,10 @@ class LocalMovesTest {
         override fun next(goal: String, view: ScreenView, history: List<Turn>, apps: List<String>, permit: AccessWindow, run: String): Decision {
             plans += goal
             history.lastOrNull()?.let { notes += it.result }
-            return Decision(Act.Ask("Which one?"), "Checking")
+            return plan(plans.size)
         }
-        fun loop() = AgentLoop(this, this, AccessWindow.agent({ 1L }) { true }, if (before.isEmpty()) null else LiveApproval().also { it.before = before }, actions = session, onAct = { steps += it }, onEvent = { records += it }, quick = quick)
-        fun start(words: String, request: AgentLoop.Request = AgentLoop.Request(words)) = loop().start(request, "test")
+        fun loop() = AgentLoop(this, this, AccessWindow.agent({ 1L }) { true }, actions = session, liveRouter = router, onAct = { steps += it }, onEvent = { records += it }, quick = quick)
+        fun start(words: String, request: AgentLoop.Request = AgentLoop.Request(words)) = loop().start(request.copy(before = before), "test")
     }
     @Test fun aSureAnswerNeedsNoPlannerAndIsRemembered() {
         val run = Run(quick = quickAnswer("scroll_down"))
@@ -265,6 +266,31 @@ class LocalMovesTest {
         assertEquals(AgentState.FINISH, run.start("scroll down").state)
         assertEquals(listOf<Act>(Act.Scroll(null, Direction.DOWN)), run.acts)
         assertTrue(run.plans.isEmpty())
+    }
+
+    @Test fun onceMoreAndTheOwnersOwnPhrasesWaitForTheModelsToo() {
+        val open = listOf(SaidBefore("Whatever you do, never", 9))
+        fun again(before: List<SaidBefore>) = Run(quick = quickAnswer("none"), before = before, router = LiveFollowUp { _, _, _ -> LiveFollowUp.Intent.REPEAT }).also {
+            it.session.moves.made(Act.Scroll(null, Direction.DOWN), plain, plain, listOf("scroll down"), "old", quiet = true, again = false)
+            it.session.moves.keep("again")
+            it.start("again")
+        }
+        assertEquals(1, again(emptyList()).acts.size)
+        assertEquals(listOf("again") to emptyList<Act>(), again(open).let { it.plans to it.acts })
+        try {
+            assertNull(Shortcuts.add("Lanterns up", Shortcuts.Action.HOME))
+            assertEquals(1, Run(quick = quickAnswer("none")).also { it.start("Lanterns up") }.acts.size)
+            assertEquals(listOf("Lanterns up") to emptyList<Act>(), Run(quick = quickAnswer("none"), before = open).also { it.start("Lanterns up") }.let { it.plans to it.acts })
+            val packet = LineWire.opening("Lanterns up", "now", plain.copy(before = open), emptyList(), apps)
+            assertTrue("The planner learns what it stands for", Shortcuts.custom.single().words in EngineJson.write(EngineJson.read(packet)!!["said_before"]))
+        } finally { Shortcuts.remove(Shortcuts.custom) }
+    }
+
+    @Test fun aScrollThePlannerChoseDoesNotEndALongerTask() {
+        val scroll = Decision(Act.Scroll(1, Direction.DOWN), "Further down")
+        fun run(before: List<SaidBefore>) = Run(before = before, plan = { n -> if (n == 1) scroll else Decision(Act.Finish("It is about tulips.", ""), "Done") }).let { it.start("scroll down") to it }
+        val (result, run) = run(listOf(SaidBefore("Tell me what the next headline is when you", 9)))
+        assertEquals("It is about tulips." to 2, result.summary to run.plans.size)
     }
 
     @Test fun allTheWayUpSaysWhereItCameToAndIsNotRepeated() {
