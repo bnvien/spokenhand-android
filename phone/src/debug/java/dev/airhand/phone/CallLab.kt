@@ -282,6 +282,9 @@ internal class LabBrain(private val asked: String) : Brain {
             "open" -> if (view.appName == "Clock") step(Act.Finish("Clock is open.", "", announce = true, endCall = Goodbye.mentioned(asked)), "Done") else step(Act.OpenApp("Clock"), "Opening Clock")
             // Goes on until somebody stops it.
             "long" -> if (n % 2 == 1) step(Act.OpenApp("Settings"), "Opening Settings") else step(Act.Home, "Going home")
+            // "film pause" or "film play": the media step, and then what the phone said of it.
+            "film" -> if (n == 1) step(Act.Control(SystemControl.MEDIA, asked.substringAfter(' ')), "Asking the player", Effect.CHANGE)
+                else step(Act.Finish(history.last().result.take(200), ""), "Answering")
             // Three stops, and then how it ends is the request's last word.
             "errand" -> when (n) {
                 1 -> step(Act.OpenApp("Settings"), "Opening Settings")

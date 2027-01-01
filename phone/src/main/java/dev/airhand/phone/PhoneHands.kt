@@ -1986,6 +1986,15 @@ internal class PhoneHands(
             is Act.Control -> {
                 var report = ""
                 var made = false
+                if (act.control == SystemControl.MEDIA && PlaybackAccess.enabled(service)) ForegroundPlayer.step(act, fresh.app,
+                    { PlaybackAccess.sessions(service, fresh.app) },
+                    { send -> dispatch { service.rootInActiveWindow?.packageName?.toString() == fresh.app && send() } },
+                    { available() && !pause.paused && requestCurrent() }, SystemClock::sleep)?.let { told ->
+                    val ok = told != ForegroundPlayer.UNSURE
+                    TimingLog.i("AirhandHands", "Control ${act.control.wire} ok=$ok")
+                    // Refused: what was planned after it, such as saying that it is paused, does not follow.
+                    return if (ok) Done.Unchanged(fresh, told) else Done.Refused(told)
+                }
                 val ok = dispatch { direct.control(act).let { report = it.words; made = it.made; it.done } }
                 if (report.isEmpty()) return Done.Refused(DirectRequest.refused(DirectRequest.Refusal.STOPPED), untouched = true)
                 TimingLog.i("AirhandHands", "Control ${act.control.wire} ok=$ok")

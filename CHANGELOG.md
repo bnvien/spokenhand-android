@@ -2,6 +2,10 @@
 
 Newest first.
 
+## Unreleased
+
+- Say "pause the video" or "play it", and SpokenHand now notices that it worked when the player reports it a moment late, as videos on web pages do. Before, it could say that it couldn't confirm the change, or start the video again.
+- When the planner pauses or plays something, it now uses the player of the app in front and hears whether that worked.
 ## 4.28.1 — January 1, 2027
 
 - "Scroll all the way up" goes on until the top, also on a very long page. Before, it gave up after ten seconds. It is faster too, and if something stops it earlier, SpokenHand says plainly that it has stopped.

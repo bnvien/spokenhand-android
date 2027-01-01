@@ -92,6 +92,86 @@ class PlaybackTest {
         assertEquals(listOf(true), missing.sent)
     }
 
+    /** A player whose session tells of the change only [late] ms after it was asked. */
+    private class Slow(paused: Boolean, private val late: Int, private val gone: Boolean = false) : ForegroundPlayer.Session {
+        override val app = "video"
+        override val token = Any()
+        private var stands = paused
+        private var asked: Boolean? = null
+        var waited = 0L
+        var sent = 0
+        override fun state(): ForegroundPlayer.State {
+            if (asked != null && gone) throw IllegalStateException("gone")
+            if (asked != null && waited >= late) stands = asked!!
+            return ForegroundPlayer.State(stands, true)
+        }
+        override fun send(pause: Boolean) { sent++; asked = pause }
+    }
+
+    private fun direct(player: Slow, pause: Boolean) =
+        ForegroundPlayer.run(hidden, pause, { hidden }, { listOf(player) }, { it() }, { true }, { player.waited += it })
+    private fun step(value: String, vararg players: ForegroundPlayer.Session, app: String = "video", dispatch: (() -> Boolean) -> Boolean = { it() }) =
+        ForegroundPlayer.step(Act.Control(SystemControl.MEDIA, value), app, { players.toList() }, dispatch, { true }, { ms -> players.forEach { (it as? Slow)?.run { waited += ms } } })
+
+    @Test fun aSessionThatAnswersLateConfirmsTheChange() {
+        for (late in listOf(0, 450, 1_300)) for (pause in listOf(true, false)) {
+            val first = Slow(!pause, late)
+            assertEquals("$late", VoiceOutcome.DONE + if (pause) "Paused." else "Playing.", direct(first, pause))
+            val second = Slow(!pause, late)
+            assertEquals("$late", if (pause) ForegroundPlayer.PAUSED else ForegroundPlayer.PLAYING, step(if (pause) "pause" else "play", second))
+            for (player in listOf(first, second)) {
+                assertEquals(1, player.sent)
+                assertTrue("Done as soon as it is there: ${player.waited}", player.waited < late + 80)
+            }
+        }
+    }
+
+    @Test fun onlyAMissingConfirmationTakesTheWholeWait() {
+        for ((late, waited) in listOf(0 to 0L, 50 to 80L, 200 to 240L)) {
+            assertEquals("$late", waited, Slow(false, late).also { direct(it, true) }.waited)
+            assertEquals("$late", waited, Slow(false, late).also { step("pause", it) }.waited)
+        }
+        var waits = 0
+        assertNull(ForegroundPlayer.run(hidden, true, { hidden }, { emptyList() }, { it() }, { true }, { waits++ }))
+        assertNull(ForegroundPlayer.step(Act.Control(SystemControl.MEDIA, "pause"), "video", { emptyList() }, { it() }, { true }, { waits++ }))
+        assertEquals("Without a session it goes on at once", 0, waits)
+    }
+
+    @Test fun aSessionThatNeverAnswersOrIsGoneConfirmsNothing() {
+        for (gone in listOf(true, false)) {
+            val first = Slow(false, 60_000, gone)
+            assertEquals("I couldn’t confirm the playback change.", direct(first, true))
+            val second = Slow(false, 60_000, gone)
+            assertEquals(ForegroundPlayer.UNSURE, step("pause", second))
+            for (player in listOf(first, second)) {
+                assertEquals(1, player.sent)
+                assertTrue("${player.waited}", player.waited <= 1_600)
+            }
+        }
+    }
+
+    @Test fun thePlannersStepLeavesTheKeyWhatNoSinglePlayerInFrontTakes() {
+        val a = Player()
+        val b = Player()
+        assertNull("Two", step("pause", a, b))
+        assertNull("Another app in front", step("pause", a, app = "other"))
+        assertNull("None", step("pause"))
+        assertNull("Held back", step("pause", a, dispatch = { false }))
+        assertNull(step("next", a))
+        assertNull(step("pause", Player(supported = false)))
+        val paused = Player(paused = true)
+        assertNull("Another one sounds", step("pause", paused))
+        assertEquals("It plays already", ForegroundPlayer.PLAYING, step("play", a))
+        for (player in listOf(a, b, paused)) assertTrue(player.sent.isEmpty())
+    }
+
+    @Test fun onlyAConfirmedPlayerEndsAMoveWithoutThePlanner() {
+        fun ended(value: String, report: String) = LocalMoves.ended(Act.Control(SystemControl.MEDIA, value), hidden, Done.Unchanged(hidden, report))?.first
+        assertEquals("Paused.", ended("pause", ForegroundPlayer.PAUSED))
+        assertEquals(ForegroundPlayer.PLAYING, ended("play", ForegroundPlayer.PLAYING))
+        for (value in listOf("pause", "play")) assertNull(ended(value, ForegroundPlayer.UNSURE))
+    }
+
     @Test fun mediaAccessExcludesNotificationContent() {
         val manifest = java.io.File("src/main/AndroidManifest.xml").readText()
         val service = manifest.substringAfter("android:name=\".PlaybackAccess\"").substringBefore("</service>")

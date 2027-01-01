@@ -1541,6 +1541,71 @@ def voice_scenes():
     hang_up()
 
 
+def player_scenes():
+    """A film on a web page in front: its buttons hide, and its media session tells of a change late. Asked for directly and by the planner's step."""
+    access = f"{APP}/dev.airhand.phone.PlaybackAccess"
+    shell("input keyevent WAKEUP; wm dismiss-keyguard")
+    shell(f"cmd notification allow_listener {access}")
+    service()
+    lab("keys")
+    check("a call opens", call())
+
+    def page_log():
+        return adb("logcat", "-d", "-v", "raw", "-s", "AirhandLabPage")
+
+    def film(late, players=1):
+        wait(lambda: facts().get("busy") != "true", 15)
+        adb("logcat", "-c")
+        shell(f"am start -W -S -n dev.airhand.lab/.FilmActivity --ei late {late} --ei players {players}")
+        wait(lambda: "FilmActivity" in focus() and "film plays" in page_log())
+        # The session's own report of the start has to be over.
+        time.sleep(max(late, 0) / 1000 + 1)
+        picture(f"film-{late}-{players}")
+
+    def asks(words, ready):
+        adb("logcat", "-c")
+        lab("say", words)
+        wait(lambda: ready(log()), 20)
+        # Nothing more may come.
+        time.sleep(1.5)
+        return log(), page_log()
+
+    def took(since, to):
+        """How long it was from one line of the log to another, in ms."""
+        rows = adb("logcat", "-d", "-v", "epoch", "-s", "AirhandLabPage", "AirhandCallLab").splitlines()
+        at = [next((float(row.split()[0]) for row in rows if words in row), 0) for words in (since, to)]
+        print(f"       {since} to {to}: {(at[1] - at[0]) * 1000:.0f} ms", flush=True)
+
+    told = lambda text: "session.commentary" in text or "session.thinking" in text
+    try:
+        for late in (50, 200, 450, 1300):
+            film(late)
+            for words, done_, asked_ in (("pause the video", "film paused", "asked pause"), ("play the video", "film plays", "asked play")):
+                text, page_ = asks(words, lambda now: "to_live session" in now)
+                check(f"{words}, told {late} ms late: done once, without the planner", page_.count(asked_) == 1 and page_.count(done_) == 1
+                      and "touched" not in page_ and "planner #" not in text and "confirm" not in text and told(text), (text, page_))
+                took(asked_, "to_live session")
+            for value, done_, says_ in (("pause", "film paused", "is paused now"), ("play", "film plays", "is playing now")):
+                text, page_ = asks(f"film {value}", lambda now: "planner #2" in now)
+                check(f"the planner's {value}, told {late} ms late: done once and confirmed", page_.count(f"asked {value}") == 1 and page_.count(done_) == 1
+                      and f"last=The player in this app {says_}" in text, (text, page_))
+                took(f"asked {value}", "planner #2")
+        film(-1)
+        text, page_ = asks("pause the video", lambda now: "confirm" in now)
+        check("a player that never tells is asked once, and that is said", page_.count("asked pause") == 1 and "confirm" in text and "planner #" not in text, (text, page_))
+        film(-1)
+        text, page_ = asks("film pause", lambda now: "planner #2" in now)
+        check("the planner hears that it is not confirmed", page_.count("asked pause") == 1 and "has not confirmed it" in text, (text, page_))
+        for players in (2, 0):
+            film(450, players)
+            text, page_ = asks("film pause", lambda now: "planner #2" in now)
+            check(f"with {players} players the media key goes out", "last=Sent pause to the media player." in text, (text, page_))
+            took("planner #1", "planner #2")
+    finally:
+        hang_up()
+        shell(f"cmd notification disallow_listener {access}; am force-stop dev.airhand.lab")
+
+
 def early_scenes():
     """An app is opened while the owner is still speaking. The speech is made up by the phone itself and goes into the call in the place of
     the microphone. The recognizer that listens along is the real one; the answers of the decision model and of the planner are prepared."""
@@ -4410,6 +4475,7 @@ def main():
     parser.add_argument("--voice", action="store_true", help="only speaking up while the voice talks")
     parser.add_argument("--zoom", action="store_true", help="pinch a drawing with and without a panel")
     parser.add_argument("--sideways", action="store_true", help="swipe beside links in both directions and leave full rows alone")
+    parser.add_argument("--player", action="store_true", help="only pause and play of a film on a web page in front")
     parser.add_argument("--early", action="store_true", help="only an app that is opened while the owner is still speaking")
     parser.add_argument("--web", action="store_true", help="only pictures from the web")
     parser.add_argument("--files", action="store_true", help="only files on a message")
@@ -4439,7 +4505,7 @@ def main():
                        env=dict(os.environ, AIRHAND_CHAT_HEADERS=recordings))
         return
     # Without a part, everything runs. Parts can run on several labs at the same time.
-    only = [name for name in ("main", "page", "search", "typed", "lookup", "repairs", "voice", "zoom", "sideways", "early", "web", "files", "setup", "models", "first", "name", "lists", "shop", "skills", "instructions", "map", "maps", "press", "stay", "several", "owner", "in_step", "goodbye") if getattr(args, name) not in (None, False)]
+    only = [name for name in ("main", "page", "search", "typed", "lookup", "repairs", "voice", "zoom", "sideways", "player", "early", "web", "files", "setup", "models", "first", "name", "lists", "shop", "skills", "instructions", "map", "maps", "press", "stay", "several", "owner", "in_step", "goodbye") if getattr(args, name) not in (None, False)]
     PICTURES = args.pictures
     if PICTURES:
         PICTURES.mkdir(parents=True, exist_ok=True)
@@ -4551,6 +4617,8 @@ def main():
                 map_scenes(part)
         if not only or args.in_step:
             in_step_scenes()
+        if not only or args.player:
+            player_scenes()
         if not only or args.goodbye is not None:
             goodbye_scenes(args.goodbye)
         # Last: after these, dictation and the picture scenes failed on the lab.
