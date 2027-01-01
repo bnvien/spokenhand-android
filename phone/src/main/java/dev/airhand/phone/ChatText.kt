@@ -16,7 +16,7 @@ internal object ChatText {
     // Consume code and named links as units. Never search past the next opening bracket for a missing label end.
     private val token = Regex("""(?<![*_])\b(?:https?://|www\.)[^\s<>`]++|(?<!`)`([^`]++)`(?!`)|\[([^\[\]]++)]\((https?://[^\s()]++(?:\([^\s()]*+\)[^\s()]*+)*+)\)|(?<!\*)\*{1,3}(?!\*)|(?<!_)_(?!_)|[\[`]""")
 
-    /** Only for new researcher text. Keep words in the sentence and any formatting around them. */
+    /** Only for fresh web answers. Keep words in the sentence and any formatting around them. */
     fun withoutCitations(text: String): String {
         if ("](" !in text) return text
         val words = StringBuilder(text)
@@ -27,7 +27,8 @@ internal object ChatText {
             var start = match.range.first
             var end = match.range.last + 1
             if (text.getOrNull(start - 1) == '(' && text.getOrNull(end) == ')') { start--; end++ }
-            else if (!label.removePrefix("www.").equals(host?.removePrefix("www."), true) && !label.all(Char::isDigit)) {
+            else if (!(start >= 2 && text[start - 1] == ' ' && text[start - 2] in ".?!" && text.substring(end).isBlank()) &&
+                !label.removePrefix("www.").equals(host?.removePrefix("www."), true) && !label.all(Char::isDigit)) {
                 words.replace(start, end, if (host == null) url else label)
                 continue
             }

@@ -178,7 +178,7 @@ internal class LiveVoiceAgent(
     private val updates: TaskUpdates = TaskUpdates(clockMs, later, current = { task.takeIf { earlySummary == null } }, busy = ::voiceTaken,
         drop = { if (asked?.reason == STEP) gate(true, "step_over") }) { line ->
         val id = task ?: return@TaskUpdates
-        if (updates.level == UpdateLevel.QUIET) reportProgress(id, VoiceProgress.message(null, LiveVoiceWire::fits), "check_in")
+        if (updates.level == UpdateLevel.QUIET) reportProgress(id, VoiceProgress.message(line.words?.takeIf { it == TaskStep.WEB.words }, LiveVoiceWire::fits), "check_in")
         // Only a line about the running step can be over before it is heard.
         else reportProgress(id, VoiceProgress.line(line, LiveVoiceWire::fits), if (line.words == null || line.kind == TaskLine.Kind.AFTER) "check_in" else STEP)
     }

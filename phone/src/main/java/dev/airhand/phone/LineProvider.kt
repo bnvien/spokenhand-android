@@ -50,6 +50,7 @@ internal interface LineProvider {
 internal sealed interface LineEvent {
     /** More of the answer. */
     class Words(val text: String) : LineEvent
+    data object Searching : LineEvent
     class Done(val reply: LineReply) : LineEvent
     /** An error instead of an answer. [gone]: only the conversation or its connection is over. [ends]: asking again cannot help. */
     class Refused(val status: Int?, val gone: Boolean = false, val ends: Boolean = false) : LineEvent
@@ -58,7 +59,7 @@ internal sealed interface LineEvent {
 /** The end of one call. [tokens] and [served] are what the provider reported, [served] null when it named none of the known speeds. [id] is where the conversation goes on, or null. */
 internal class LineReply(val end: End, val id: String?, val text: String?, val tokens: Tokens, val served: ServiceTier?, val busy: Boolean = false,
                          /** The part of the output tokens that went to hidden thinking, if the provider reports it apart. */
-                         val thinking: Int? = null) {
+                         val thinking: Int? = null, val web: LineSearch = LineSearch()) {
     enum class End {
         COMPLETE,
         /** The answer ran into its length limit. */
@@ -68,6 +69,29 @@ internal class LineReply(val end: End, val id: String?, val text: String?, val t
         /** The model would not do this step. */
         DECLINED,
         FAILED
+    }
+}
+
+/** A single planner answer. Only two short addresses survive, preferring those cited over those merely visited. */
+internal class LineSearch {
+    var count = 0
+    private val cited = linkedSetOf<java.net.URI>()
+    private val visited = linkedSetOf<java.net.URI>()
+    val links get() = (cited + visited).take(2)
+
+    fun source(row: Any?, citation: Boolean = false) {
+        val urls = if (citation) cited else visited
+        val url = (row as? Map<*, *>)?.get("url") as? String ?: return
+        if (urls.size < 2 && url.toByteArray().size <= 120) HostedSearch.link(url)?.let(urls::add)
+    }
+
+    fun call(row: Map<*, *>) {
+        if (row["status"] == "searching") return
+        count++
+        if (row["status"] != "completed") return
+        val action = row["action"] as? Map<*, *> ?: return
+        source(action)
+        (action["sources"] as? List<*>)?.forEach { source(it) }
     }
 }
 
@@ -88,10 +112,24 @@ internal object OpenAiLine : LineProvider {
 
     override fun refusal(status: Int) = OpenAI.refusal(status)
 
-    override fun reader(): (Map<String, Any?>) -> LineEvent? = { event ->
-        when (event["type"]) {
-            "response.output_text.delta" -> LineEvent.Words(event["delta"] as String)
-            "response.completed", "response.failed", "response.incomplete" -> LineEvent.Done(reply(event["response"] as Map<*, *>))
+    override fun reader(): (Map<String, Any?>) -> LineEvent? {
+        var commentary = false
+        val web = LineSearch()
+        return { event -> when (event["type"]) {
+            "response.output_item.added", "response.output_item.done" -> {
+                val item = event["item"] as? Map<*, *>
+                when (item?.get("type")) {
+                    "message" -> { commentary = item["phase"] == "commentary"; null }
+                    "web_search_call" -> {
+                        if (event["type"] == "response.output_item.done") web.call(item)
+                        LineEvent.Searching
+                    }
+                    else -> null
+                }
+            }
+            "response.web_search_call.in_progress", "response.web_search_call.searching", "response.web_search_call.completed" -> LineEvent.Searching
+            "response.output_text.delta" -> if (commentary) null else LineEvent.Words(event["delta"] as String)
+            "response.completed", "response.failed", "response.incomplete" -> LineEvent.Done(reply(event["response"] as Map<*, *>, web))
             "error" -> {
                 val code = (event["error"] as? Map<*, *>)?.get("code") as? String ?: event["code"] as? String
                 val status = (event["status"] as? Number)?.toInt()
@@ -99,10 +137,10 @@ internal object OpenAiLine : LineProvider {
                     ends = code == "insufficient_quota" || status == 401)
             }
             else -> null
-        }
+        } }
     }
 
-    private fun reply(response: Map<*, *>): LineReply {
+    private fun reply(response: Map<*, *>, web: LineSearch): LineReply {
         // Without a count the line reckons with the most it can have been.
         val usage = response["usage"] as? Map<*, *>
         val details = usage?.get("input_tokens_details") as? Map<*, *>
@@ -116,12 +154,15 @@ internal object OpenAiLine : LineProvider {
             else -> LineReply.End.FAILED
         }
         // A request sent ahead has no message in its answer.
-        val text = (response["output"] as? List<*>)?.map { it as Map<*, *> }?.singleOrNull { it["type"] == "message" }?.let { message ->
+        val output = (response["output"] as? List<*>)?.filterIsInstance<Map<*, *>>().orEmpty()
+        if (web.count == 0) output.filter { it["type"] == "web_search_call" }.forEach(web::call)
+        val text = output.singleOrNull { it["type"] == "message" && it["phase"] != "commentary" }?.let { message ->
             val part = (message["content"] as List<*>).single() as Map<*, *>
             require(part["type"] == "output_text")
+            (part["annotations"] as? List<*>)?.forEach { web.source(it, citation = true) }
             part["text"] as String
         }
-        return LineReply(end, response["id"] as? String, text, tokens, served,
+        return LineReply(end, response["id"] as? String, text, tokens, served, web = web,
             busy = end == LineReply.End.FAILED && TierFallback.failed(response["error"] as? Map<*, *>, false),
             thinking = ((usage?.get("output_tokens_details") as? Map<*, *>)?.get("reasoning_tokens") as? Number)?.toInt())
     }

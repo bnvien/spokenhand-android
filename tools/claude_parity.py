@@ -81,6 +81,7 @@ def question(planner, words, picture=None, way=WAY):
         cached = {"type": "ephemeral"}
         content = [{"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": picture}}] if picture else []
         return dict(model=model, max_tokens=2048, stream=True, thinking={"type": "adaptive"},
+                    tools=[dict(type="web_search_20260318", name="web_search", max_uses=6, allowed_callers=["direct"])],
                     output_config={"effort": "low", "format": {"type": "json_schema", "schema": without_limits(rules["schema"])}},
                     system=[dict(type="text", text=part, **({"cache_control": cached} if i in kept else {})) for i, part in enumerate(parts)],
                     messages=[dict(role="user", content=content + [dict(type="text", text=words)])],
@@ -90,6 +91,7 @@ def question(planner, words, picture=None, way=WAY):
     if picture:
         content.append(dict(type="input_image", detail="high", image_url="data:image/jpeg;base64," + picture))
     return dict(type="response.create", model=model, store=False, max_output_tokens=768, reasoning={"effort": "low"},
+                tools=[dict(type="web_search", search_context_size="low")], tool_choice="auto", max_tool_calls=6, include=["web_search_call.action.sources"],
                 text={"format": dict(type="json_schema", name="android_step", strict=True, schema=rules["schema"])},
                 prompt_cache_key="airhand-line-step-v1", prompt_cache_options=ends,
                 input=[dict(role="developer", content=[dict(type="input_text", text=part, **({"prompt_cache_breakpoint": ends} if i in kept else {}))

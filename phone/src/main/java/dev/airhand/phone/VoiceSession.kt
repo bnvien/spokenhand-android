@@ -122,9 +122,12 @@ internal const val STUCK_MS = 30_000L
 /** A task without progress for [STUCK_MS] is stuck. Time spent waiting for the owner does not count. */
 internal class StuckClock(private val uptime: () -> Long) {
     private var movedAt = 0L
+    // The planner bounds an active search separately. A long gap between web events is normal.
+    private var searching = false
+    fun step(step: TaskStep) { searching = step === TaskStep.WEB }
     fun moved() { movedAt = uptime() }
     fun stuck(waiting: Boolean): Boolean {
-        if (waiting) moved()
+        if (waiting || searching) moved()
         return uptime() - movedAt >= STUCK_MS
     }
 }
@@ -565,6 +568,7 @@ internal class VoiceSession(
         ring()
         host.show(LiveEvent.Thinking)
         lastNote = null
+        stuck.step(TaskStep.Ended)
         stuck.moved()
         pace?.removeCallbacks(stall)
         pace?.postDelayed(stall, 2_000)
@@ -612,6 +616,7 @@ internal class VoiceSession(
 
     override fun step(step: TaskStep) {
         if (!closed && done != null && step is TaskStep.Doing) readback?.stepBegins()
+        stuck.step(step)
         if (!closed && done != null && available()) agent.step(step)
     }
 

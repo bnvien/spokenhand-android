@@ -50,7 +50,7 @@ class ChatGptTest {
     @Test fun onlyWhatASubscriptionRefusesIsLeftOut() {
         val key = question(OpenAiLine, ServiceTier.ULTRAFAST)
         val plan = question(ChatGptLine, ServiceTier.ULTRAFAST)
-        assertEquals(setOf("max_output_tokens", "prompt_cache_options"), key.keys - plan.keys)
+        assertEquals(setOf("max_output_tokens", "max_tool_calls", "prompt_cache_options"), key.keys - plan.keys)
         assertTrue("prompt_cache_breakpoint" in EngineJson.write(key))
         assertFalse("prompt_cache_breakpoint" in EngineJson.write(plan))
         for (name in plan.keys - "input") assertEquals(name, key[name], plan[name])

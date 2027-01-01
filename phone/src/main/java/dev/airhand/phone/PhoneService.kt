@@ -752,7 +752,7 @@ class PhoneService : AccessibilityService() {
             onPrivate = { notice -> privatePage(live, notice) },
             onSay = { step ->
                 // A request that rests on a saved personal fact never has its steps read out.
-                val spoken = if (step is TaskStep.Doing && context.privateRequest) TaskStep.Doing(null) else step
+                val spoken = if (step is TaskStep.Doing && step !== TaskStep.WEB && context.privateRequest) TaskStep.Doing(null) else step
                 if (spoken is TaskStep.Doing) now?.doing(spoken.words)
                 handler.post { if (agentRun === run && permit.active()) session?.step(spoken) }
             }) { note ->

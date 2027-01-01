@@ -249,6 +249,12 @@ internal class LabBrain(private val asked: String) : Brain {
     private fun ScreenView.item(text: String) = items.first { it.text.startsWith(text) }.ref
 
     override fun next(goal: String, view: ScreenView, history: List<Turn>, apps: List<String>, permit: AccessWindow, run: String, progress: BrainProgress): Decision {
+        if (asked.startsWith("atlas ")) {
+            CallLab.log("planner #1 dark=${view.dark}")
+            return PlannerLine(OpenAiProfile.SOL_LOW) { Atlas(Goodbye.mentioned(asked), view.chat) }.use {
+                it.Request().next(goal, view, history, apps, permit, run, progress)
+            }
+        }
         photo = progress.photo
         sight = progress.sight
         return next(goal, view, history, apps, permit, run)
@@ -293,5 +299,32 @@ internal class LabBrain(private val asked: String) : Brain {
             }
             else -> step(Act.Finish("Paris.", ""), "Answering")
         }
+    }
+}
+
+/** A scripted search on the real planner line. Only the provider is replaced. */
+private class Atlas(private val goodbye: Boolean, private val chat: Boolean) : ModelLink {
+    override val lastReceived = 0L
+    private val closed = java.util.concurrent.CountDownLatch(1)
+    private var first = true
+    override fun connect() = Unit
+    override fun ping() = Unit
+    override fun close() { closed.countDown() }
+    override fun send(text: String) {
+        check((EngineJson.read(text)?.get("tools") as List<*>).single().toString().contains("web_search"))
+    }
+    override fun receive(): String {
+        if (first) {
+            first = false
+            CallLab.log("search begins")
+            return """{"type":"response.web_search_call.searching"}"""
+        }
+        val cancelled = closed.await(if (chat || goodbye) 2 else 34, java.util.concurrent.TimeUnit.SECONDS)
+        CallLab.log("search ends cancelled=$cancelled")
+        if (cancelled) throw java.io.EOFException()
+        val answer = """{"skills":[],"steps":[{"note":"Answering","effect":"NONE","act":{"op":"Finish","text":"Paris.","evidence":"","announce":true,"end_call":$goodbye}}],"notes":""}"""
+        return """{"type":"response.completed","response":{"id":"atlas","status":"completed","output":[
+            {"type":"web_search_call","status":"completed","action":{"type":"search","sources":[{"url":"https://example.org/atlas"}]}},
+            {"type":"message","content":[{"type":"output_text","text":${ScreenJson.quote(answer)}}]}]}}"""
     }
 }

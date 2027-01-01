@@ -33,7 +33,7 @@ class LineWireTest {
     @Test fun theRulesAreTheOnesThatWereMeasured() {
         val measured = LineWire.instructions
         val hash = MessageDigest.getInstance("SHA-256").digest(measured.toByteArray()).joinToString("") { "%02x".format(it) }
-        assertEquals("01c18b9154332363ca8cf474b5dfb92d9cf2930710121eaeb3ceb12c8a5497e6", hash)
+        assertEquals("9f9b256af9164f7a44fed09614134c97e05d12fe2de3512a2a753db84b93ea3a", hash)
     }
 
     @Test fun aQuestionCarriesTheShippedFormOfTheScreenAndIsNeverStored() {
@@ -124,7 +124,7 @@ class LineWireTest {
         val shipped = forms(checkNotNull(EngineJson.read(java.io.File("../tools/old_planner/airhand-step-memory.json").readText()))["schema"] as Map<*, *>)
         val line = forms(LineWire.schema)
         assertEquals(setOf("TapWhen"), shipped.keys - line.keys)
-        assertEquals(setOf("Research", "ShowAnswer", "Forget", "SeePhoto", "PutInChat", "FindPictures", "ShowPictures", "ReadFile", "ReadText", "CopyReading", "Paste", "Swipe", "Draw"), line.keys - shipped.keys)
+        assertEquals(setOf("ShowAnswer", "Forget", "SeePhoto", "PutInChat", "FindPictures", "ShowPictures", "ReadFile", "ReadText", "CopyReading", "Paste", "Swipe", "Draw"), line.keys - shipped.keys)
         // A save also says its kind, whether the camera's picture goes with it and what it replaces. A Finish can show a photo.
         // And say which words would ask for its move once more. And end the call.
         val more = mapOf("Remember" to setOf("term", "picture", "replaces"), "Finish" to setOf("photo", "again", "end_call"))

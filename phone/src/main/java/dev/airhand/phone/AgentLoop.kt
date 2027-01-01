@@ -65,6 +65,8 @@ internal class AgentLoop(
     private val room: Int = ChatScreen.MOST,
     /** The request is made in a voice call that can be ended. */
     private val inCall: Boolean = false,
+    /** A planner web search starts or ends. */
+    private val onSearch: (Boolean) -> Unit = {},
     /** A search begins: the planner's own note of the step. */
     private val onLookup: (String) -> Unit = {},
     private val onStep: (String) -> Unit = {}
@@ -385,6 +387,7 @@ internal class AgentLoop(
             } else current.revised(instruction, replace, answer)
         } else request.revised(instruction, replace, answer)
         research?.cancelSearch()
+        if (searchingWeb) asking?.close()
         return true
     }
     private var run = ""
@@ -475,6 +478,7 @@ internal class AgentLoop(
     private var locking = false
     /** A question to a researcher is out. It needs no screen. */
     private var researching = false
+    @Volatile private var searchingWeb = false
     /** A direct answer only. Recheck the same request and speech boundary on the voice thread. */
     @Volatile var directAnswer: PhoneResearch.FirstLine? = null
         private set
@@ -495,6 +499,7 @@ internal class AgentLoop(
         // The answer is on its way, and the work is done.
         if (ending && cancellation == null) return true
         if (!permit.active()) return false
+        if (searchingWeb) { parked = true; return true }
         if (researching && touching) parked = true
         if (question != null || researching || locking || ending) return true
         if (touching) return false
@@ -728,6 +733,15 @@ internal class AgentLoop(
         private fun current() = request === active && permit.active()
         override val said get() = active.owner
         override fun needs() = quickAsked?.needs()
+        var links: List<java.net.URI>? = null
+        override fun found(links: List<java.net.URI>) { this.links = links }
+        override fun searching(active: Boolean) {
+            searchingWeb = active
+            if (active && !current()) { asking?.close(); return }
+            onSearch(active)
+            if (active) executor.progress(checkNotNull(TaskStep.WEB.words))
+            onSay(if (active) TaskStep.WEB else TaskStep.Ended)
+        }
         override fun note(note: String) {
             if (!announced && current()) {
                 announced = true
@@ -1581,6 +1595,10 @@ internal class AgentLoop(
                     continue
                 }
                 checkNotNull(batch)
+                preview.links?.let { links ->
+                    val text = (batch.act as? Act.Finish)?.summary ?: batch.notes
+                    if (text.isNotBlank()) research?.found(text, links)
+                }
                 // A contradictory tail cannot downgrade a deferred action to navigation.
                 if (preview.deferredCommit != null &&
                     (batch.effect != Effect.COMMIT || batch.act != preview.deferredCommit)) return unverified()

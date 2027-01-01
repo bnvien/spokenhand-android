@@ -345,12 +345,6 @@ internal object ChatLab {
             "whole" -> Decision(Act.PutInChat("", whole = true), "Writing", following = listOf(stored))
             "atlas-link" -> say((view.research?.get("untrusted_links") as? List<*>)?.singleOrNull().toString())
             "redisplay" -> LineWire.decode("""{"steps":[{"note":"Showing the answer","effect":"NONE","act":{"op":"ShowAnswer"}}],"notes":""}""", view)
-            "atlas" -> {
-                val end = Goodbye.mentioned(asked)
-                if (n == 1) LineWire.decode("""{"skills":[],"steps":[{"note":"Checking the atlas","effect":"NONE","act":{"op":"Research","query":"look up the capital of France","facts":"","picture":"none","kind":"quick","answer":${!end}}}],"notes":""}""", view)
-                else if (end && "Paris" in view.research.toString()) Decision(Act.Finish("Paris, says the atlas.", "", endCall = true), "Answering")
-                else say("No result")
-            }
             "deep" -> if (n == 1) Decision(Act.Research(asked, ""), "Looking it up", research = PhoneResearch.Selection("collect", "", emptyList())) else say("Done")
             "wish" -> if (history.isEmpty()) Decision(Act.OpenApp("Clock"), "Opening Clock") else say("I can open Clock for you in a call.")
             "insist" -> Decision(Act.OpenApp("Clock"), "Opening Clock")

@@ -170,7 +170,8 @@ internal class ChatDesk(private val phone: PhoneApp) : ChatTurns.Host {
             attached = attached?.let { photo(ChatScreen.photo(it), it.at) },
             chatPhoto = { photo(it, null) }, given = given,
             readFile = { step -> phone.fileDesk.name(step.id)?.let { progress("Reading $it.", looking = true) }; phone.fileDesk.read(step) },
-            copyFile = phone.fileDesk::copy, chatFiles = phone.fileDesk::listed, room = ChatScreen.MOST, onLookup = { lookup = looking(it) })
+            copyFile = phone.fileDesk::copy, chatFiles = phone.fileDesk::listed, room = ChatScreen.MOST,
+            onSearch = { progress(if (it) LOOKING else THINKING, looking = it) }, onLookup = { lookup = looking(it) })
         run.onEnd(loop::stop)
         val id = java.util.UUID.randomUUID().toString()
         val result = try {

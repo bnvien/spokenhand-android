@@ -411,9 +411,11 @@ internal data class Turn(val decision: Decision, val result: String)
 /** Synchronous callbacks on the deciding thread. The consumer also checks the gate.
  * Emit at most one complete first step, only if early navigation is safe. */
 /** What one planner answer took. Numbers and the effort's name only. [firstMs]: to the first word, null when there was none. */
-internal class AnswerNumbers(val firstMs: Long?, val wholeMs: Long, val tokens: Tokens, val thinking: Int?, val effort: String) {
+internal class AnswerNumbers(val firstMs: Long?, val wholeMs: Long, val tokens: Tokens, val thinking: Int?, val effort: String,
+                             val searches: Int = 0, val searchMs: Long = 0) {
     override fun toString() = "first_ms=${firstMs ?: "none"} whole_ms=$wholeMs input_tokens=${tokens.input} cached_tokens=${tokens.read} " +
-        "output_tokens=${tokens.output} thinking_tokens=${thinking ?: "unknown"} effort=$effort"
+        "output_tokens=${tokens.output} thinking_tokens=${thinking ?: "unknown"} effort=$effort" +
+        if (searches > 0) " searches=$searches search_ms=$searchMs" else ""
 }
 
 /** The planner's conversation began anew because it had grown too large ([RequestLimit]). Counts only. [held]: tokens it had, [next]: the most the
@@ -437,6 +439,8 @@ internal interface BrainProgress {
     fun first(step: Decision)
     /** The provider's whole answer is in, also one that cannot be used. */
     fun answered(numbers: AnswerNumbers) = Unit
+    fun searching(active: Boolean) = Unit
+    fun found(links: List<java.net.URI>) = Unit
     fun tidied(counts: Tidied) = Unit
 
     data object Silent : BrainProgress {

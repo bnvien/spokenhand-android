@@ -49,6 +49,11 @@ internal class PhoneResearch(
     var released: ResearchRecord? = null
         private set
 
+    fun found(text: String, links: List<java.net.URI>) {
+        wholeAnswer = text
+        released = ResearchRecord(text, AnswerCard(text, links), searched)
+    }
+
     private var direct: WebEvidence? = null
     val hasAnswer get() = direct != null
     private var wholeAnswer: String? = null

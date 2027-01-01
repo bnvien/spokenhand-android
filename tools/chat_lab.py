@@ -761,7 +761,7 @@ def research_scenes():
     lab("arm")
     page()
     clear()
-    reply = "Paris, according to the lab atlas."
+    reply = "Paris."
     lab("chat-type", "atlas capital of France")
     now = settled(20, typed="A", typing="false")
     check("one typed answer without a source list", now.get("hash") == digest(reply) and
@@ -778,11 +778,13 @@ def research_scenes():
             lock()
         adb("logcat", "-c")
         lab("say", "atlas capital of France")
-        until("Research details for follow-ups", 20)
+        until(reply, 45)
         lines = log()
         spoken = [s for s in lines.splitlines() if "to_live session.commentary.append" in s and reply in s]
         check(f"one planner question and one answer, screen off={dark}", len(spoken) == 1 and
               lines.count("planner #") == 1 and f"dark={str(dark).lower()}" in lines and "example.org" not in spoken[0], lines[-1100:])
+        check(f"the voice checks in during search, screen off={dark}", any("session.commentary.append" in s and
+              "Looking it up on the web" in s for s in lines.splitlines()), lines[-1500:])
         wait(lambda: facts().get("busy") == "false", 10)
         if dark:
             unlock()
@@ -796,14 +798,14 @@ def research_scenes():
     lab("say", "atlas capital of France and goodbye")
     closed = over(25)
     lines = log()
-    check("the planner gets the fact before signing off", closed and "planner #2" in lines and "Paris, says the atlas." in lines, lines[-1200:])
+    check("the planner gets the fact before signing off", closed and "planner #1" in lines and reply in lines, lines[-1200:])
     if not closed:
         hang_up()
 
     call()
     lab("say", "atlas capital of France")
     began = until("search begins", 15)
-    ended = hang_up() and until("search ends", 10)
+    ended = hang_up() and until("search ends cancelled=true", 5)
     check("hanging up stops the lookup before the voice gets the answer", began and ended and
           not any("session.commentary.append" in line and reply in line for line in log().splitlines()), log()[-800:])
 

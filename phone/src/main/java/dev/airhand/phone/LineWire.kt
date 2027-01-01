@@ -403,6 +403,8 @@ internal object LineWire {
 
     private fun envelope(profile: LineProfile, input: List<Any?>, previous: String?, tier: ServiceTier?, effort: String): Map<String, Any?> =
         linkedMapOf<String, Any?>("model" to profile.model, "store" to false, "max_output_tokens" to Sol.MAX_OUTPUT,
+            "tools" to listOf(mapOf("type" to "web_search", "search_context_size" to "low")),
+            "tool_choice" to "auto", "max_tool_calls" to 6, "include" to listOf("web_search_call.action.sources"),
             "reasoning" to mapOf("effort" to effort),
             "text" to mapOf("format" to linkedMapOf("type" to "json_schema", "name" to "android_step", "strict" to true, "schema" to schema)),
             "prompt_cache_key" to "airhand-line-step-v1", "prompt_cache_options" to mapOf("mode" to "explicit"), "input" to input).apply {

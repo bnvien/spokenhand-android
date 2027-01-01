@@ -16,6 +16,7 @@ internal enum class UpdateLevel(val label: String) {
 
 /** What the running task tells the voice. */
 internal sealed interface TaskStep {
+    companion object { val WEB = Doing("Looking it up on the web") }
     /** A step begins. [words] is null when it is not certain that its note may be spoken: then only the generic line is. */
     data class Doing(val words: String?) : TaskStep
     /** The step is over. Until the next one begins the planner thinks about what it brought. */
@@ -257,6 +258,7 @@ internal class TaskUpdates(
         if (task == null || current() != task) return
         if (level == UpdateLevel.QUIET) {
             if (next is TaskStep.Doing) step = next.words
+            else if (step == TaskStep.WEB.words) step = null
             return
         }
         val pending = asked

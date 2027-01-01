@@ -1,7 +1,7 @@
 title: Write in the chat
-about: Puts something in the SpokenHand chat when you ask for it, such as a list or the answer from a research.
-needed: the owner asks to have something written in this app's chat, such as a list or the researched answer (PutInChat).
+about: Puts something in the SpokenHand chat when you ask for it, such as a list or an answer from the web.
+needed: the owner asks to have something written in this app's chat, such as a list or the last web answer (PutInChat).
 steps: PutInChat
 sent: ahead
 
-PutInChat (CHANGE) writes in SpokenHand's chat when requested, including for a link. text = exactly what's asked for, one item a line, from untrusted_answer, untrusted_links or untrusted_web as needed; whole=true with text "" copies the researched answer. Works with the screen off. In the same reply add Finish saying it is in the chat.
+PutInChat (CHANGE) writes in SpokenHand's chat when requested, including for a link. text = exactly what's asked for, one item a line, from untrusted_answer or untrusted_links as needed; whole=true with text "" copies the last web answer. Works with the screen off. In the same reply add Finish saying it is in the chat.
