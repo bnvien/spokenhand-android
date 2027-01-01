@@ -811,7 +811,7 @@ internal class PhoneHands(
         fun apps(context: android.content.Context): List<String> = launchers(context).keys.sorted()
         fun entries(context: android.content.Context) = launchers(context)
 
-        /** Each launcher icon by the name a person sees, opening that exact activity. Kept for a short while and shared by every run, so a
+        /** Each app by the name a person sees, opening that exact activity. Kept for a short while and shared by every run, so a
          * new run does not ask again. */
         private fun launchers(context: android.content.Context): Map<String, AppNames.Entry> {
             val now = SystemClock.uptimeMillis()
@@ -820,7 +820,15 @@ internal class PhoneHands(
             val entries = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
                 .filter { !BlockedScreens.app(it.activityInfo.packageName) }
                 .map { AppNames.Entry(it.loadLabel(pm).toString(), it.activityInfo.packageName, it.activityInfo.name) }
-            return AppNames.names(entries) { label(context, it) }.also { names = now to it }
+            // Android also accepts MAIN/INFO as an app's front door. Keep every existing icon in preference to it.
+            val icons = entries.mapTo(mutableSetOf()) { it.packageName }
+            val others = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_INFO), 0)
+                .map { it.activityInfo }
+                .filter { it.exported && it.packageName !in icons && !BlockedScreens.app(it.packageName) &&
+                    (it.permission == null || context.checkSelfPermission(it.permission) == PackageManager.PERMISSION_GRANTED) }
+                .distinctBy { it.packageName }
+                .map { AppNames.Entry(it.applicationInfo.loadLabel(pm).toString(), it.packageName, it.name, info = true) }
+            return AppNames.names(entries + others) { label(context, it) }.also { names = now to it }
         }
 
         private fun label(context: android.content.Context, app: String) = runCatching {
@@ -1624,7 +1632,7 @@ internal class PhoneHands(
                 val all = cachedLaunchers()
                 // Never resolve a disappeared or renamed launcher to a different, similar app at dispatch.
                 val entry = all.entries.singleOrNull { it.key.equals(act.name, true) }?.value
-                    ?: return Done.Refused("The app list changed. Choose the app again.", untouched = true)
+                    ?: return Done.Refused("I can’t open an app by that name. Check the name or look for its widget.", untouched = true)
                 // With several icons in one package, Android's event counts only when it names this very icon.
                 val check = LaunchCheck(act.name, entry.packageName, actStarted) { frontAt()?.takeIf { shown(entry.packageName) == act.name } }
                 opening = act.name to check
@@ -1632,7 +1640,7 @@ internal class PhoneHands(
                 val intent = if (entry.packageName == service.packageName)
                     // The chat itself, also when Setup was left open over it.
                     ChatNotice.page(service)
-                else Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+                else Intent(Intent.ACTION_MAIN).addCategory(if (entry.info) Intent.CATEGORY_INFO else Intent.CATEGORY_LAUNCHER)
                     .setClassName(entry.packageName, entry.activity)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
                 notes?.step(null, false)

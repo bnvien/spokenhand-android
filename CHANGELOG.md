@@ -4,6 +4,7 @@ Newest first.
 
 ## Unreleased
 
+- SpokenHand can open apps without an icon if they offer Android a way to launch them by name.
 - When updating several apps at once, SpokenHand announces the number of apps without reading every name.
 
 ## 4.24.3 — December 31, 2026
