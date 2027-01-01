@@ -2723,6 +2723,29 @@ internal class FasterPlannerProbe(private val host: Instrumentation, private val
             }
             expect("without the planner", far.questions.isEmpty(), far.questions.size)
         }
+        // The same where the pager offers its page action on its first and last page too, and refuses it there.
+        fun refused() = shell("logcat -d -v raw -s LabSwipe").lines().count { it == "refused" }
+        scene("sideways shortcut where a side menu's pager refuses", emptyList(), start = ".SwipeActivity --es scene stack-menu-offer") {
+            val way = listOf("menu open", "menu closed", "feed 2", "feed 1", "menu open")
+            for ((i, words) in listOf("Swipe right", "Swipe left", "Swipe left", "Swipe right", "Swipe right").withIndex()) {
+                quiet.result = null
+                say(words); ended()
+                expect("$words ${i + 1}", feeds() == way.take(i + 1), "${feeds()} ${hands()}")
+                Thread.sleep(500)
+            }
+            expect("the pager refused twice", refused() == 2, refused())
+            // Right, left to close, and right again. The two page turns were taken and got no finger.
+            expect("a finger only where nothing was taken", hands().count { "method=finger" in it } == 3, hands())
+            expect("without the planner", far.questions.isEmpty(), far.questions.size)
+        }
+        scene("sideways shortcut on a last page that refuses", listOf(answer(giveUp())), start = ".SwipeActivity --es scene stack-offer") {
+            say("Swipe left"); ended()
+            quiet.result = null
+            say("Swipe left"); ended()
+            expect("nothing more moved", feeds() == listOf("feed 2") && refused() == 1, "${feeds()} ${refused()} ${hands()}")
+            expect("ended", quiet.result != null, "${quiet.result?.state} ${quiet.result?.summary} ${far.questions.size}")
+            expect("the swipe stood still", hands().last { "Scroll ->" in it }.contains("Unchanged"), hands())
+        }
         for (ref in listOf(null, 1, 2)) {
             fun turn(way: String, on: Int? = ref) = answer(step(op("Scroll", "target" to on?.let { JSONObject().put("ref", it) }, "direction" to way), "NONE", "Swiping"))
             fun across(name: String, start: String, answers: List<String>, want: List<String>) = scene("sideways on $name, list $ref", answers + answer(finish("Done")), start = ".SwipeActivity --es scene $start") {
@@ -2733,6 +2756,7 @@ internal class FasterPlannerProbe(private val host: Instrumentation, private val
             }
             across("lists that look alike", "twins-apart", listOf(turn("RIGHT")), listOf("feed 2"))
             across("a side menu around a pager", "stack-menu", listOf(turn("LEFT"), turn("RIGHT", null), turn("RIGHT")), listOf("menu open", "menu closed", "feed 2"))
+            across("a side menu whose pager refuses", "stack-menu-offer", listOf(turn("LEFT"), turn("RIGHT", null), turn("RIGHT")), listOf("menu open", "menu closed", "feed 2"))
         }
         scene("a row swipe is final", listOf(answer(swipe("RIGHT", "Sam Park, lab news", "COMMIT")), answer(giveUp())), start = ".SwipeActivity --es scene mail") {
             say("Archive the mail from Sam Park")
