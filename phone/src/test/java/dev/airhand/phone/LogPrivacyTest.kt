@@ -123,7 +123,7 @@ class LogPrivacyTest {
         // An unusable answer adds the name of its reason, from a closed set.
         // Which skills opened: names of the app's own files and who opened them.
         // why: what ended a connection: silence, refused, connection or answer. Fixed words only.
-        "PlannerLine" to listOf("why", "event.name.lowercase()|ms|bytes|first|reason?.name?.lowercase()|served|wished|which",
+        "PlannerLine" to listOf("why", "event.name.lowercase()|ms|bytes|first|reason?.name?.lowercase()|served|wished|life|which",
             // Which of two lines is asked next, and who said so: fixed words.
             "if (line === search) \"search\" else \"steps\"|why", "fresh.joinToString(\"+\") { it.name }|by|ahead.way.name.lowercase()",
             // Conversation reset counts, then planner timing, token and search counts.

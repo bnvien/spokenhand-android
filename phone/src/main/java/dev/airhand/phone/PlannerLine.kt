@@ -642,7 +642,8 @@ internal class PlannerLine(
             if (!allowed()) throw MissedPicture()
             wire.send(payload)
             var first = -1L
-            val reply = receive(wire, permit, asked, ::searching) { delta ->
+            var life = -1L
+            val reply = receive(wire, permit, asked, { if (life < 0) life = clock() - began }, ::searching) { delta ->
                 if (first < 0) { heard = true; first = clock() - began }
                 silence()
                 if (delta != null) { spoke = true; if (searchAt == null) stream?.feed(delta) }
@@ -684,7 +685,7 @@ internal class PlannerLine(
             }
             if (stream == null) return ""
             val text = checkNotNull(reply.text)
-            note(Event.ANSWER, clock() - began, picture?.size ?: 0, first, speed = served, asked = asked)
+            note(Event.ANSWER, clock() - began, picture?.size ?: 0, first, speed = served, asked = asked, life = life)
             return text
         } catch (problem: Exception) {
             if (problem is MissedPicture || problem is LineWire.Unusable) throw problem
@@ -724,12 +725,14 @@ internal class PlannerLine(
         opened
     }
 
-    private fun receive(wire: ModelLink, permit: AccessWindow, asked: ServiceTier, searching: () -> Unit, heard: (String?) -> Unit): LineReply {
+    /** [alive]: anything at all came. */
+    private fun receive(wire: ModelLink, permit: AccessWindow, asked: ServiceTier, alive: () -> Unit, searching: () -> Unit, heard: (String?) -> Unit): LineReply {
         var room = 1_048_576
         var words = false
         val read = provider.reader()
         while (true) {
             val data = wire.receive()
+            alive()
             room -= data.length
             require(room >= 0)
             when (val event = read(checkNotNull(EngineJson.read(data)))) {
@@ -760,10 +763,10 @@ internal class PlannerLine(
     private val which = if (profile.searches && provider.slot == KeySlot.CHATGPT) " line=search" else ""
 
     private fun note(event: Event, ms: Long = 0, bytes: Int = 0, first: Long = -1, reason: LineWire.Reason? = null,
-                     speed: ServiceTier? = null, asked: ServiceTier? = null) {
+                     speed: ServiceTier? = null, asked: ServiceTier? = null, life: Long = -1) {
         val served = speed?.wire ?: "none"
         val wished = asked?.wire ?: "none"
-        runCatching { TimingLog.i("AirhandTiming", "Planner line ${event.name.lowercase()} ms=$ms picture_bytes=$bytes first_ms=$first reason=${reason?.name?.lowercase()} speed=$served asked=$wished$which") }
+        runCatching { TimingLog.i("AirhandTiming", "Planner line ${event.name.lowercase()} ms=$ms picture_bytes=$bytes first_ms=$first reason=${reason?.name?.lowercase()} speed=$served asked=$wished life_ms=$life$which") }
     }
 
     companion object {
