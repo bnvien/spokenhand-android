@@ -1419,16 +1419,18 @@ internal class FasterPlannerProbe(private val host: Instrumentation, private val
         shop("research, then every entry of the product", listOf(opens("shopping", "research"), ask("Desk lamps for reading"),
             answer(store("The tests prefer the Harlow lamp")), answer(search("Harlow Arc 5")), answer(read()), answer(down()), answer(tap("HARLOW Arc-5 desk light (black)")),
             answer(put(lines), told("I'd take the Harlow Arc 5 from Nordlicht for 49 credits.")))) {
+            far.retryMovedType = true
             say("Find me a good desk lamp for reading, under 60 credits, in Lab Bazaar"); ended(90_000)
             expect("both skills in one answer, no new look for them", far.skills.containsAll(listOf("shopping", "research")) && "\"screen\"" !in words(1), far.skills)
             expect("asked once", asks == listOf("Desk lamps for reading"), asks)
             expect("the findings came back", findings in words(2), words(2).take(300))
             expect("the first finding is heard with the next step", "The tests prefer the Harlow lamp" in quiet.told, quiet.told)
-            val page = words(5)
+            val last = far.questions.lastIndex
+            val page = words(last - 2)
             for (entry in listOf("44 credits + 12 delivery", "52 credits, free delivery", "47 credits + 2 delivery", "31 credits + 3 delivery")) expect("the reading has $entry", entry in page)
             expect("the advertisement is marked", "Sponsored" in page)
             expect("one page of forty and more", Regex("1 to 10 of 4\\d results").containsMatchIn(page) && trace("results") == listOf("Harlow Arc 5, page 1"), trace("results"))
-            expect("the seller stands on its own page", "Sold by Nordlicht" in words(7), words(7).take(300))
+            expect("the seller stands on its own page", "Sold by Nordlicht" in words(last), words(last).take(300))
             expect("the pick stays open", trace("offer") == listOf("HARLOW Arc-5 desk light (black), Nordlicht") && ui.windows.mapNotNull { it.root }.any { it.packageName == "dev.airhand.lab" }, trace("offer"))
             expect("nothing in the basket", trace("basket").isEmpty())
             val bubble = phone.chat.page().orEmpty().mapNotNull { it.item }.lastOrNull { it.kind == ChatItem.Kind.FROM_CALL }
@@ -1452,6 +1454,7 @@ internal class FasterPlannerProbe(private val host: Instrumentation, private val
                 }
                 onUi { updates.begin("lab", UpdateLevel.NORMAL, introduced = true); updates.handedOver(); updates.sounding(began + 1_500) }
                 quiet.heard = { step -> main.post { updates.step(step) } }
+                far.retryMovedType = true
                 say("Find me a good desk lamp for reading in Lab Bazaar"); ended(150_000)
                 val end = SystemClock.elapsedRealtime()
                 for ((at, line) in heard) this@FasterPlannerProbe.lines += "  HEARD at ${(at - began) / 100 / 10.0} s: ${line.kind} ${line.words} ${line.seconds}"

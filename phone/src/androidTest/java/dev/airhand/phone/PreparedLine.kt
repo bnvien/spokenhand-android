@@ -36,6 +36,8 @@ internal class PreparedLine(answers: List<String>, faults: Map<Int, Fault> = emp
     private var screen: JSONObject? = null
     /** Whether a spot refused for want of a picture, or an enlarged area that could not be taken, is asked for again. */
     var again = true
+    /** A newly opened shop can still be moving. Repeat only a refused edit, once, on the new screen. */
+    var retryMovedType = false
     private var next = 0
     private var asked = 0
     private var ids = 0
@@ -142,6 +144,10 @@ internal class PreparedLine(answers: List<String>, faults: Map<Int, Fault> = emp
             if (again && next > 0 && "LookCloser" in answers.getOrNull(next - 1).orEmpty() && CloserLook.UNAVAILABLE in words(packet)) next--
             // Told that a spot was held because its picture changed or was missing, a planner that still sees it chooses it again.
             if (again && next > 0 && "\"TapAt\"" in answers.getOrNull(next - 1).orEmpty() && SpotCheck.REASON in words(packet)) next--
+            if (retryMovedType && "\"Type\"" in answers.getOrNull(next - 1).orEmpty() && "Refused. That control moved or changed." in words(packet)) {
+                retryMovedType = false
+                next--
+            }
             val said = answers.getOrNull(next++) ?: LineAnswers.answer(LineAnswers.giveUp())
             // A spot sent without a picture is refused with that reason. As a real planner would, it is given again to the next question.
             if (again && "\"TapAt\"" in said && "\"input_image\"" !in packet.toString()) next--
