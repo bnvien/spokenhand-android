@@ -19,8 +19,8 @@ android {
         applicationId = "dev.airhand.phone"
         minSdk = 35
         targetSdk = 37
-        versionCode = 253
-        versionName = "4.25.0"
+        versionCode = 254
+        versionName = "4.26.0"
         // The WebRTC library is the app's only native code. Phones of today and the lab emulators are arm64.
         ndk { abiFilters += "arm64-v8a" }
         testInstrumentationRunner = "dev.airhand.phone.PhoneProbe"
