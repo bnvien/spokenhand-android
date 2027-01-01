@@ -429,6 +429,8 @@ internal interface BrainProgress {
     fun answered(numbers: AnswerNumbers) = Unit
     fun searching(active: Boolean) = Unit
     fun found(links: List<java.net.URI>) = Unit
+    /** What the web said, without what the planner had noted before it. */
+    fun finding(text: String) = Unit
     fun tidied(counts: Tidied) = Unit
 
     data object Silent : BrainProgress {

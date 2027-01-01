@@ -40,6 +40,9 @@ internal object LineWire {
         schema + ("\$defs" to defs + ("act" to mapOf("anyOf" to acts + elsewhere["act"])))
     }
     private const val SEARCH = "SearchWeb"
+    /** What stands in place of a screen in the chat and on a dark phone, as it is true on a connection that cannot search. */
+    fun apart(view: ScreenView): ScreenView = if (!view.chat && !view.dark) view else view.copy(items = view.items.map {
+        if (it.text == ChatScreen.NOTE || it.text == CallScreen.NOTE) it.copy(text = it.text.replace("web_search", SEARCH)) else it })
 
     /** The first message of a request: all it needs beside the picture. */
     fun opening(goal: String, now: String, view: ScreenView, history: List<Turn>, apps: List<String>, older: Int = OLDER,
@@ -298,7 +301,12 @@ internal object LineWire {
             flaw = problem as? Unusable ?: Unusable(Reason.FORM, problem)
             break
         }
-        while (steps.isNotEmpty()) try { check(steps); break } catch (problem: Unusable) {
+        while (steps.isNotEmpty()) try {
+            check(steps)
+            // The search is one more step behind these. A final one and a lock stand alone.
+            if (search && flaw == null) ensure(call == null && steps.none { it.effect() == Effect.COMMIT || it.op == "Lock" }, Reason.BATCH)
+            break
+        } catch (problem: Unusable) {
             if (flaw == null) flaw = problem
             steps = steps.dropLast(1).toMutableList()
         }

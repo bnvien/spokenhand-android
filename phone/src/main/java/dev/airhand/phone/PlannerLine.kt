@@ -150,11 +150,14 @@ internal class PlannerLine(
         if (closed) rest?.invoke()
     }
 
-    /** Opens the connection and sends the rules. Off the main thread. A failure costs only the head start. */
+    /** Opens the connection and sends the rules. Off the main thread. A failure costs only the head start. The one for the web is only opened: its rules go
+     * with its first question, so they cost nothing where none is asked. */
     fun open(permit: AccessWindow) {
         ready(permit)
-        search?.ready(permit)
+        search?.dial(permit)
     }
+
+    private fun dial(permit: AccessWindow) = quietly(permit) { connection(permit).ping() }
 
     private fun ready(permit: AccessWindow) = quietly(permit) {
         if (previous != null) return@quietly
@@ -170,8 +173,7 @@ internal class PlannerLine(
      * is asked again at the moment of sending. */
     fun show(view: ScreenView, permit: AccessWindow) {
         ahead(view, permit)
-        // It gets the screen only with a question.
-        search?.ready(permit)
+        search?.dial(permit)
     }
 
     private fun ahead(view: ScreenView, permit: AccessWindow) = quietly(permit) {
@@ -187,22 +189,36 @@ internal class PlannerLine(
         note(Event.PICTURE, clock() - began, picture.size)
     }
 
+    /** What goes ahead on this line right now. */
+    @Volatile private var warming: AccessWindow? = null
+
+    /** Takes this line for a question. What goes ahead on it is waited for, and gives way as soon as the question ends. */
+    private fun <T> held(permit: AccessWindow, work: () -> T): T {
+        permit.bind { warming?.let { it.close(); link?.close() } }
+        return synchronized(this) { permit.unbind(); work() }
+    }
+
     private fun quietly(permit: AccessWindow, send: () -> Unit) = synchronized(this) {
+        warming = permit
+        try { prepare(permit, send) } finally { warming = null }
+    }
+
+    private fun prepare(permit: AccessWindow, send: () -> Unit) {
         if (!working) retire()
         adopt()
         // A line at rest may have been closed by the other side. That shows only when it is used, so then try a new one once.
         for (attempt in 1..2) {
-            if (closed || !permit.active()) return@synchronized
+            if (closed || !permit.active()) return
             val reused = link != null
             try {
                 send()
-                return@synchronized rest()
+                return rest()
             } catch (_: MissedPicture) {
-                return@synchronized rest()
+                return rest()
             } catch (_: Exception) {
                 note(Event.LOST)
                 forget()
-                if (!reused) return@synchronized
+                if (!reused) return
             }
         }
     }
@@ -242,19 +258,24 @@ internal class PlannerLine(
 
         /** The line its next question goes to. */
         private var on = this@PlannerLine
-        /** The goal for which that was chosen. */
+        /** The goal for which that was chosen, and what the decision model said of it. */
         private var chosen: String? = null
-        /** The last answer needs the web, and what the planner had noted beside that. */
+        private var said: Boolean? = null
+        /** The last question was given up, so it is chosen for anew. */
+        private var dropped = false
+        /** The last answer needs the web, and what the planner had noted beside that. Both belong to its question alone. */
         private var wanting = false
         private var carried = ""
 
-        /** The decision model says whether the web comes first. Not known: it stays where it is, and the planner says so itself if it needs it. */
+        /** The decision model says whether the web comes first. Not known: the planner says so itself if it needs it. */
         private fun choose(goal: String, progress: BrainProgress) {
-            if (search == null || chosen == goal) return
-            val first = chosen == null
+            if (search == null || chosen == goal && !dropped) return
+            if (chosen != goal) said = progress.web()
             chosen = goal
-            val web = progress.web()
-            if (web != null || first) turn(if (web == true) search else if (web == false) this@PlannerLine else on, if (web == null) "late" else "quick")
+            dropped = false
+            wanting = false
+            carried = ""
+            turn(if (said == true) search else this@PlannerLine, if (said == null) "late" else "quick")
         }
 
         /** The next question goes to [line], which is told everything. What the other one was told of this request ends there. */
@@ -291,7 +312,14 @@ internal class PlannerLine(
             next(goal, view, history, apps, permit, run, BrainProgress.Silent)
 
         override fun next(goal: String, view: ScreenView, history: List<Turn>, apps: List<String>, permit: AccessWindow, run: String,
-                          progress: BrainProgress): Decision = synchronized(this@PlannerLine) {
+                          progress: BrainProgress): Decision {
+            var answered = false
+            try { return held(permit) { answer(goal, view, history, apps, permit, run, progress) }.also { answered = true } }
+            finally { if (!answered && !permit.active()) dropped = true }
+        }
+
+        private fun answer(goal: String, view: ScreenView, history: List<Turn>, apps: List<String>, permit: AccessWindow, run: String,
+                           progress: BrainProgress): Decision {
             if (this.run != run) begin(run)
             remember(history)
             var acted = false
@@ -306,11 +334,11 @@ internal class PlannerLine(
             val began = clock()
             try {
                 while (true) try {
-                    val answer = if (on === this@PlannerLine) ask(goal, view, apps, permit, watched) else on.used { ask(goal, view, apps, permit, watched) }
+                    val answer = if (on === this@PlannerLine) ask(goal, view, apps, permit, watched) else on.used(permit) { ask(goal, view, apps, permit, watched) }
                     asked(); losses = 0; unusable = 0
                     if (wanting) turn(checkNotNull(search), "planner") else if (on !== this@PlannerLine) { carried = ""; turn(this@PlannerLine, "found") }
                     wanting = false
-                    if (answer != null) return@synchronized answer
+                    if (answer != null) return answer
                 } catch (problem: Lost) {
                     if (!permit.active()) throw problem
                     val harmless = problem.busy || problem.stale && !stale
@@ -388,7 +416,6 @@ internal class PlannerLine(
             if (on !== this@PlannerLine) on.finished()
             on = this@PlannerLine
             chosen = null
-            carried = ""
             // Also when the request before it never said that it was over.
             retire()
             settle()
@@ -447,6 +474,7 @@ internal class PlannerLine(
             }
             told += done
             var notes = carried
+            var fromWeb = ""
             while (true) {
                 val answer = LineWire.answer(text, view, pictured, final = done.any { it.decision.effect == Effect.COMMIT }, skills, left(), ahead, profile.searches)
                 opened += answer.opens.count { !ahead.stands(it) }
@@ -459,7 +487,9 @@ internal class PlannerLine(
                 // A search ended its conversation. Keep plain findings, with addresses apart for follow-ups.
                 val searched = previous == null
                 val finding = if (searched) ChatText.withoutCitations(answer.notes) else answer.notes
-                notes = listOf(notes, finding).filter { it.isNotEmpty() }.joinToString("\n").take(1_000)
+                notes = Notes.join(notes, finding)
+                // What was noted before the search is no part of the web's answer.
+                if (searched) { fromWeb = Notes.join(fromWeb, finding); progress.finding(fromWeb) }
                 reason = answer.told
                 answer.flaw?.let { note(Event.UNUSABLE, reason = it) }
                 wanting = answer.search
@@ -515,9 +545,10 @@ internal class PlannerLine(
                 val web = view.web
                 fun say(): String {
                     val turns = honest(if (opening) done else done.filter { it !in told }, closer != null)
-                    val context = if (pending.isBlank()) view else view.copy(web = view.web.orEmpty() + ("untrusted_web" to pending))
+                    val page = if (profile.searches) view else LineWire.apart(view)
+                    val context = if (pending.isBlank()) page else page.copy(web = view.web.orEmpty() + ("untrusted_web" to (view.web?.get("untrusted_web")?.let { listOf(it, pending) } ?: pending)))
                     return only ?: if (opening) LineWire.opening(goal, AgentWire.now(), if (context.memory == null && recalled != null) context.copy(memory = recalled) else context, turns, apps, older, reason, skills, fresh(view, true))
-                        else LineWire.next(goal.takeIf { it != goalSent }, view, turns, reason, web.takeIf { it != webSent }, fresh(view, false))
+                        else LineWire.next(goal.takeIf { it != goalSent }, page, turns, reason, web.takeIf { it != webSent }, fresh(view, false))
                 }
                 var words = say()
                 // The screen moved while this was written. The words and the picture must say the same.
@@ -592,7 +623,7 @@ internal class PlannerLine(
         size(EngineJson.write(body), picture, crop, extra, others)
 
     /** One question on this line for a request that began on another. */
-    private fun <T> used(ask: () -> T): T = synchronized(this) {
+    private fun <T> used(permit: AccessWindow, ask: () -> T): T = held(permit) {
         if (!working) retire()
         adopt()
         working = true

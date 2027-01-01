@@ -229,6 +229,120 @@ open class TwoLinesTest {
         assertEquals(2 to 1, steps.questions.size to web.questions.size)
     }
 
+    @Test fun nothingFinalAndNoLockGoesTogetherWithASearch() {
+        val search = """{"note":"Look","effect":"NONE","act":{"op":"SearchWeb"}}"""
+        fun step(act: String, effect: String = "NONE") = """{"note":"Working","effect":"$effect","act":$act}"""
+        val shown = view.copy(items = listOf(ScreenItem(1, "button", "Send", tappable = true, area = listOf(0, 0, 100, 100))))
+        fun read(vararg parts: String) = LineWire.answer("""{"skills":[],"steps":[${(parts.toList() + search).joinToString(",")}],"notes":""}""", shown, true, false, Skills.all.toSet(), 0, Skills.now(), searches = false)
+        fun request(uri: String) = """{"op":"Request","action":"android.intent.action.CALL","uri":"$uri","app":"","mime":"","extras":[],"screen":false}"""
+        val open = step("""{"op":"OpenApp","text":"Lab Notes"}""")
+        val finals = mapOf("a final tap" to listOf(step("""{"op":"Tap","target":{"ref":1}}""", "COMMIT")), "a call that was not called final" to listOf(step(request("tel:5550100"))),
+            "a contact's call" to listOf(step("""{"op":"FindContact","text":"Sam"}"""), step(request("tel:contact"), "COMMIT")), "a lock" to listOf(step("""{"op":"Lock"}""")))
+        for ((name, parts) in finals) assertEquals(name, LineWire.Reason.BATCH, (failure { read(*parts.toTypedArray()) } as LineWire.Unusable).reason)
+        // As in any batch, what stands before it is kept. The search waits for the next answer.
+        for (last in listOf(finals.getValue("a final tap"), finals.getValue("a lock"))) read(open, last.single()).let {
+            assertEquals(Act.OpenApp("Lab Notes") to emptyList<Decision>(), it.decision!!.act to it.decision.following)
+            assertEquals(LineWire.Reason.BATCH to false, it.flaw to it.search)
+        }
+        assertTrue("harmless steps stay", read(open, step("""{"op":"Scroll","target":null,"direction":"DOWN"}""")).let { it.search && it.decision!!.following.size == 1 })
+        // Nothing of it reaches the phone or the web.
+        steps.answers += """{"skills":[],"steps":[${step("{\"op\":\"Tap\",\"target\":{\"ref\":1}}", "COMMIT")},$search],"notes":""}"""
+        assertTrue(failure { line().Request().next("Send it and look up the weather", shown, emptyList(), emptyList(), permit, "run", Progress(false)) } is LineWire.Unusable)
+        assertEquals(0, web.packets.size)
+    }
+
+    // ---- What belongs to a question ends with it
+
+    private val placeA = answer("SearchWeb", notes = "Place A is the blue one.")
+    private fun given(request: PlannerLine.Request, says: Boolean = false, goal: String = "When does place A close?") {
+        val window = AccessWindow.agent({ 0L }) { true }
+        web.answers += null
+        web.meanwhile = { window.close() }
+        assertNotNull(failure { request.next(goal, view, emptyList(), emptyList(), window, "run", Progress(says)) })
+        web.meanwhile = {}
+    }
+
+    @Test fun aCorrectionDuringTheSearchLeavesTheOldQuestionBehind() {
+        for (says in listOf(false, null, true)) {
+            steps.answers += listOf(placeA, home)
+            val request = line().Request()
+            given(request)
+            val (s, w) = steps.questions.size to web.questions.size
+            if (says == true) { steps.answers.removeAt(0); web.answers += found }
+            val next = request.ask(says = says, goal = "When does place B close?")
+            assertEquals("$says", if (says == true) s to w + 1 else s + 1 to w, steps.questions.size to web.questions.size)
+            val told = words((if (says == true) web else steps).questions.last())
+            assertTrue("place B" in told)
+            assertFalse("blue one" in told || "blue one" in next.notes)
+        }
+    }
+
+    @Test fun aQuestionThatWasGivenUpIsChosenForAnew() {
+        // The same words again, such as after a noise: nothing of the first try counts, and what the decision model said still does.
+        for (says in listOf(false, true)) {
+            if (!says) steps.answers += placeA
+            val request = line().Request()
+            given(request, says)
+            (if (says) web else steps).answers += if (says) found else home
+            val before = steps.questions.size to web.questions.size
+            val next = request.ask(says = null, goal = "When does place A close?")
+            assertEquals("$says", if (says) before.first to before.second + 1 else before.first + 1 to before.second, steps.questions.size to web.questions.size)
+            assertFalse("blue one" in next.notes)
+        }
+    }
+
+    @Test fun aLostLineAndAFreshPictureKeepWhatWasNoted() {
+        steps.answers += placeA
+        web.answers += listOf(null, found)
+        val first = line().Request().ask()
+        assertEquals(2, web.questions.size)
+        for (asked in web.questions) assertTrue("blue one" in words(asked))
+        assertTrue("blue one" in first.notes && "5 PM" in first.notes)
+        // The picture is missed just before the question for the web. The next look goes to the same line.
+        web.answers += found
+        val request = line().Request()
+        val moved = view.copy(image = null, imageBlock = PictureBlock.UNKNOWN, frame = FrameStamp(1, intArrayOf(1)))
+        assertTrue(failure { request.next("When does place A close?", moved, emptyList(), emptyList(), permit, "run", Progress(true)) } is MissedPicture)
+        val before = steps.questions.size
+        request.ask(says = null, goal = "When does place A close?")
+        assertEquals(before to 3, steps.questions.size to web.questions.size)
+    }
+
+    @Test fun theFindingIsTheSavedAnswerAndSurvivesLongNotes() {
+        val seen = (1..30).joinToString("\\n") { "Lamp $it on the page costs $it credits and is blue." }.take(980)
+        steps.answers += listOf(answer("SearchWeb", notes = seen), """{"skills":[],"steps":[{"note":"Say","effect":"NONE","act":{"op":"Finish","text":"Lamp 7.","evidence":"","announce":true}}],"notes":""}""")
+        web.answers += answer("Wait", notes = "Tests prefer lamp 7.")
+        val results = WebResults()
+        val loop = AgentLoop(line().Request(), object : Hands {
+            override fun apps() = emptyList<String>()
+            override fun observe() = view
+            override fun perform(act: Act, view: ScreenView): Done = Done.Unchanged(view)
+        }, AccessWindow.agent({ 0L }) { true }, web = results)
+        assertEquals("Lamp 7.", loop.start("Which of these lamps is best?", "run").summary)
+        assertEquals("only what the web said", "Tests prefer lamp 7.", results.whole())
+        val next = words(steps.questions.last())
+        assertTrue("Tests prefer lamp 7." in next && "Lamp 19 on the page" in next)
+    }
+
+    @Test fun theCaptionsOfFoundPicturesStayBesideTheNotes() {
+        steps.answers += placeA
+        web.answers += found
+        line().Request().next("Which one is open now?", view.copy(web = mapOf("untrusted_web" to "Pictures found, by their numbers | 1 Tower, 2 Bridge")), emptyList(), emptyList(), permit, "run", Progress(false))
+        val asked = words(web.questions.single())
+        assertTrue("2 Bridge" in asked && "blue one" in asked)
+    }
+
+    @Test fun theChatAndADarkPhoneSayOnlyWhatIsTrueOnTheLine() {
+        for (page in listOf(ChatScreen.view(), CallScreen.view())) {
+            steps.answers += needsWeb
+            web.answers += found
+            line().Request().next("When does the museum close?", page, emptyList(), emptyList(), permit, "run", Progress(false))
+            fun screen(packet: Map<String, Any?>) = words(packet).substringAfterLast("What works:").substringBefore("Finish")
+            assertTrue("SearchWeb" in screen(steps.questions.last()) && "web_search" !in screen(steps.questions.last()))
+            assertTrue("web_search" in screen(web.questions.last()) && "SearchWeb" !in screen(web.questions.last()))
+        }
+    }
+
     @Test fun anEndingBeforeTheSearchIsNoEnding() {
         steps.answers += """{"skills":[],"steps":[{"note":"Say","effect":"NONE","act":{"op":"Ask","text":"One moment?"}},{"note":"Look","effect":"NONE","act":{"op":"SearchWeb"}}],"notes":""}"""
         web.answers += found
@@ -300,14 +414,19 @@ open class TwoLinesTest {
 
     // ---- Opening, resting, closing
 
-    @Test fun aCallOpensBothWithTheirRulesAndTheScreenGoesToOneOnly() {
+    @Test fun aCallOpensBothAndOnlyTheStepsSendAnythingAhead() {
         val line = line()
         line.open(permit)
-        assertEquals(1 to 1, steps.packets.size to web.packets.size)
-        assertEquals(listOf(null, true), listOf(steps, web).map { it.packets.single()["tools"]?.let { true } })
         line.show(view, permit)
+        assertEquals("both are open", 1 to 1, steps.links.size to web.links.size)
+        assertEquals(2, steps.packets.size)
         assertTrue("input_image" in words(steps.packets.last()))
-        assertEquals("nothing of the screen", 1, web.packets.size)
+        assertEquals("the one for the web costs nothing as long as nobody asks it", 0, web.packets.size)
+        web.answers += found
+        line.Request().ask(says = true)
+        val first = web.packets.single()
+        assertTrue("its first packet is the question, with the search and the rules", first["tools"] != null && first["generate"] == null && "Use web_search for public facts" in words(first))
+        assertEquals("on the connection that was ready", 1, web.links.size)
         line.close()
         assertTrue(steps.links.single().closed && web.links.single().closed)
     }
@@ -320,14 +439,51 @@ open class TwoLinesTest {
         assertEquals(1 to 0, steps.links.size to web.links.size)
     }
 
-    @Test fun anotherRequestKeepsTheRulesOfALineThatWasNotUsed() {
-        steps.answers += home
+    @Test fun aConnectionThatOpenAiClosedUnusedIsOpenedAnewWithoutAWord() {
+        // The second loss is an ordinary one. It would end the request if the first had counted.
+        web.answers += listOf(null, null, found)
         val line = line()
         line.open(permit)
-        line.Request().ask()
-        line.finished()
-        line.show(view, permit)
-        assertEquals(1, web.packets.size)
+        time += 30_000
+        assertEquals(Act.OpenApp("Lab Notes"), line.Request().ask(says = true).act)
+        assertEquals(3, web.links.size)
+    }
+
+    /** A connection on which the other side is silent: while it is opened, or after the rules. */
+    private class Silent(val opening: Boolean) : ModelLink {
+        override val lastReceived = 0L
+        val waits = CountDownLatch(1)
+        private val over = CountDownLatch(1)
+        private fun silence(): Nothing { waits.countDown(); check(over.await(8, TimeUnit.SECONDS)) { "Nobody ended it" }; throw java.io.EOFException() }
+        override fun connect() { if (opening) silence() }
+        override fun ping() = Unit
+        override fun send(text: String) = Unit
+        override fun receive(): String = silence()
+        override fun close() { over.countDown() }
+    }
+
+    @Test fun stopNeverWaitsForWhatGoesAhead() {
+        for (forWeb in listOf(false, true)) {
+            val silent = Silent(opening = forWeb)
+            val quick = ChatGpt.running(OpenAiProfile.SOL_LOW_ULTRAFAST)
+            fun one(of: LineProfile, side: Side, blocked: Boolean, search: PlannerLine?) = PlannerLine(of, { false }, { "image/jpeg" }, { 0L }, { _, _ -> {} }, search = search) { if (blocked) silent else side.Link() }
+            val line = one(quick, steps, !forWeb, one(quick.searching()!!, web, forWeb, null))
+            val ahead = kotlin.concurrent.thread { line.open(AccessWindow.agent({ 0L }) { true }) }
+            assertTrue(silent.waits.await(5, TimeUnit.SECONDS))
+            val window = AccessWindow.agent({ 0L }) { true }
+            val before = steps.questions.size to web.questions.size
+            var problem: Throwable? = null
+            val asking = kotlin.concurrent.thread { problem = failure { line.Request().next("Weather", view, emptyList(), emptyList(), window, "run", Progress(forWeb)) } }
+            Thread.sleep(200)
+            assertTrue("it waits for what is on its way", asking.isAlive)
+            window.close()
+            asking.join(1_500)
+            assertFalse("for the web: $forWeb", asking.isAlive)
+            assertNotNull(problem)
+            assertEquals("nothing was asked", before, steps.questions.size to web.questions.size)
+            ahead.join(1_500)
+            assertFalse("and it is not tried again", ahead.isAlive)
+        }
     }
 
     @Test fun eachRestsForItselfAndNoTimerWaitsForALongSearch() {

@@ -719,6 +719,8 @@ internal class AgentLoop(
         override fun web() = quickAsked?.web()
         var links: List<java.net.URI>? = null
         override fun found(links: List<java.net.URI>) { this.links = links }
+        var finding = ""
+        override fun finding(text: String) { finding = text }
         override fun searching(active: Boolean) {
             searchingWeb = active
             if (active && !current()) { asking?.close(); return }
@@ -1427,7 +1429,7 @@ internal class AgentLoop(
                 }
                 checkNotNull(batch)
                 preview.links?.let { links ->
-                    val text = (batch.act as? Act.Finish)?.summary ?: batch.notes
+                    val text = (batch.act as? Act.Finish)?.summary ?: preview.finding
                     if (text.isNotBlank()) web?.found(text, links)
                 }
                 // A contradictory tail cannot downgrade a deferred action to navigation.
