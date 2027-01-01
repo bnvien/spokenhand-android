@@ -381,16 +381,65 @@ internal object Scrolling {
     }
 
     /** It offers to go back and not to go on. Forward and backward count only on a list known to move up and down. */
-    private fun ends(n: RawNode, direction: Direction): Boolean {
-        val (on, back) = when (direction) {
-            Direction.DOWN -> listOf("down", "forward") to listOf("up", "backward")
-            Direction.UP -> listOf("up", "backward") to listOf("down", "forward")
-            else -> return false
-        }
+    internal fun ends(n: RawNode, direction: Direction): Boolean {
+        val on = ways(direction) ?: return false
+        val back = ways(if (direction == Direction.UP) Direction.DOWN else Direction.UP).orEmpty()
         val actions = n.scrollActions ?: return false
         return n.enabled && n.visible && knownAxis(n) == Axis.VERTICAL && on.none { it in actions } && back.any { it in actions } &&
             // A turning wheel without a level: more may be on its way.
             ScreenReader.walk(n).none { it.visible && it.role == "ProgressBar" && it.value.isEmpty() }
+    }
+
+    private fun ways(direction: Direction) = when (direction) {
+        Direction.DOWN -> listOf("down", "forward")
+        Direction.UP -> listOf("up", "backward")
+        else -> null
+    }
+
+    /** The action of its own by which [n] goes on up or down, or would if it were not at its end. Null when none surely does. */
+    fun onward(n: RawNode, direction: Direction): String? {
+        val (named, generic) = ways(direction) ?: return null
+        val actions = n.scrollActions.orEmpty()
+        return when {
+            named in actions -> named
+            generic in actions -> generic.takeIf { knownAxis(n) == Axis.VERTICAL }
+            !ends(n, direction) -> null
+            else -> if ("up" in actions || "down" in actions) named else generic
+        }
+    }
+
+    /** The first or last words of [n] that are out of sight on that side. A heading that always stays in sight is none of them. */
+    fun farthest(n: RawNode, direction: Direction): RawNode? {
+        fun side(b: List<Int>) = b.size == 4 && if (direction == Direction.UP) b[1] + b[3] < n.bounds[1] + n.bounds[3] else b[1] + b[3] > n.bounds[1] + n.bounds[3]
+        return ScreenReader.walk(n).drop(1).filter { !it.visible && it.text.isNotBlank() && !it.secret && side(it.bounds) }.let { if (direction == Direction.UP) it.firstOrNull() else it.lastOrNull() }
+    }
+
+    /** How long a page may go on, in ms. A feed has no bottom, but everything has a top. */
+    fun limit(direction: Direction) = if (direction == Direction.DOWN) 5_000L else 10_000L
+    /** How long a page that offers no step must stay so before it is at its end: a feed may be fetching more. */
+    fun rest(direction: Direction) = if (direction == Direction.DOWN) 600L else 0L
+    /** A web page begins each step slowly, so one that comes too soon takes the way from the one before. */
+    fun pace(web: Boolean) = if (web) 300L else 120L
+    /** Steps that move nothing for this long lead nowhere. */
+    private const val STUCK = 900L
+
+    /**
+     * Takes [step] after step, one every [pace], until the page takes no more or stands: true. False when [may] or the time ended it before,
+     * or the page is gone ([offers] is null). A web page can say for a while that it [offers] none though it does, so it is asked for one
+     * before that is believed. Each step is a short one, so nothing goes on for long once the next is not made. [moved]: when the page last did.
+     */
+    fun toEnd(limit: Long, rest: Long, pace: Long, may: () -> Boolean, offers: () -> Boolean?, step: () -> Boolean, moved: () -> Long, now: () -> Long, sleep: (Long) -> Unit): Boolean {
+        val began = now()
+        var gone: Long? = null
+        while (may() && now() - began < limit) {
+            gone = if (offers() ?: return false) null else gone ?: now()
+            if (gone == null || now() - gone >= rest) {
+                if (now() - maxOf(began, moved()) >= STUCK) return gone != null || moved() >= began
+                if (!step()) return may() && offers() != null
+            }
+            sleep(pace)
+        }
+        return false
     }
 
     /** The nodes from [root] down to [target], both included, or null when [target] is not under [root]. */

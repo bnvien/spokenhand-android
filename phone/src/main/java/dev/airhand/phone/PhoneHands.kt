@@ -1844,6 +1844,7 @@ internal class PhoneHands(
             }
             is Act.Scroll -> {
                 began = null
+                if (act.far) return toEnd(act, view, before)
                 val found = act.ref?.let(target)?.takeIf { it.first.scrollable && it.first.enabled }
                 val sources = before.summary.sources
                 val taps = fresh.items.filter { it.tappable && !it.scrollable }.map { it.area }
@@ -2259,7 +2260,8 @@ internal class PhoneHands(
             is Act.Zoom -> PreciseScroll.pane(view).let { (l, t, r, b) -> Aim(box(listOf(l + (r - l) * 45 / 100, t + (b - t) * 35 / 100, l + (r - l) * 55 / 100, t + (b - t) * 65 / 100))) }
             is Act.ScrollBy -> Aim(box(Panes.page(view.panes, WHOLE_PAGE)),
                 if (act.direction == Direction.DOWN) Aim.Touch.SWIPE_UP else Aim.Touch.SWIPE_DOWN)
-            is Act.Scroll -> when (act.direction) {
+            // No finger goes there, so the floating icon keeps its place and can be tapped.
+            is Act.Scroll -> if (act.far) null else when (act.direction) {
                 Direction.DOWN -> Aim(box(area(act.ref) ?: Panes.page(view.panes, WHOLE_PAGE)), Aim.Touch.SWIPE_UP)
                 Direction.UP -> Aim(box(area(act.ref) ?: Panes.page(view.panes, WHOLE_PAGE)), Aim.Touch.SWIPE_DOWN)
                 Direction.RIGHT -> Aim(box(area(act.ref) ?: Panes.page(view.panes, WHOLE_PAGE)), Aim.Touch.SWIPE_LEFT)
@@ -2691,6 +2693,39 @@ internal class PhoneHands(
         val range = found.range ?: return no(CopyText.missed(checkNotNull(found.miss)))
         if (PageText.touched(read.pieces, range).any { it in read.stale }) return no(CopyText.CHANGED)
         return read.text.substring(range) to ""
+    }
+
+    /** All the way up or down by the list's own action, which ends by itself. A finger that pulls a page down at its top would load it anew. */
+    private fun toEnd(act: Act.Scroll, view: ScreenView, before: Look): Done {
+        val list = Scrolling.source(act, view, before.summary, null)
+        val way = list?.let { Scrolling.onward(it, act.direction) }
+        val node = list?.let(before.nodes::get)
+        if (way == null || node == null) return Done.Refused("This page does not say how it scrolls.", untouched = true)
+        val id = when (way) {
+            "down" -> AccessibilityAction.ACTION_SCROLL_DOWN; "up" -> AccessibilityAction.ACTION_SCROLL_UP
+            "forward" -> AccessibilityAction.ACTION_SCROLL_FORWARD; else -> AccessibilityAction.ACTION_SCROLL_BACKWARD
+        }.id
+        // No finger of the app's own is on the way, so every touch is the owner's.
+        pause.actingUntil = 0L
+        val started = SystemClock.uptimeMillis()
+        var steps = 0
+        // A web page holds all of its words. Its first or last ones out of sight are shown at once, and steps go the rest of the way.
+        val web = node.onWebPage()
+        val words = if (web) Scrolling.farthest(list, act.direction)?.let(before.nodes::get) else null
+        if (words != null && dispatch { words.performAction(AccessibilityAction.ACTION_SHOW_ON_SCREEN.id) }) { steps++; SystemClock.sleep(Scrolling.pace(web)) }
+        val ended = Scrolling.toEnd(Scrolling.limit(act.direction), if (Scrolling.ends(list, act.direction)) 0L else Scrolling.rest(act.direction), Scrolling.pace(web),
+            may = { available() && requestCurrent() && !pause.paused && mayDispatch() &&
+                service.rootInActiveWindow?.packageName?.let { it.toString() == view.app } != false },
+            offers = { if (node.refresh()) node.actionList.any { it.id == id } else null },
+            step = { dispatch { !pause.paused && node.performAction(id) }.also { if (it) steps++ } },
+            moved = { scrolledAt }, now = SystemClock::uptimeMillis, sleep = SystemClock::sleep)
+        TimingLog.i("AirhandHands", "Scroll far way=$way steps=$steps ended=$ended ms=${SystemClock.uptimeMillis() - started}")
+        if (steps == 0) return if (ended) Done.Unchanged(before.summary.view, ended = true) else Done.Refused(Hands.CHANGED, untouched = true)
+        return when (val done = afterAction(act, before, true)) {
+            is Done.Changed -> done.copy(ended = ended && done.view.app == view.app && done.view.window == view.window)
+            is Done.Unchanged -> done.copy(ended = ended)
+            is Done.Refused -> done
+        }
     }
 
     /** Keep captures paused across intermediate tree reads. The usual afterInput/observe path

@@ -42,6 +42,8 @@
         <!-- Debug only: eight floodgates on a map, in the picture alone. -->
         <activity android:name=".GatesActivity" android:exported="true" android:label="Lab Gates"/>
         <activity android:name=".MovingActivity" android:exported="true" android:label="Lab Moving"/>
+        <!-- Debug only: long pages to go all the way up and down. -->
+        <activity android:name=".LongActivity" android:exported="true" android:label="Lab Long"/>
         <!-- Debug only: pages that fill late, at once or never. -->
         <activity android:name=".SlowActivity" android:exported="true" android:label="Lab Slow" android:launchMode="singleTop">
             <intent-filter>

@@ -199,7 +199,8 @@ internal sealed interface Act {
     }
     data class LongPress(val ref: Int) : Act
     data class Type(val ref: Int, val text: String, val submit: Boolean = false) : Act
-    data class Scroll(val ref: Int?, val direction: Direction) : Act
+    /** [far]: on and on, to the top or the bottom of the page. Only the phone itself chooses that, never the planner. */
+    data class Scroll(val ref: Int?, val direction: Direction, val far: Boolean = false) : Act
     /** A named target or an empty point. Undoing a move is an ordinary drag the planner chooses from its context. */
     data class DragDrop(val from: Int, val to: Int? = null, val spot: DropSpot? = null) : Act
     data class Zoom(val direction: ZoomDirection) : Act
@@ -360,8 +361,8 @@ internal data class Cite(val fact: String, val textMessage: Boolean)
 /** What actually happened, observed after the action. */
 internal sealed interface Done {
     /** [report]: what a direct request or system control did, in the phone's words, for the planner. */
-    data class Changed(val view: ScreenView, val report: String = "") : Done
-    /** [ended]: a finger swiped up or down, and the list says that it goes no further that way. Never told to the planner. */
+    data class Changed(val view: ScreenView, val report: String = "", val ended: Boolean = false) : Done
+    /** [ended]: the page was to move up or down, and its list says that it goes no further that way. Never told to the planner. */
     data class Unchanged(val view: ScreenView, val report: String = "", val ended: Boolean = false,
                          val contact: ContactDetails.Match? = null) : Done
     /** [untouched]: refused before anything was dispatched, so nothing on the screen may have happened. */

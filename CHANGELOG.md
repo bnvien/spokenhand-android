@@ -2,6 +2,10 @@
 
 Newest first.
 
+## Unreleased
+
+Say "go all the way up" or "take me to the bottom of the page" in your own words, and SpokenHand scrolls there by itself, without waiting for the planner. It uses the app's own scrolling, so nothing reloads at the top. Say "Stop", tap the floating icon or touch the page to end it. On a page that goes on and on it stops after a few seconds and tells you so.
+
 ## 4.27.3 — January 1, 2027
 
 "Swipe left" and "swipe right" turn the page at once in apps that report a page and its feed as two lists of the same size.
