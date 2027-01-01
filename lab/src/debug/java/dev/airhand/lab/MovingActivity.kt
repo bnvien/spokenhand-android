@@ -25,6 +25,7 @@ import kotlin.math.sin
  * "locked" are the same from the start. Fictional text only.
  */
 class MovingActivity : Activity() {
+    private val still get() = intent.getBooleanExtra("still", false)
     private val later = Handler(Looper.getMainLooper())
     private val every get() = intent.getIntExtra("every", 30).toLong()
     private val hour get() = intent.getIntExtra("hour", 0).toLong()
@@ -50,7 +51,7 @@ class MovingActivity : Activity() {
         private var scale = 1f
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         private val fingers = ScaleGestureDetector(context, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
-            override fun onScale(d: ScaleGestureDetector): Boolean { scale = (scale * d.scaleFactor).coerceIn(.2f, 8f); return true }
+            override fun onScale(d: ScaleGestureDetector): Boolean { scale = (scale * d.scaleFactor).coerceIn(.2f, 8f); invalidate(); return true }
             override fun onScaleEnd(d: ScaleGestureDetector) {
                 android.util.Log.i("AirhandLabPage", "scale=$scale")
                 intent.getStringExtra("turn")?.takeIf { it == "secure" || it == "secret" }?.let(::turn)
@@ -60,6 +61,15 @@ class MovingActivity : Activity() {
         override fun onDraw(canvas: Canvas) {
             val t = android.os.SystemClock.uptimeMillis() / 400f
             canvas.drawColor(Color.rgb(20, 40, 70))
+            if (still) {
+                // The scale changes only in the picture, never in the screen text.
+                canvas.scale(scale, scale, width / 2f, height / 2f)
+                for (i in 0..39) {
+                    paint.color = Color.HSVToColor(floatArrayOf(i * 9f, .6f, .9f))
+                    canvas.drawCircle((i % 10 + .5f) * width / 10, (i / 10 + .5f) * height / 4, minOf(width / 24f, height / 10f), paint)
+                }
+                return
+            }
             for (i in 0 until 24) {
                 paint.color = Color.HSVToColor(floatArrayOf((i * 17 + t * 20) % 360, .6f, .9f))
                 canvas.drawCircle(width / 2f + (i % 8 - 4 + sin(t + i)) * 140 * scale, height / 2f + (i / 8 - 4 + sin(t * .7f + i)) * 140 * scale, 26 * scale, paint)
@@ -89,6 +99,10 @@ class MovingActivity : Activity() {
         sky = Sky().apply { contentDescription = "Map" }
         clock = TextView(this).apply { textSize = 20f; setPadding(30, 20, 30, 20) }
         column.addView(sky, LinearLayout.LayoutParams(-1, 0, 1f))
+        if (intent.getBooleanExtra("panel", false)) column.addView(android.widget.Button(this).apply {
+            text = "Forecast details"
+            setOnClickListener { android.util.Log.i("AirhandLabPage", "panel pressed") }
+        }, -1, windowManager.currentWindowMetrics.bounds.height() / 2)
         column.addView(clock)
         for (row in 0 until intent.getIntExtra("towns", 48) / 12) column.addView(LinearLayout(this).apply {
             for (i in 1..12) addView(TextView(context).apply { text = "T${row * 12 + i}"; textSize = 9f }, LinearLayout.LayoutParams(0, -2, 1f)) })
@@ -96,6 +110,6 @@ class MovingActivity : Activity() {
         intent.getStringExtra("turn")?.takeIf { it == "closed" || it == "locked" }?.let(::turn)
     }
 
-    override fun onResume() { super.onResume(); later.post(report); later.post(tick) }
+    override fun onResume() { super.onResume(); if (!still) later.post(report); later.post(tick) }
     override fun onPause() { later.removeCallbacks(report); later.removeCallbacks(tick); super.onPause() }
 }

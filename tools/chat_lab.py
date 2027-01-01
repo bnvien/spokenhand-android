@@ -4377,6 +4377,7 @@ def main():
     parser.add_argument("--typed", action="store_true", help="only typing while an answer is on its way")
     parser.add_argument("--repairs", action="store_true", help="only what comes in between: a fold while sending, a second tap, a long chat, lent photos, a deleted message, a call, a text too long")
     parser.add_argument("--voice", action="store_true", help="only speaking up while the voice talks")
+    parser.add_argument("--zoom", action="store_true", help="pinch a drawing with and without a panel")
     parser.add_argument("--open-app", action="store_true", help="open an app without an icon (build :lab:assembleDebugAndroidTest first)")
     parser.add_argument("--early", action="store_true", help="only an app that is opened while the owner is still speaking")
     parser.add_argument("--web", action="store_true", help="only pictures from the web")
@@ -4407,7 +4408,7 @@ def main():
                        env=dict(os.environ, AIRHAND_CHAT_HEADERS=recordings))
         return
     # Without a part, everything runs. Parts can run on several labs at the same time.
-    only = [name for name in ("main", "page", "search", "typed", "repairs", "voice", "open_app", "early", "web", "files", "setup", "models", "first", "name", "lists", "shop", "skills", "instructions", "map", "maps", "press", "stay", "several", "owner", "in_step", "goodbye") if getattr(args, name) not in (None, False)]
+    only = [name for name in ("main", "page", "search", "typed", "repairs", "voice", "zoom", "open_app", "early", "web", "files", "setup", "models", "first", "name", "lists", "shop", "skills", "instructions", "map", "maps", "press", "stay", "several", "owner", "in_step", "goodbye") if getattr(args, name) not in (None, False)]
     PICTURES = args.pictures
     if PICTURES:
         PICTURES.mkdir(parents=True, exist_ok=True)
@@ -4431,6 +4432,17 @@ def main():
         # The lab counts as a phone with a keyboard of its own. The one on the screen has to come all the same.
         shell(f"pm grant {APP} android.permission.RECORD_AUDIO; settings put secure show_ime_with_hard_keyboard 1")
         service()
+        if args.zoom:
+            for part, extra in (("plain", ""), ("panel", "--ez panel true")):
+                adb("logcat", "-c")
+                shell(f"am start -W -S -n dev.airhand.lab/.MovingActivity --ei towns 0 --ez still true {extra}")
+                wait(lambda: "MovingActivity" in focus() and "Splash Screen" not in shell("dumpsys window windows"))
+                picture(f"zoom-{part}-before")
+                result = answer("zoom-lab", "zoom-lab")
+                picture(f"zoom-{part}-after")
+                events = adb("logcat", "-d", "-v", "raw", "-s", "AirhandLabPage")
+                check(f"zoom {part}: scale decreased without a press", "scale=0." in events and "panel pressed" not in events, events)
+                check(f"zoom {part}: picture alone verified the change", result == "Changed same=true", result)
         if args.open_app:
             fixture = ROOT / "lab/build/outputs/apk/androidTest/debug/lab-debug-androidTest.apk"
             if "Success" not in adb("install", "-r", str(fixture)):

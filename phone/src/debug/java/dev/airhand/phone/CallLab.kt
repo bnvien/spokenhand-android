@@ -27,6 +27,14 @@ class CallLab : BroadcastReceiver() {
         intent.getStringExtra("do")?.takeIf { it.startsWith("plan-") }?.let { return PlanLab.run(phone, it, words) }
         intent.getStringExtra("do")?.takeIf { it.startsWith("head-") }?.let { return HeadLab.run(phone, it, words) }
         when (intent.getStringExtra("do")) {
+            "zoom-lab" -> kotlin.concurrent.thread {
+                val hands = PhoneHands(checkNotNull(PhoneService.active), { true })
+                val before = checkNotNull(hands.observe())
+                if (before.app != "dev.airhand.lab") return@thread
+                val result = hands.perform(Act.Zoom(ZoomDirection.OUT), before)
+                val after = (result as? Done.Changed)?.view
+                log("zoom-lab $words ${result.javaClass.simpleName} same=${after != null && ScreenReader.signature(before) == ScreenReader.signature(after)}")
+            }
             "open-lab" -> kotlin.concurrent.thread {
                 val hands = PhoneHands(checkNotNull(PhoneService.active), { true })
                 val name = "Lab Bluebell"
