@@ -121,11 +121,17 @@ internal object OpenAiLine : LineProvider {
     override fun reader(): (Map<String, Any?>) -> LineEvent? {
         var commentary = false
         val web = LineSearch()
+        // After a search the end of a subscription's answer need not repeat its text.
+        val said = mutableListOf<Map<*, *>>()
         return { event -> when (event["type"]) {
             "response.output_item.added", "response.output_item.done" -> {
                 val item = event["item"] as? Map<*, *>
                 when (item?.get("type")) {
-                    "message" -> { commentary = item["phase"] == "commentary"; null }
+                    "message" -> {
+                        commentary = item["phase"] == "commentary"
+                        if (event["type"] == "response.output_item.done") said += item
+                        null
+                    }
                     "web_search_call" -> {
                         if (event["type"] == "response.output_item.done") web.call(item)
                         LineEvent.Searching
@@ -135,7 +141,7 @@ internal object OpenAiLine : LineProvider {
             }
             "response.web_search_call.in_progress", "response.web_search_call.searching", "response.web_search_call.completed" -> LineEvent.Searching
             "response.output_text.delta" -> if (commentary) null else LineEvent.Words(event["delta"] as String)
-            "response.completed", "response.failed", "response.incomplete" -> LineEvent.Done(reply(event["response"] as Map<*, *>, web))
+            "response.completed", "response.failed", "response.incomplete" -> LineEvent.Done(reply(event["response"] as Map<*, *>, web, said))
             "error" -> {
                 val code = (event["error"] as? Map<*, *>)?.get("code") as? String ?: event["code"] as? String
                 val status = (event["status"] as? Number)?.toInt()
@@ -146,7 +152,7 @@ internal object OpenAiLine : LineProvider {
         } }
     }
 
-    private fun reply(response: Map<*, *>, web: LineSearch): LineReply {
+    private fun reply(response: Map<*, *>, web: LineSearch, said: List<Map<*, *>>): LineReply {
         // Without a count the line reckons with the most it can have been.
         val usage = response["usage"] as? Map<*, *>
         val details = usage?.get("input_tokens_details") as? Map<*, *>
@@ -162,11 +168,15 @@ internal object OpenAiLine : LineProvider {
         // A request sent ahead has no message in its answer.
         val output = (response["output"] as? List<*>)?.filterIsInstance<Map<*, *>>().orEmpty()
         if (!web.used) output.filter { it["type"] == "web_search_call" }.forEach(web::call)
-        val text = output.singleOrNull { it["type"] == "message" && it["phase"] != "commentary" }?.let { message ->
-            val part = (message["content"] as List<*>).single() as Map<*, *>
-            require(part["type"] == "output_text")
-            (part["annotations"] as? List<*>)?.forEach { web.source(it, citation = true) }
-            part["text"] as String
+        // Words before a search can stand in a message of their own. The last one is the answer.
+        fun answer(rows: List<Map<*, *>>) = rows.lastOrNull { it["type"] == "message" && it["phase"] != "commentary" && (it["content"] as? List<*>)?.isNotEmpty() == true }
+        val text = (answer(output) ?: answer(said))?.let { message ->
+            (message["content"] as List<*>).joinToString("") { row ->
+                val part = row as Map<*, *>
+                require(part["type"] == "output_text")
+                (part["annotations"] as? List<*>)?.forEach { web.source(it, citation = true) }
+                part["text"] as String
+            }
         }
         return LineReply(end, response["id"] as? String, text, tokens, served, web = web,
             busy = end == LineReply.End.FAILED && TierFallback.failed(response["error"] as? Map<*, *>, false),

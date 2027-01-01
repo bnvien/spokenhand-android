@@ -58,6 +58,27 @@ class PlannerSearchTest {
         assertFalse("Research" in EngineJson.write(LineWire.schema))
     }
 
+    /** What the end of an answer repeats differs, above all on a subscription. The answer counts wherever it stands. */
+    @Test fun theAnswerAfterASearchIsReadWhereverItStands() {
+        fun message(text: String, phase: String? = null) = """{"type":"message","role":"assistant"${if (phase == null) "" else ",\"phase\":\"$phase\""},"content":[{"type":"output_text","text":${ScreenJson.quote(text)},"annotations":[{"type":"url_citation","url":"$source"}]}]}"""
+        fun done(item: String) = """{"type":"response.output_item.done","item":$item}"""
+        fun end(vararg output: String) = """{"type":"response.completed","response":{"id":"r1","status":"completed","output":[${output.joinToString(",")}],"usage":{"input_tokens":9,"output_tokens":9}}}"""
+        val before = message("I'll check that.")
+        val streamed = listOf(done(before), done(result), done(message(finish, "final_answer")))
+        val shapes = mapOf("the end has nothing" to streamed + end(), "the end has only the search" to streamed + end(result),
+            "words before the search" to streamed + end(before, result, message(finish)),
+            "as on the key" to streamed.drop(1) + end(result, message(finish, "final_answer")))
+        for (provider in listOf(OpenAiLine, ChatGptLine)) for ((name, events) in shapes) {
+            val read = provider.reader()
+            val reply = (events.map { read(EngineJson.read(it)!!) }.last() as LineEvent.Done).reply
+            assertEquals(name, finish, reply.text)
+            assertEquals(name, 1, reply.web.count)
+            assertEquals(name, source, reply.web.links.first().toString())
+        }
+        val read = ChatGptLine.reader()
+        assertNull("a thought aloud is no answer", (listOf(done(message("Let me see", "commentary")), end()).map { read(EngineJson.read(it)!!) }.last() as LineEvent.Done).reply.text)
+    }
+
     private val timers = mutableMapOf<() -> Unit, Long>()
     private inner class Link(val claude: Boolean = false, val answer: String = finish) : ModelLink {
         override val lastReceived = 0L

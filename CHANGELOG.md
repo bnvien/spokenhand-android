@@ -2,6 +2,10 @@
 
 Newest first.
 
+## Unreleased
+
+On a ChatGPT subscription, SpokenHand no longer drops the finished answer after a web search.
+
 ## 4.27.0 — January 1, 2027
 
 - The planner can now look things up on the web as it works. For example, it can check when a library closes and put the time in a message.

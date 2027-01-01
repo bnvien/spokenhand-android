@@ -122,7 +122,8 @@ class LogPrivacyTest {
         // The faster planner's line: a closed set of events, times, a picture's size and the names of the speed that answered and the one asked for only.
         // An unusable answer adds the name of its reason, from a closed set.
         // Which skills opened: names of the app's own files and who opened them.
-        "PlannerLine" to listOf("event.name.lowercase()|ms|bytes|first|reason?.name?.lowercase()|served|wished", "fresh.joinToString(\"+\") { it.name }|by|ahead.way.name.lowercase()",
+        // why: what ended a connection: silence, refused, connection or answer. Fixed words only.
+        "PlannerLine" to listOf("why", "event.name.lowercase()|ms|bytes|first|reason?.name?.lowercase()|served|wished", "fresh.joinToString(\"+\") { it.name }|by|ahead.way.name.lowercase()",
             // Conversation reset counts, then planner timing, token and search counts.
             "counts", "counts",
             // The map of an app: its name from the app's own files, and a yes or no.
