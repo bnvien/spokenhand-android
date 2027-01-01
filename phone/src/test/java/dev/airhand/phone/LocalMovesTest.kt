@@ -218,7 +218,7 @@ class LocalMovesTest {
 
     // In the loop.
     private inner class Run(var screen: ScreenView = plain, val result: (Act, ScreenView) -> Done = { _, v -> Done.Changed(v.copy(items = v.items + item(8, "text", "New"))) },
-                            val quick: QuickChoice.Asked? = null) : Hands, Brain {
+                            val quick: QuickChoice.Asked? = null, val before: List<SaidBefore> = emptyList()) : Hands, Brain {
         val acts = mutableListOf<Act>()
         val plans = mutableListOf<String>()
         val notes = mutableListOf<String>()
@@ -238,7 +238,7 @@ class LocalMovesTest {
             history.lastOrNull()?.let { notes += it.result }
             return Decision(Act.Ask("Which one?"), "Checking")
         }
-        fun loop() = AgentLoop(this, this, AccessWindow.agent({ 1L }) { true }, actions = session, onAct = { steps += it }, onEvent = { records += it }, quick = quick)
+        fun loop() = AgentLoop(this, this, AccessWindow.agent({ 1L }) { true }, if (before.isEmpty()) null else LiveApproval().also { it.before = before }, actions = session, onAct = { steps += it }, onEvent = { records += it }, quick = quick)
         fun start(words: String, request: AgentLoop.Request = AgentLoop.Request(words)) = loop().start(request, "test")
     }
     @Test fun aSureAnswerNeedsNoPlannerAndIsRemembered() {
@@ -251,6 +251,20 @@ class LocalMovesTest {
         assertEquals("What the planner and the voice learn", listOf("Scrolled down"), run.steps)
         assertEquals("A later \"again\" knows it", Act.Scroll(null, Direction.DOWN), run.session.moves.get()?.act)
         assertEquals(listOf("quick=scroll_down while_thinking=false"), run.records)
+    }
+
+    @Test fun behindOpenWordsOnlyTheDecisionModelRunsAMove() {
+        val open = listOf(SaidBefore("When you are at the end of the page", 9))
+        for (words in listOf("scroll down", "go back", "open Maps")) {
+            val run = Run(quick = quickAnswer("none"), before = open)
+            run.start(words)
+            assertEquals(words, listOf(words) to emptyList<Act>(), run.plans to run.acts)
+            assertEquals("As ever without them", 1, Run(quick = quickAnswer("none")).also { it.start(words) }.acts.size)
+        }
+        val run = Run(quick = quickAnswer("scroll_down"), before = listOf(SaidBefore("My tea is cold again", 7)))
+        assertEquals(AgentState.FINISH, run.start("scroll down").state)
+        assertEquals(listOf<Act>(Act.Scroll(null, Direction.DOWN)), run.acts)
+        assertTrue(run.plans.isEmpty())
     }
 
     @Test fun allTheWayUpSaysWhereItCameToAndIsNotRepeated() {

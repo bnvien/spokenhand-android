@@ -9,7 +9,7 @@ import org.junit.Test
  * recorder are real. Only the transport, the clock, the screen and the planner's answers are simulated.
  */
 class ContinueAfterQuestionTest {
-    private class Asked(val goal: String, val app: String, val history: List<Turn>, val run: String)
+    private class Asked(val goal: String, val app: String, val history: List<Turn>, val run: String, val before: List<SaidBefore>)
 
     private inner class Room(vararg script: Act) :
         SessionHost, Hands, VoiceAudio, LiveVoiceTransport {
@@ -50,7 +50,7 @@ class ContinueAfterQuestionTest {
             override val info = EngineInfo(Part.BRAIN, "fake", "Fake", Runs.PHONE)
             override fun next(goal: String, view: ScreenView, history: List<Turn>, apps: List<String>,
                               permit: AccessWindow, run: String): Decision {
-                calls += Asked(goal, view.app, history.toList(), run)
+                calls += Asked(goal, view.app, history.toList(), run, view.before)
                 val act = steps.removeFirst()
                 return Decision(act, "Working", if (act == send) Effect.COMMIT else Effect.NONE, notes = "order 7241")
             }
@@ -163,6 +163,7 @@ class ContinueAfterQuestionTest {
             offset += 4_000
             pass(0)
         }
+        fun waits(ms: Int) { offset += ms; pass(ms.toLong()) }
         /** The owner says [words] and Live hands them off. */
         fun say(words: String) { caption(words); handOff(); pass(2_000); clock += 2_000 }
         fun toLive() = sent.map { it.toString() }
@@ -329,11 +330,54 @@ class ContinueAfterQuestionTest {
         assertEquals(listOf(AgentState.GIVEUP), stuck.results.map { it.state })
     }
 
+    private val lamp = "Turn on the lamp"
+
+    @Test fun wordsBeforeAPauseReachThePlannerApartFromTheRequestAndOnce() {
+        for (words in listOf("Go back", "Open Lab Mail")) {
+            val room = Room(Act.OpenApp("Lab Mail"), Act.Finish("Both are done.", ""), Act.Finish("It is noon.", "")).open()
+            room.caption(lamp)
+            room.waits(8_000)
+            room.say(words)
+            // No fixed pattern takes the request, and no first step ends it: the planner has both.
+            assertEquals(words, listOf(words, words), room.calls.map { it.goal })
+            assertEquals(listOf(SaidBefore(lamp, 8)), room.calls.first().before)
+            assertEquals(listOf<Act>(Act.OpenApp("Lab Mail")), room.performed)
+            assertEquals("The owner's own words", listOf(mapOf("owner" to lamp), mapOf("owner" to words)), room.exchange)
+            room.say("What time is it")
+            assertTrue(room.calls.last().goal.startsWith("What time is it") && room.calls.last().before.isEmpty())
+        }
+    }
+
+    @Test fun anAnswerAfterAPauseTakesItsBeginningAlong() {
+        val room = Room(*fiveSteps(Act.Finish("The draft is ready.", ""))).open()
+        room.say(order)
+        room.caption("The one from the")
+        room.waits(9_000)
+        room.say("sailing club")
+        assertEquals("The same run", 1, room.runs.size)
+        assertTrue(room.calls.last().goal.endsWith("Owner said: sailing club"))
+        assertEquals(listOf(SaidBefore("The one from the", 9)), room.calls.last().before)
+    }
+
+    @Test fun aGoodbyeOrTypedWordsTakeNothingAlong() {
+        val room = Room().open()
+        room.caption(lamp)
+        room.waits(7_000)
+        room.caption("Goodbye")
+        room.pass(5_000)
+        assertTrue("The call is over and nothing ran", room.calls.isEmpty() && room.performed.isEmpty())
+        val typed = Room(Act.Finish("It is noon.", "")).open()
+        typed.caption(lamp)
+        typed.waits(7_000)
+        typed.session.typed("What time is it")
+        assertEquals(emptyList<SaidBefore>(), typed.calls.single().before)
+    }
+
     @Test fun wordsThatArriveWithTheQuestionDoNotCancelItsRun() {
         val room = Room(*fiveSteps(Act.Finish("Drafted to Sam Park.", ""))).open()
         // The hand-off lands after the run asked and before Live has been told.
         room.beforeDelivery = { room.agent.javaClass.getDeclaredMethod("delegate", String::class.java, String::class.java,
-            String::class.java).apply { isAccessible = true }.invoke(room.agent, "early", "I mean Sam Park", "I mean Sam Park") }
+            String::class.java, List::class.java).apply { isAccessible = true }.invoke(room.agent, "early", "I mean Sam Park", "I mean Sam Park", emptyList<SaidBefore>()) }
         room.say(order)
         assertEquals(1, room.runs.size)
         assertEquals(listOf(AgentState.FINISH), room.results.map { it.state })

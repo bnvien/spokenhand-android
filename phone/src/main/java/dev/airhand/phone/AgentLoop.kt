@@ -100,7 +100,7 @@ internal class AgentLoop(
     /** The live session so far, when there is any of it. */
     private fun session() = thread()?.takeIf { it.levels.isNotEmpty() || it.conversation != null }
     private fun plannerView(view: ScreenView) =
-        view.copy(files = if (view.dark && !view.chat) emptyList() else files, call = inCall, systemLocales = hands.systemLocales, browser = browser, unavailable = hands.unavailable, available = hands.availableNow, card = request.card, early = request.early?.told.orEmpty(), drawing = drawing(), web = web?.context() ?: view.web,
+        view.copy(files = if (view.dark && !view.chat) emptyList() else files, call = inCall, systemLocales = hands.systemLocales, browser = browser, unavailable = hands.unavailable, available = hands.availableNow, card = request.card, early = request.early?.told.orEmpty(), before = approval?.before.orEmpty(), drawing = drawing(), web = web?.context() ?: view.web,
             memory = recalled)
     private val tried = mutableSetOf<Pair<ScreenKey, Any>>()
     private var repeats = 0
@@ -292,6 +292,8 @@ internal class AgentLoop(
         return Request(words.first(), words, version + 1, from = decisions.takeIf { plain() })
     }
 
+    /** Nothing that the owner said before is open. Else only a model can tell whether the words stand for themselves, but for a phrase of the owner's own. */
+    private val alone get() = approval?.before.isNullOrEmpty() || Shortcuts.hasCustomPrefix(request.goal)
     /** The owner's words are the whole request. */
     private fun whole(active: Request) = active.from != null && active.owner == listOf(active.goal)
 
@@ -716,7 +718,7 @@ internal class AgentLoop(
         private var announced = false
         private var received = false
         private fun current() = request === active && permit.active()
-        override val said get() = active.owner
+        override val said get() = approval?.before.orEmpty().map { it.words } + active.owner
         override fun needs() = quickAsked?.needs()
         override fun web() = quickAsked?.web()
         var links: List<java.net.URI>? = null
@@ -1017,7 +1019,7 @@ internal class AgentLoop(
         whole = whole(active) && active.from == decisions, settled = active.settled,
         quick = quickAsked?.answer?.takeUnless { held() || moveTried === active || !movable(active) ||
             it.usable in setOf("next", "repeat") && actions.moves.get()?.let { last -> !LocalMoves.follows(active.goal, last.words) } == true },
-        apps, actions, hands)
+        apps, actions, hands, alone)
 
     /** Its answer is in, on its own thread, or the planner is about to be asked. */
     private fun quickCame() {
@@ -1815,7 +1817,7 @@ internal class AgentLoop(
                 (planned.first().act !is Act.Later || act is Act.Type && !act.submit)
             val openOnly = act is Act.OpenApp && !acted && planned.isEmpty() &&
                 (navigation?.act == act || appChoice?.selected == act.name ||
-                    active.owner == listOf(active.goal) && Reflexes.launch(LocalMoves.said(active.goal), apps)?.act == act)
+                    alone && active.owner == listOf(active.goal) && Reflexes.launch(LocalMoves.said(active.goal), apps)?.act == act)
             val saved = early == null && savedDetail(view, act, active)
             // The last step of a plan, a direct command and a final action are followed by their result or warning at once.
             if (decision.effect == Effect.COMMIT || oneScroll || openOnly || navigation != null || again != null || planned.singleOrNull()?.act is Act.Finish)
@@ -2006,7 +2008,7 @@ internal class AgentLoop(
                 return end(AgentState.FAILED, LaunchCheck.UNCONFIRMED)
             }
             if (act is Act.Tap && result is Done.Changed && !acted && planned.isEmpty() &&
-                active.owner == listOf(active.goal) && Reflexes.decide(LocalMoves.said(active.goal), view, apps)?.act == act) {
+                alone && active.owner == listOf(active.goal) && Reflexes.decide(LocalMoves.said(active.goal), view, apps)?.act == act) {
                 val target = view.items.single { it.ref == act.ref }
                 if (!permit.active()) return stopped()
                 if (request !== active) continue

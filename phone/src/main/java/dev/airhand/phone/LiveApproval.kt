@@ -9,12 +9,16 @@ internal class LiveApproval {
 
     @Volatile var voiceExchange: ReviewExchange? = null
 
+    /** What the owner said before the newest words that had any with them. */
+    @Volatile var before = emptyList<SaidBefore>()
+
     @Synchronized fun input(words: String, typed: Boolean, followUp: Boolean) {
         if (!followUp) clear()
     }
 
     @Synchronized fun clear() {
         voiceExchange = null
+        before = emptyList()
         personal = null
         controls = SessionActions.ControlReview()
     }

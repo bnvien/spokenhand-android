@@ -55,6 +55,8 @@ internal interface VoiceAgentHost {
      * notes while it works. Only one task runs at a time. A revision can keep it active.
      */
     fun phoneTask(request: String, progress: (String) -> Unit, done: (outcome: VoiceOutcome) -> Unit)
+    /** What goes along with the words that are handed over next. */
+    fun saidBefore(words: List<SaidBefore>) = Unit
     fun ownerTask(request: String, input: String, progress: (String) -> Unit, done: (VoiceOutcome) -> Unit) =
         phoneTask(request, progress, done)
     fun continueSpoken(start: Long, end: Long, done: (VoiceOutcome) -> Unit) = Unit

@@ -10,13 +10,15 @@ internal class Direct(val app: AppNames.Choice? = null, val scroll: Direction? =
  * done for yet. [quick]: the answer of the decision model, if it may count.
  */
 internal class Wish(goal: String, private val owner: List<String>, private val app: Boolean, private val whole: Boolean, private val settled: Boolean,
-                    private val quick: QuickChoice.Answer?, private val apps: List<String>, private val actions: SessionActions, private val hands: Hands) {
+                    private val quick: QuickChoice.Answer?, private val apps: List<String>, private val actions: SessionActions, private val hands: Hands,
+                    /** False: the owner said something before that is still open, so only the decision model may say whether this stands for itself. */ private val alone: Boolean = true) {
     private val said = LocalMoves.said(goal)
     /** Words that only a player can be meant by. What no player takes is the planner's, and not a move of the decision model. */
-    val playback get() = whole && Reflexes.settledMediaPause(said) != null
+    val playback get() = alone && whole && Reflexes.settledMediaPause(said) != null
 
     /** The fixed patterns, then the move of the decision model. They read the data of the page, never its picture. */
     fun on(view: ScreenView): Direct? {
+        if (!alone) return chosen(view)?.let { Direct(step = it, own = true, quick = true) }
         if (app) Reflexes.appShortcut(said)?.let { AppNames.choice(it, apps, owner.map(LocalMoves::said), actions) }
             // The phone never asks which app; the planner picks or asks.
             ?.takeIf { it.selected != null }?.let { return Direct(app = it) }

@@ -506,9 +506,13 @@ internal class VoiceSession(
         submit(retry.owner, typed, {}, callback, retry.owner, retry)
     }
 
+    private var before = emptyList<SaidBefore>()
+    override fun saidBefore(words: List<SaidBefore>) { before = words }
+
     override fun revisePhoneTask(words: String, done: (VoiceOutcome) -> Unit): Boolean {
         if (retrying || resumeFinal.guarded && SpokenResume.command(words)) return false
         if (closed || this.done == null || asking || !available() || !host.liveFollowUp(words)) return false
+        if (before.isNotEmpty()) host.approval.before = before
         forgetFinal()
         recording?.event("phone_follow_up", words)
         submission++
@@ -557,7 +561,10 @@ internal class VoiceSession(
             host.advance(++turn, UUID.randomUUID().toString().also { activeRun = it })
         }
         host.approval.input(request, typed, followUp = resume)
-        if (!resume) host.approval.voiceExchange = (prior ?: ReviewExchange()).owner(input ?: request)
+        val said = before.takeUnless { typed }.orEmpty()
+        before = emptyList()
+        if (said.isNotEmpty()) host.approval.before = said
+        if (!resume) host.approval.voiceExchange = (prior ?: ReviewExchange()).owners(said.map { it.words }).owner(input ?: request)
         origin = input
         if (resume) activeRun = askedRun
         retrying = retry != null
@@ -579,7 +586,7 @@ internal class VoiceSession(
             if (!host.beginSpoken(retry)) finish(SpokenResume.STOPPED)
             return
         }
-        if (screen()) Reflexes.settledMediaPause(LocalMoves.said(request))?.let { pause ->
+        if (screen() && said.isEmpty()) Reflexes.settledMediaPause(LocalMoves.said(request))?.let { pause ->
             val active = turn
             fun current() = !closed && active == turn && done === callback && available()
             // The older playback API returns a tagged line instead of an AgentResult.

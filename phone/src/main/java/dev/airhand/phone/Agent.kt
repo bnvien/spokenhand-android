@@ -120,6 +120,8 @@ internal data class ScreenView(
     val card: String = "",
     /** What was done for this request while the owner was still speaking ([HeadStart.Opened]), on the planner copy only. Empty when nothing was. */
     val early: String = "",
+    /** What the owner said before a pause ([SaidBefore]), on the planner copy only. */
+    val before: List<SaidBefore> = emptyList(),
     /** Image policy is independent of whether the person can still use other controls on this page. */
     val imageBlock: PictureBlock? = null,
     /** Local only. Android refuses pictures of this page, or was not asked for one yet: an app that forbids them means its content for the

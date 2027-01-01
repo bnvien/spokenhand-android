@@ -23,7 +23,8 @@ class QuickChoiceFixture {
         for (model in QuickModel.entries) {
             val name = "$from.${model.name.lowercase()}"
             File("$name.out").writeText(cases.joinToString("\n") { case ->
-                val facts = QuickChoice.facts(case["request"] as String, case["front_app"] as String, case["last_move"] as String?)
+                val facts = QuickChoice.facts(case["request"] as String, case["front_app"] as String, case["last_move"] as String?,
+                    (case["before"] as? List<*>).orEmpty().map { it as Map<*, *> }.map { SaidBefore(it["words"] as String, (it["seconds"] as Number).toInt()) })
                 EngineJson.write(QuickChoice.body(facts, skills, maps(case), true, apps, model, web))
             })
             val answers = File("$name.answers").takeIf { it.isFile }?.readLines() ?: continue

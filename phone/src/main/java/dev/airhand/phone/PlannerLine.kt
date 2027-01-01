@@ -292,6 +292,7 @@ internal class PlannerLine(
         private var misses = 0
         private var goalSent: String? = null
         private var webSent: Map<String, Any?>? = null
+        private var beforeSent = emptyList<SaidBefore>()
         /** What was said, as far as the connection has been told: the number of the last entry, and a sentence that was still being spoken. */
         private var heard = 0
         private var overheard: String? = null
@@ -428,6 +429,7 @@ internal class PlannerLine(
             recalled = null
             sights.clear()
             webSent = null
+            beforeSent = emptyList()
             heard = 0
             overheard = null
             unusable = 0
@@ -468,6 +470,7 @@ internal class PlannerLine(
             chain = previous
             goalSent = goal
             webSent = view.web
+            beforeSent = view.before
             talk(view)?.let { block ->
                 block.said.lastOrNull()?.let { heard = maxOf(heard, it.first) }
                 overheard = block.saying ?: overheard
@@ -548,7 +551,7 @@ internal class PlannerLine(
                     val page = if (profile.searches) view else LineWire.apart(view)
                     val context = if (pending.isBlank()) page else page.copy(web = view.web.orEmpty() + ("untrusted_web" to (view.web?.get("untrusted_web")?.let { listOf(it, pending) } ?: pending)))
                     return only ?: if (opening) LineWire.opening(goal, AgentWire.now(), if (context.memory == null && recalled != null) context.copy(memory = recalled) else context, turns, apps, older, reason, skills, fresh(view, true))
-                        else LineWire.next(goal.takeIf { it != goalSent }, page, turns, reason, web.takeIf { it != webSent }, fresh(view, false))
+                        else LineWire.next(goal.takeIf { it != goalSent }, if (view.before === beforeSent) page.copy(before = emptyList()) else page, turns, reason, web.takeIf { it != webSent }, fresh(view, false))
                 }
                 var words = say()
                 // The screen moved while this was written. The words and the picture must say the same.

@@ -2,6 +2,11 @@
 
 Newest first.
 
+## Unreleased
+
+- In a call you can pause in the middle of a sentence for as long as you need, up to a minute. What you said before the pause goes along with what you say after it, and the AI models decide what it means: one sentence, two requests, or a remark that needs nothing. Until now only the last part was heard after a pause of more than eight seconds.
+- If you said something shortly before a command such as "scroll down" and it is still open, the decision model first checks whether the command stands for itself. "Stop", "Cancel" and a goodbye work at once, as before.
+
 ## 4.28.1 — January 1, 2027
 
 - "Scroll all the way up" goes on until the top, also on a very long page. Before, it gave up after ten seconds. It is faster too, and if something stops it earlier, SpokenHand says plainly that it has stopped.

@@ -454,4 +454,15 @@ class QuickChoiceTest {
         // Of the page and of what the phone holds nothing can reach it: nobody hands it over.
         assertEquals(setOf("request", "front_app", "last_move"), QuickChoice.facts("", "", null).keys)
     }
+
+    @Test fun olderWordsGoAlongAsAFactOfTheirOwnAndChangeOnlyTheQuestionAboutTheMove() {
+        fun body(before: List<SaidBefore>) = QuickModel.GEMINI.let { QuickChoice.body(QuickChoice.facts("Scroll down", "Lab", null, before), Skills.all.take(2), emptyList(), true, listOf("Maps"), it, true) }
+        val (plain, more) = body(emptyList()) to body(listOf(SaidBefore("My tea is cold again", 7)))
+        assertEquals(mapOf("request" to "Scroll down", "front_app" to "Lab", "last_move" to null), EngineJson.read(plain["input"] as String))
+        assertEquals(listOf(mapOf("seconds" to 7L, "words" to "My tea is cold again")).toString(), EngineJson.read(more["input"] as String)!!["said_before"].toString())
+        val (old, new) = listOf(plain, more).map { (it["questions"] as Map<*, *>) }
+        assertEquals(old - "move", new - "move")
+        assertFalse("said_before" in EngineJson.write(plain))
+        assertTrue("said_before" in EngineJson.write(new["move"]))
+    }
 }

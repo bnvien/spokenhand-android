@@ -128,6 +128,25 @@ class PlannerLineTest {
         assertTrue(link.packets.all { it["service_tier"] == "ultrafast" && it["store"] == false && it["model"] == "gpt-6.2-sol" })
     }
 
+    /** What the owner said before a pause goes once, apart from the goal, and again only to a connection that knows nothing of it. */
+    @Test fun whatWasSaidBeforeGoesOnce() {
+        val (first, second) = Link() to Link()
+        val brain = line(first, second).request()
+        fun next(before: List<SaidBefore>, done: List<Turn> = emptyList()) = brain.next("Do it", view("A").copy(before = before), done, listOf("Lab Shop"), permit, "run", BrainProgress.Silent)
+        val before = listOf(SaidBefore("Open the blue door", 9))
+        next(before); next(before, done)
+        assertEquals(listOf(true, false), first.packets.map { "said_before" in said(it) })
+        assertTrue("seconds_before_goal" in said(first.packets[0]) && "Open the blue door" in said(first.packets[0]))
+        next(listOf(SaidBefore("The one", 6)), done)
+        assertTrue("With newer words", "The one" in said(first.packets[2]) && "blue door" !in said(first.packets[2]))
+        first.close()
+        next(before, done)
+        assertTrue("A new connection", "Open the blue door" in said(second.packets.last()))
+        val link = Link()
+        ask(line(link).request(), "A")
+        assertFalse("said_before" in said(link.packets.single()))
+    }
+
     /** The camera's picture goes once a request, and is gone with the camera. */
     @Test fun theCameraPictureGoesWithTheFirstQuestionOfARequest() {
         val link = Link()

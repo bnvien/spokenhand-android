@@ -894,6 +894,7 @@ internal class LiveVoiceAgent(
         },
         handoff = { id, told, whole, end ->
             val guard = host.readback?.resume
+            val before = turns.along
             if (!asking() && Goodbye.closes(whole)) {
                 // Only a goodbye, so no work for the phone.
                 val candidate = Ending(speechBoundary = end, revision = ownerRevision)
@@ -916,10 +917,10 @@ internal class LiveVoiceAgent(
                     later(0) {
                         // Words after it, such as "thanks" or a goodbye, leave it as it is. A stop does not.
                         if (!stopped && stops == voiceStops && host.readback?.active != true)
-                            delegate(id, request, whole)
+                            delegate(id, request, whole, before)
                     }
                 } == true) null else {
-                    delegate(id, request, whole)
+                    delegate(id, request, whole, before)
                     host.activePhoneTurn
                 }
             }
@@ -1023,7 +1024,7 @@ internal class LiveVoiceAgent(
         val id = "$QUICK${++quickCount}"
         held[id] = mutableListOf()
         lastQuick = id
-        delegate(id, words)
+        delegate(id, words, before = turns.along)
         later(5_000) {
             if (held.remove(id) != null) decision("Live turns: no hand-off for $id; its updates stay unsaid")
             if (lastQuick == id) lastQuick = null
@@ -1547,7 +1548,7 @@ internal class LiveVoiceAgent(
         update(id, message, true)
     }
 
-    private fun delegate(id: String, request: String, original: String = request) {
+    private fun delegate(id: String, request: String, original: String = request, before: List<SaidBefore> = emptyList()) {
         if (stopped) return
         val held = matched
         matched = null
@@ -1601,6 +1602,7 @@ internal class LiveVoiceAgent(
         // A goodbye that is newer than these words, which waited behind a warning, stays.
         val goodbye = leaving?.takeIf { it.current() }
         val old = task
+        host.saidBefore(before)
         val revised = old != null && host.revisePhoneTask(request, complete)
         // The task can ask its question in the moment these words arrive. Its run waits for them: nothing to cancel.
         val asked = old != null && !revised && host.pendingAnswer

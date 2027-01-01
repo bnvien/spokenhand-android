@@ -93,6 +93,13 @@ class CallLab : BroadcastReceiver() {
                 note(phone, "summary ends lent=${lent()}")
                 SessionTranscript.FoldReply("The lab call was summed up.", emptyList(), emptyMap())
             }
+            // The decision model beside the scripted planner: sure of a scroll behind a remark, and of nothing behind other words.
+            "choices" -> PhoneService.testQuick = QuickChoice(emptyList(), { emptyList() }, true) { body, _ ->
+                val said = EngineJson.write(body["input"]).substringAfter("said_before", "")
+                log("choices before=${said.isNotEmpty()}")
+                Thread.sleep(250)
+                mapOf("answers" to listOf(mapOf("type" to "choice", "name" to "move", "choice" to if ("tea" in said) "scroll_down" else "none", "confidence" to .97)))
+            }
             // With a number, so that whoever asks finds the answer to their own question.
             "state" -> note(phone, if (words.isEmpty()) "state" else "state $words")
             "still" -> words.split('|').let { (n, other, seconds) -> Still(phone, n, other, seconds.toLong() * 1_000).look() }
@@ -101,7 +108,7 @@ class CallLab : BroadcastReceiver() {
             "off" -> {
                 phone.shareScreen = false
                 phone.hideOrbAfterCall = true
-                LiveConnection.testLine = null; PhoneService.testBrain = null; PhoneService.testSearch = null; PhoneService.testSummary = null; PhoneService.testDial = null; HeadLab.run(phone, "head-off", ""); ChatDesk.testFollowUp = null }
+                LiveConnection.testLine = null; PhoneService.testBrain = null; PhoneService.testQuick = null; PhoneService.testSearch = null; PhoneService.testSummary = null; PhoneService.testDial = null; HeadLab.run(phone, "head-off", ""); ChatDesk.testFollowUp = null }
         }
     }
 
@@ -273,6 +280,13 @@ internal class LabBrain(private val asked: String) : Brain {
         CallLab.log("planner #$n goal=${goal.take(40)} dark=${view.dark} app=${view.appName} items=${view.items.size} first=${view.items.firstOrNull()?.text?.take(40)} " +
             "steps=${history.size} last=${history.lastOrNull()?.result?.take(90)}")
         view.thread?.conversation?.let { CallLab.log("planner hears #$n ${it.said.map { said -> said.second }} saying=${it.saying}") }
+        if (view.before.isNotEmpty()) {
+            CallLab.log("planner before #$n ${view.before.map { it.words }}")
+            // A real one takes longer. Like a real one it hears at once that its question is given up.
+            for (wait in 1..35) { if (!permit.active()) throw java.io.IOException("given up"); Thread.sleep(20) }
+            val both = listOf(step(Act.OpenApp("Clock"), "Opening Clock"), step(Act.OpenApp("Settings"), "Opening Settings"), step(Act.Finish("Both are open.", ""), "Done"))
+            return if ("clock" in view.before.last().words) both[minOf(n, 3) - 1] else step(Act.Finish("One sentence.", ""), "Answering")
+        }
         // Nothing is asked of the way to a message's warning, and more than twenty scenes go it.
         Thread.sleep(if (asked.startsWith("send")) 200 else 700)
         if (history.lastOrNull()?.result?.startsWith(CallScreen.NOT_DONE) == true && view.dark)

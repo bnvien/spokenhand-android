@@ -599,7 +599,7 @@ class PhoneService : AccessibilityService() {
         // something private stays with the planner.
         val quick = (if (testBrain != null) testQuick else if (retry != null || context.privateRequest || !phone.providerReady(phone.quickModel.slot)) null
             else QuickChoice.create(phone.model, phone.quickModel, FasterPlanner.holds ?: Skills.now(), dark, moves = session != null, web = FasterPlanner.splits(brain.info.id), apps = { PhoneHands.apps(this) }))
-        fun askQuick(goal: String, words: List<String>) = quick?.begin(goal, words, { if (dark) "" else frontTitle() }, record.moves, permit.child())
+        fun askQuick(goal: String, words: List<String>) = quick?.begin(goal, words, { if (dark) "" else frontTitle() }, record.moves, permit.child(), approval?.before.orEmpty())
         val quickAsked = askQuick(goal, words)?.also { quickAt = phone.quickModel to SystemClock.uptimeMillis() }
         lateinit var run: AgentRun
         val panelMemory = MemoryConversation(phone.personalMemory)

@@ -76,16 +76,16 @@ internal class QuickChoice(private val skills: List<Skill>, /** The owner's own 
     }
 
     /** The same for a request as it is handed over: [goal], and the owner's own [words] of it. [last]: the move made before it. */
-    fun begin(goal: String, words: List<String>, front: () -> String, last: LastMove, window: AccessWindow) =
+    fun begin(goal: String, words: List<String>, front: () -> String, last: LastMove, window: AccessWindow, before: List<SaidBefore> = emptyList()) =
         begin(words.joinToString("\n") { OwnName.apart(it.substringBefore(LocalMoves.EARLIER)) }, front, last.get()?.takeIf { LocalMoves.follows(goal, it.words) }?.say?.ifEmpty { null },
-            words == listOf(goal) && !LocalMoves.onlyMore(goal) && LocalMoves.plain(LocalMoves.said(goal)), window)
+            words == listOf(goal) && !LocalMoves.onlyMore(goal) && LocalMoves.plain(LocalMoves.said(goal)), window, before)
 
     /** Null without words. [words]: the owner's own. [front]: the title of the app in front, asked off the caller's thread. */
-    fun begin(words: String, front: () -> String, last: String?, withMove: Boolean, window: AccessWindow): Asked? {
+    fun begin(words: String, front: () -> String, last: String?, withMove: Boolean, window: AccessWindow, before: List<SaidBefore> = emptyList()): Asked? {
         val move = withMove && moves
         if (words.isBlank()) return null
         val asked = Asked(window)
-        Thread({ asked.run({ facts(words, runCatching(front).getOrDefault(""), last) }, move) }, "airhand-quick").apply { isDaemon = true }.start()
+        Thread({ asked.run({ facts(words, runCatching(front).getOrDefault(""), last, before) }, move) }, "airhand-quick").apply { isDaemon = true }.start()
         return asked
     }
 
@@ -136,7 +136,9 @@ internal class QuickChoice(private val skills: List<Skill>, /** The owner's own 
         fun web(api: OpenAI, model: QuickModel) = QuickChoice(emptyList(), ::emptyList, false, model = model, web = true, ask = api::choose).takeIf { ON && !testOff }
         internal fun open(set: SkillSet, dark: Boolean) = Skills.all.filter { !set.stands(it) && it.adds == null && (!dark || it.name in DARK) }
 
-        internal fun facts(words: String, front: String, last: String?) = linkedMapOf<String, Any?>("request" to words.take(WORDS), "front_app" to front, "last_move" to last)
+        internal fun facts(words: String, front: String, last: String?, before: List<SaidBefore> = emptyList()) = linkedMapOf<String, Any?>("request" to words.take(WORDS), "front_app" to front, "last_move" to last)
+            .apply { if (before.isNotEmpty()) put(BEFORE, before.map { mapOf("seconds" to it.seconds, "words" to it.words.take(WORDS)) }) }
+        private const val BEFORE = "said_before"
 
         /** Google refuses the whole request for a name with a space at its edge or a control character. */
         private fun fits(name: String) = name.isNotEmpty() && name == name.trim() && name.none(Char::isISOControl)
@@ -157,7 +159,7 @@ internal class QuickChoice(private val skills: List<Skill>, /** The owner's own 
             val also = texts.getValue("also") as Map<*, *>
             return model.body(facts, skills.map { need(it.name, listOfNotNull(it.needed, also[it.name]).joinToString(" ")) } +
                 (if (maps.isEmpty()) emptyList() else listOf(QuickModel.Question("map", text("map"), mapped(maps).mapValues { it.value.called.joinToString(" or ") } + (NONE to text("map_none"))))) +
-                (if (!move) emptyList() else listOf(QuickModel.Question("move", texts.getValue("move") as String,
+                (if (!move) emptyList() else listOf(QuickModel.Question("move", if (BEFORE in facts) text("move") + "\n" + text(BEFORE) else text("move"),
                     choices - NONE + apps.associate { APP + it to (texts.getValue("app") as String).replace("{app}", it) } + (NONE to choices.getValue(NONE))))) +
                 if (web) listOf(QuickModel.Question("web", text("web"))) else emptyList())
         }

@@ -1541,6 +1541,52 @@ def voice_scenes():
     hang_up()
 
 
+def before_scenes():
+    """What the owner said before a long pause goes along with the next request. The planner and the decision model are scripted; the call, the words' clock and
+    the way of the request are real."""
+    shell("input keyevent WAKEUP; wm dismiss-keyguard")
+    service()
+    lab("keys")
+    lab("choices")
+    call()
+    timing = lambda: adb("logcat", "-d", "-v", "epoch", "-s", "AirhandTiming")
+    scroll = lambda: re.findall(r"^\s*([\d.]+).*first action", timing(), re.M)
+    for first, pause, then, what in (("Write to the harbor office", 7, "that the blue boat is ready", "one sentence with a long pause"),
+                                     ("Open the clock", 12, "show me the settings", "two requests, both in their order"),
+                                     ("When you are at the end of it", 7, "scroll down", "a Shortcut that is the end of a sentence goes to the planner"),
+                                     ("My tea is cold again", 7, "scroll down", "a remark, and the decision model runs the scroll"),
+                                     ("", 0, "scroll down", "without older words the scroll runs without a model")):
+        # Nothing of the scene before is said or done any more.
+        wait(lambda: facts().get("busy") != "true", 15)
+        shell("am start -W -S -n dev.airhand.lab/.BusyActivity --es turn none --ei every 60000")
+        time.sleep(4)
+        adb("logcat", "-c")
+        if first:
+            lab("word", first)
+            time.sleep(pause)
+        check(f"before: {what}: nothing runs in the pause", "planner #" not in log() and not scroll(), log()[-400:])
+        lab("word" if then == "scroll down" else "say", then)
+        wait(lambda: scroll() or "planner #" in log(), 10)
+        wait(lambda: facts().get("busy") != "true", 30)
+        time.sleep(3)  # For a second request, which must not come.
+        text = log()
+        asked = re.findall(r"^planner before #(\d) \[(.*)\]$", text, re.M)
+        if then != "scroll down" or first.startswith("When"):
+            check(f"before: {what}", asked and all(words == first for _, words in asked) and [n for n, _ in asked] == (["1", "2", "3"] if "clock" in first else ["1"]), text[-800:])
+        else:
+            at = re.findall(r"^\s*([\d.]+).*is a Shortcut", timing(), re.M)
+            # A question to the planner may have gone out meanwhile. It was given up, so nothing of its answer is told.
+            check(f"before: {what}", scroll() and not re.search(r"^to_live .*One sentence\.", text, re.M) and ("quick=scroll_down" in timing()) == bool(first), (text[-600:], timing()[-800:]))
+            if at and scroll():
+                print(f"  from the words to the scroll: {float(scroll()[0]) - float(at[0]):.2f} s", flush=True)
+    lab("word", "Turn on the lamp")
+    time.sleep(6)
+    adb("logcat", "-c")
+    lab("bye", "Goodbye.")
+    check("before: a goodbye ends the call, and the words left over run nothing", over() and "planner #" not in log(), log()[-600:])
+    lab("off")
+
+
 def early_scenes():
     """An app is opened while the owner is still speaking. The speech is made up by the phone itself and goes into the call in the place of
     the microphone. The recognizer that listens along is the real one; the answers of the decision model and of the planner are prepared."""
@@ -4408,6 +4454,7 @@ def main():
     parser.add_argument("--typed", action="store_true", help="only typing while an answer is on its way")
     parser.add_argument("--repairs", action="store_true", help="only what comes in between: a fold while sending, a second tap, a long chat, lent photos, a deleted message, a call, a text too long")
     parser.add_argument("--voice", action="store_true", help="only speaking up while the voice talks")
+    parser.add_argument("--before", action="store_true", help="only what was said before a long pause")
     parser.add_argument("--zoom", action="store_true", help="pinch a drawing with and without a panel")
     parser.add_argument("--sideways", action="store_true", help="swipe beside links in both directions and leave full rows alone")
     parser.add_argument("--early", action="store_true", help="only an app that is opened while the owner is still speaking")
@@ -4439,7 +4486,7 @@ def main():
                        env=dict(os.environ, AIRHAND_CHAT_HEADERS=recordings))
         return
     # Without a part, everything runs. Parts can run on several labs at the same time.
-    only = [name for name in ("main", "page", "search", "typed", "lookup", "repairs", "voice", "zoom", "sideways", "early", "web", "files", "setup", "models", "first", "name", "lists", "shop", "skills", "instructions", "map", "maps", "press", "stay", "several", "owner", "in_step", "goodbye") if getattr(args, name) not in (None, False)]
+    only = [name for name in ("main", "page", "search", "typed", "lookup", "repairs", "voice", "before", "zoom", "sideways", "early", "web", "files", "setup", "models", "first", "name", "lists", "shop", "skills", "instructions", "map", "maps", "press", "stay", "several", "owner", "in_step", "goodbye") if getattr(args, name) not in (None, False)]
     PICTURES = args.pictures
     if PICTURES:
         PICTURES.mkdir(parents=True, exist_ok=True)
@@ -4556,6 +4603,8 @@ def main():
         # Last: after these, dictation and the picture scenes failed on the lab.
         if not only or args.voice:
             voice_scenes()
+        if not only or args.before:
+            before_scenes()
         if not only or args.early:
             early_scenes()
     finally:
