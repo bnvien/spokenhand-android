@@ -2608,20 +2608,24 @@ internal class FasterPlannerProbe(private val host: Instrumentation, private val
             expect("no row moved", "down" !in shell("logcat -d -v raw -s LabSwipe"))
         }
         fun feeds() = shell("logcat -d -v raw -s LabSwipe").lines().filter { it.startsWith("feed ") }
+        fun hands() = shell("logcat -d -v raw -s AirhandHands").lines().filter { "Sideways" in it || "Moved" in it || "Scroll ->" in it }
         for (kind in listOf("stack", "stack-finger")) {
             scene("sideways shortcut on a pager and its page, $kind", emptyList(), start = ".SwipeActivity --es scene $kind") {
                 say("Swipe left"); ended()
                 val there = feeds()
+                quiet.result = null
                 say("Swipe right"); ended()
-                expect("there and back", there == listOf("feed 2") && feeds() == listOf("feed 2", "feed 1"), there to feeds())
+                expect("there and back", there == listOf("feed 2") && feeds() == listOf("feed 2", "feed 1"), "$there ${feeds()} ${hands()}")
                 expect("without the planner", far.questions.isEmpty(), far.questions.size)
             }
             // As the planner names the lists of such a page: none, the pager or the page inside it.
             for (ref in listOf(null, 1, 2)) {
                 fun turn(way: String) = answer(step(op("Scroll", "target" to ref?.let { JSONObject().put("ref", it) }, "direction" to way), "NONE", "Turning the page"))
                 scene("sideways on a pager and its page, $kind, list $ref", listOf(turn("RIGHT"), turn("LEFT"), answer(finish("Posts"))), start = ".SwipeActivity --es scene $kind") {
+                    swipes = true
                     say("Look at the other posts and come back"); ended()
-                    expect("there and back", feeds() == listOf("feed 2", "feed 1"), feeds() to acts())
+                    swipes = false
+                    expect("there and back", feeds() == listOf("feed 2", "feed 1"), "${feeds()} ${acts()} ${hands()}")
                 }
             }
         }
