@@ -2,6 +2,11 @@
 
 Newest first.
 
+## Unreleased
+
+- On a ChatGPT subscription, each step of a task is about a second faster. Steps now use a connection without web search, and a second connection is ready for questions that need the web. SpokenHand picks the right one by itself, also for messages you type.
+- After a web search, the steps that follow no longer search again for the same fact.
+
 ## 4.27.4 — January 1, 2027
 
 "Swipe right" on an app's first page opens its side menu again, also in apps that offer to turn the page there and then don't.
