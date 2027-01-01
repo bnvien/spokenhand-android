@@ -2,7 +2,7 @@
 
 Newest first.
 
-## Unreleased
+## 4.27.1 — January 1, 2027
 
 On a ChatGPT subscription, SpokenHand no longer drops the finished answer after a web search.
 
