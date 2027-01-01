@@ -4,9 +4,9 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class HostedSearchTest {
-    @Test fun onlyTheQueryGoesToOneHostedTool() {
+    @Test fun onlyTheQueryAndTimeGoToOneHostedTool() {
         val request = checkNotNull(EngineJson.read(HostedSearch.request(Act.Research("What is the weight?", kind = ResearchKind.QUICK, answer = false))))
-        assertEquals("What is the weight?", request["input"])
+        assertEquals(mapOf("question" to "What is the weight?"), EngineJson.read(request["input"] as String)!! - "now")
         assertEquals(listOf(mapOf("type" to "web_search", "search_context_size" to "low")), request["tools"])
         assertEquals("required", request["tool_choice"])
         assertEquals(listOf("web_search_call.action.sources"), request["include"])
@@ -39,7 +39,7 @@ class HostedSearchTest {
             val status = mutableListOf<HostedSearch.Result>()
             val answer = checkNotNull(LightResearcher.evidence(checkNotNull(EngineJson.read(snippet.replace(old, replacement)))) { status += it })
             assertEquals("Eight hours." to emptyMap<java.net.URI, String>(), answer.text to answer.links)
-            assertEquals("Light Researcher | Eight hours. | No source given.", answer.quote)
+            assertEquals("Research | Eight hours. | No source given.", answer.quote)
             assertEquals(listOf(HostedSearch.Result.NO_LINKS), status)
         }
     }

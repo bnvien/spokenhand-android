@@ -305,7 +305,7 @@ internal sealed interface Act {
     }
     data class Research(override val query: String, val facts: String = "", val picture: ResearchPicture? = null,
                         val kind: ResearchKind = ResearchKind.STANDARD, override val answer: Boolean = true) : Lookup {
-        override val engine get() = ResearchSettings.engine(kind)
+        override val engine get() = kind.engine
         override fun toString() = "Research"
     }
     /** Looks for public pictures. The planner sees what was found before the owner does. */

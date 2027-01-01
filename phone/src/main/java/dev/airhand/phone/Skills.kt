@@ -103,9 +103,9 @@ internal object Skills {
     /** A skill used in the same conversation so short a time ago is open from the start, if it was not sent ahead anyway. */
     const val RECENT_MS = 300_000L
     /** Steps that may go with the names of skills whose rules are still to come: they change nothing, and the planner reads their
-     * result together with those rules. A deep research may end the request, so it waits for them. */
+     * result together with those rules. Research can go along only when its findings come back ([LineWire]). */
     val ALONG = setOf("OpenApp", "OpenSettings", "Home", "Back", "Wait", "Tap", "Type", "Scroll", "ScrollBy", "Place", "Request", "FindContact",
-        "ReadNotifications", "ReadText", "ReadFile", "LookCloser", "AskLightResearcher", "FindPictures", "Recall")
+        "ReadNotifications", "ReadText", "ReadFile", "LookCloser", "FindPictures", "Recall")
 
     private val spec by lazy { LineWire.spec.getValue("skills") as Map<*, *> }
     val all: List<Skill> by lazy {

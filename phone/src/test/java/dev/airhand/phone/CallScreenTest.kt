@@ -183,6 +183,19 @@ class CallScreenTest {
         assertFalse(stopped.screenGone())
     }
 
+    @Test fun aQuickAnswerWithTheScreenOffNeedsOnlyOneQuestion() {
+        usable = false
+        val found = WebEvidence("Paris, says Atlas.", mapOf(java.net.URI("https://example.org/paris") to "Atlas"))
+        val planner = Planner { _, view, _ ->
+            assertTrue(view.dark)
+            Decision(Act.Research("capital of France", kind = ResearchKind.QUICK), "Checking", research = PhoneResearch.Selection("collect", "", emptyList()))
+        }
+        val running = loop(planner, Phone(), PhoneResearch(search = { _, _, _ -> found }))
+        assertEquals(found.text, running.start("Look it up", "r").spoken)
+        assertEquals(1, planner.seen.size)
+        assertEquals(found.links.keys.toList(), running.releasedResearch?.card?.citations)
+    }
+
     @Test fun researchGoesOnInTheDarkAndItsAnswerIsHeard() {
         lateinit var running: AgentLoop
         val found = WebEvidence("Paris.", mapOf(java.net.URI("https://example.org/paris") to "Atlas"))

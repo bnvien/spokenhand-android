@@ -68,6 +68,13 @@ class ChatStoreTest {
     }
     private fun files() = File(folder, "outbox").list().orEmpty().toList()
 
+    @Test fun savedAnswersCanStillMentionBothFormerNames() {
+        val previous = item("AskLightResearcher and AskDeepResearcher", ChatItem.Kind.ANSWER).copy(research = true)
+        assertTrue(chat.add(previous))
+        now = process()
+        assertEquals(previous, chat.item(previous.key))
+    }
+
     @Test fun aTextWrittenOnALockedPhoneOutlivesTheAppAndIsReadAfterTheUnlock() {
         locked = true
         val names = item("Pebble lamp\nMeadow lantern\nHarbor Blue folding lamp")

@@ -1,7 +1,7 @@
 title: Research
-about: Answers bigger questions that need several sources, a calculation or a longer explanation.
-needed: public questions needing several sources, a calculation, advice or findings to write from (AskDeepResearcher), also when a mistake would be costly. To show an earlier researched answer use ShowAnswer. One quick public fact needs no skill: AskLightResearcher.
-steps: AskDeepResearcher, ShowAnswer
+about: Gives the researcher background or a picture and shows an earlier answer.
+needed: to give Research a picture or background, or show an earlier answer (ShowAnswer). Research alone needs no skill.
+steps: ShowAnswer
 
-AskDeepResearcher (NONE). Use thorough=false (up to three searches). Set thorough=true (up to six) only for an explicit request for thorough research or when a mistake could be costly, as with a major purchase, health, law, finances or nonrefundable travel. query is the question with its constraints, facts only what it must know (or ""), picture none, or screen or an area in thousandths when words would lose what the picture shows. answer=true: the phone speaks its answer and the request ends. answer=false: its findings come back to you, for a draft or more steps.
+Research: include the constraints in query, facts only what it must know (or ""), picture none, or screen or an area in thousandths when words would lose what the picture shows. Use standard for several sources, calculations or advice. Use thorough only on explicit request or when a mistake could be costly, as with a major purchase, health, law, finances or nonrefundable travel. With answer=false findings come back to you for a draft or more steps.
 ShowAnswer (NONE) puts untrusted_answer on the screen, only when the owner asks to see it and answer_available is true.

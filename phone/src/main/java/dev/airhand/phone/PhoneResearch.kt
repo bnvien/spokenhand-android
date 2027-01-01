@@ -38,11 +38,11 @@ internal class PhoneResearch(
 
     private var direct: WebEvidence? = null
     val hasAnswer get() = direct != null
-    private var detailed: String? = null
+    private var wholeAnswer: String? = null
     /** The newest whole answer of a researcher, word for word: this request's, or the one before it. */
-    fun whole(): String? = detailed ?: previous?.answer
+    fun whole(): String? = wholeAnswer ?: previous?.answer
     /** What the public web was asked and what it answered, in this conversation. Nothing that was read on a page of the phone. */
-    val searched: List<String> get() = (previous?.searched.orEmpty() + listOfNotNull(detailed) +
+    val searched: List<String> get() = (previous?.searched.orEmpty() + listOfNotNull(wholeAnswer) +
         pages.entries.filter { it.key.web }.flatMap { listOf(it.key.name, it.value.quote) }).distinct().takeLast(12)
 
     class Rejected(val reason: String) : IllegalArgumentException(reason)
@@ -158,7 +158,7 @@ internal class PhoneResearch(
     /** Only full, visible screen labels. A model-supplied label is never evidence. */
     fun observe(view: ScreenView, selection: Selection, used: Int, retain: Boolean = true,
                 act: Act? = null) {
-        require(selection.mode in setOf("collect", "prepare"))
+        require(selection.mode == "collect")
         collecting = true
         fun reject(reason: String): Nothing {
             rejection = reason
@@ -238,7 +238,7 @@ internal class PhoneResearch(
         } catch (problem: Exception) {
             if (problem is Blocked && problem.over) throw problem
             if (pictures && (!permit.active() || !current())) { finds--; tries--; return "Web search cancelled." }
-            return if (pictures) "The search for pictures failed. $NO_PICTURE" else if (step.detailed) "The Deep Researcher couldn’t finish the answer." else "Light Researcher failed. No web evidence saved."
+            return if (pictures) "The search for pictures failed. $NO_PICTURE" else "Research failed. No web evidence saved."
         } finally {
             searching = null
             permit.unbind()
@@ -257,37 +257,43 @@ internal class PhoneResearch(
             latestWeb = Page("Pictures", clean("Pictures found, by their numbers | " + found.told), used)
             return "${found.size} pictures were found. They are numbered in the attached picture. ShowPictures puts those that clearly fit in the chat, here at most $wanted. If none does: $NO_PICTURE"
         }
-        val detailed = step.detailed
-        result?.draft?.answer?.takeIf { it.isNotBlank() }?.let { this.detailed = it }
-        if (result == null || result.text.isBlank() || detailed != (result.draft != null)) return if (detailed) "I couldn’t get a usable detailed answer in time."
-            else "Light Researcher returned no usable answer."
-        if (step.answer) {
-            direct = result
-            return "Deep Researcher answer ready."
+        if (result == null || result.text.none(Char::isLetterOrDigit) || step.detailed != (result.draft != null))
+            return "Research returned no usable answer."
+        val draft = result.draft
+        if (draft != null) {
+            if (draft.summary.none(Char::isLetterOrDigit) || draft.answer.none(Char::isLetterOrDigit)) return "Research returned no usable answer."
+            wholeAnswer = draft.answer
+        }
+        // Only a supported answer can end the request. Keep other findings for the planner.
+        if (step.answer && (!result.searched || result.cited)) {
+            val ready = draft ?: LightResearcher.answer(result.text) ?: return "Research returned no usable answer."
+            direct = result.copy(draft = ready)
+            wholeAnswer = ready.answer
+            return "Answer ready."
         }
         val label = when {
-            detailed -> "Deep Researcher"
-            result.inline -> "Light Researcher: " + clean(result.links.values.first()).take(46)
-            result.links.isEmpty() -> "Light Researcher: no source given"
-            else -> "Light Researcher: consulted links only"
+            result.cited -> "Research: " + clean(result.links.values.first()).take(46)
+            result.links.isEmpty() -> "Research: no source given"
+            else -> "Research: consulted links only"
         }
         fun page(quote: String) = Page(label, clean(quote), used, citations = result.links.keys.toList(), inline = result.inline)
         // Findings that name many sources keep their words. The list of addresses gives way first: the answer still shows them.
-        var page = page(result.quote).takeIf { !detailed || overflow(key, it) == null } ?: page("Deep Researcher | ${result.text}")
+        var page = page(result.quote).takeIf { draft == null || overflow(key, it) == null } ?: page("Research | ${result.text}")
         // Then their end, rather than all of them after minutes of work.
         var room = result.text.toByteArray().size
-        while (detailed && room > 500 && overflow(key, page) == "evidence_limit") {
+        while (draft != null && room > 500 && overflow(key, page) == "evidence_limit") {
             room = room * 9 / 10
-            page = page("Deep Researcher | ${FilePages.clip(result.text, room)} [Cut here: no more room.]")
+            page = page("Research | ${FilePages.clip(result.text, room)} [Cut here: no more room.]")
         }
-        if ((!detailed && page.quote.length > 1600) || overflow(key, page) != null)
+        if ((draft == null && page.quote.length > 1600) || overflow(key, page) != null)
             return "Web answer exceeded the evidence limit. No web evidence saved."
         save(key, page)
         latestWeb = page
-        return if (detailed) "Findings saved for the draft. See research.untrusted_web."
-            else if (result.inline) "Cited Light Researcher answer saved. See research.untrusted_web."
-            else if (result.links.isEmpty()) "Light Researcher answer saved. It gave no source, so name none. See research.untrusted_web."
-            else "Light Researcher answer saved with consulted links only. Check research.untrusted_web for gaps."
+        return when {
+            result.cited || !result.searched -> "Findings saved. See research.untrusted_web."
+            result.links.isEmpty() -> "Findings saved with no source, so name none. See research.untrusted_web."
+            else -> "Findings saved with consulted links only. Check research.untrusted_web for gaps."
+        }
     }
 
     /** Publish only after the loop has re-read the screen and checked the active turn. */

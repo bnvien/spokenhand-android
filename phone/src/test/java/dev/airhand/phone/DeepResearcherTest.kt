@@ -11,7 +11,7 @@ class DeepResearcherTest {
     private val screen = ScreenView("lab.shop", "Shop", listOf(ScreenItem(1, "text", "Per pack: 6"),
         ScreenItem(2, "text", "Unneeded private field")), image = byteArrayOf(1, 2))
     private val long = "Full explanation.\n" + "The number of packs matters. ".repeat(120)
-    private val draft = WebEvidence("Hosted calculation output: 48", emptyMap(), false, DeepResearcherDraft("48 items.", long, false))
+    private val draft = WebEvidence("Hosted calculation output: 48", emptyMap(), false, DeepResearcherDraft("48 items.", long, false), searched = false)
     private var now = 0L
     private val permit = AccessWindow.agent({ now }) { true }
     private val updates = mutableListOf<String>()
@@ -49,8 +49,8 @@ class DeepResearcherTest {
     }
 
     @Test fun oneStrictDeepResearcherOperationAndNoOtherEngineOrPreview() {
-        val data = mapOf("op" to "AskDeepResearcher", "query" to step.query, "facts" to step.facts)
-        fun row(act: Map<String, String>) = mapOf("act" to act, "note" to "Thinking", "effect" to "NONE")
+        val data = mapOf("op" to "Research", "query" to step.query, "facts" to step.facts, "picture" to "none", "kind" to "standard", "answer" to true)
+        fun row(act: Map<String, Any>) = mapOf("act" to act, "note" to "Thinking", "effect" to "NONE")
         val batch = AgentWire.batch(listOf(row(data)), research = selection)
         assertEquals(step, batch.act)
         assertFalse(step.query in batch.toString())

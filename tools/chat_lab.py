@@ -1,6 +1,6 @@
 """The chat on a lab emulator with a scripted planner, driven from the shell so that locks, a killed app and a restart are real.
 
-  AIRHAND_AVD=Airhand_Lab2 tools/android python3 tools/chat_lab.py [--no-restart] [--page] [--search] [--typed] [--repairs] [--web] [--files] [--models] [--first] [--name] [--lists] [--shop] [--skills] [--instructions] [--goodbye]
+  AIRHAND_AVD=Airhand_Lab2 tools/android python3 tools/chat_lab.py [--no-restart] [--page] [--search] [--typed] [--research] [--repairs] [--web] [--files] [--models] [--first] [--name] [--lists] [--shop] [--skills] [--instructions] [--goodbye]
 
 Free: nothing is sent to a provider. It installs the debug app of this checkout, sets a PIN for its scenes and removes it again, and
 deletes the lab chat's bubbles, the lab's saved conversations included. What is read back are counts and a hash, from the app's own log.
@@ -752,6 +752,56 @@ def picture(name):
         raw = subprocess.run(["adb", "-s", SERIAL, "exec-out", "screencap", "-p"], capture_output=True, timeout=30).stdout
         # A foldable's warning about its two screens comes first.
         (PICTURES / f"{name}.png").write_bytes(raw[raw.index(b"\x89PNG"):])
+
+
+def research_scenes():
+    """A scripted lookup through the planner's answer form, chat and the call's voice connection."""
+    shell("input keyevent WAKEUP; wm dismiss-keyguard")
+    lab("keys")
+    lab("arm")
+    page()
+    clear()
+    reply = "Paris, according to the lab atlas."
+    lab("chat-type", "atlas capital of France")
+    now = settled(20, typed="A", typing="false")
+    check("one typed answer with its link", now.get("hash") == digest(reply + "\n\n[example.org](https://example.org/atlas)") and
+          now.get("bubbles") == "2", now)
+    still()
+    picture("quick-in-chat")
+    check("the call opens", call())
+    for dark in (False, True):
+        if dark:
+            lock()
+        adb("logcat", "-c")
+        lab("say", "atlas capital of France")
+        until("Research details for follow-ups", 20)
+        lines = log()
+        spoken = [s for s in lines.splitlines() if "to_live session.commentary.append" in s and reply in s]
+        check(f"one planner question and one answer, screen off={dark}", len(spoken) == 1 and
+              lines.count("planner #") == 1 and f"dark={str(dark).lower()}" in lines and "example.org" not in spoken[0], lines[-1100:])
+        wait(lambda: facts().get("busy") == "false", 10)
+        if dark:
+            unlock()
+    adb("logcat", "-c")
+    lab("say", "redisplay the answer")
+    until("planner #1", 10)
+    wait(lambda: facts().get("busy") == "false", 10)
+    picture("quick-shown-again")
+    check("showing the answer needs no new search", "planner #1" in log() and "search begins" not in log())
+    adb("logcat", "-c")
+    lab("say", "atlas capital of France and goodbye")
+    closed = over(25)
+    lines = log()
+    check("the planner gets the fact before signing off", closed and "planner #2" in lines and "Paris, says the atlas." in lines, lines[-1200:])
+    if not closed:
+        hang_up()
+
+    call()
+    lab("say", "atlas capital of France")
+    began = until("search begins", 15)
+    ended = hang_up() and until("search ends", 10)
+    check("hanging up stops the lookup before the voice gets the answer", began and ended and
+          not any("session.commentary.append" in line and reply in line for line in log().splitlines()), log()[-800:])
 
 
 def typed_scenes():
@@ -4381,6 +4431,7 @@ def main():
     parser.add_argument("--main", action="store_true", help="only the scenes that belong to none of the parts below")
     parser.add_argument("--page", action="store_true", help="only the look of the page and dictation")
     parser.add_argument("--search", action="store_true", help="only the search in the chat, a part of --page")
+    parser.add_argument("--research", action="store_true", help="only quick facts in chat and a call")
     parser.add_argument("--typed", action="store_true", help="only typing while an answer is on its way")
     parser.add_argument("--repairs", action="store_true", help="only what comes in between: a fold while sending, a second tap, a long chat, lent photos, a deleted message, a call, a text too long")
     parser.add_argument("--voice", action="store_true", help="only speaking up while the voice talks")
@@ -4414,7 +4465,7 @@ def main():
                        env=dict(os.environ, AIRHAND_CHAT_HEADERS=recordings))
         return
     # Without a part, everything runs. Parts can run on several labs at the same time.
-    only = [name for name in ("main", "page", "search", "typed", "repairs", "voice", "zoom", "early", "web", "files", "setup", "models", "first", "name", "lists", "shop", "skills", "instructions", "map", "maps", "press", "stay", "several", "owner", "in_step", "goodbye") if getattr(args, name) not in (None, False)]
+    only = [name for name in ("main", "page", "search", "typed", "research", "repairs", "voice", "zoom", "early", "web", "files", "setup", "models", "first", "name", "lists", "shop", "skills", "instructions", "map", "maps", "press", "stay", "several", "owner", "in_step", "goodbye") if getattr(args, name) not in (None, False)]
     PICTURES = args.pictures
     if PICTURES:
         PICTURES.mkdir(parents=True, exist_ok=True)
@@ -4460,6 +4511,8 @@ def main():
             search_scenes()
         if not only or args.typed:
             typed_scenes()
+        if not only or args.research:
+            research_scenes()
         if not only or args.repairs:
             repair_scenes()
         if not only or args.web:

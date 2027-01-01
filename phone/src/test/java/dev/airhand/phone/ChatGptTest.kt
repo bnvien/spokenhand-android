@@ -93,7 +93,7 @@ class ChatGptTest {
         val job = Job.HELPER.preselected
         assertSame(job, ChatGpt.running(job))
         val asked = checkNotNull(EngineJson.read(HostedSearch.request(Act.Research("A lamp", kind = ResearchKind.QUICK, answer = false), ResearchSettings.lightResearcher)))
-        assertTrue("max_output_tokens" in asked && "max_tool_calls" in asked && "stream" !in asked && asked["input"] == "A lamp")
+        assertTrue("max_output_tokens" in asked && "max_tool_calls" in asked && "stream" !in asked && EngineJson.read(asked["input"] as String)?.get("question") == "A lamp")
     }
 
     @Test fun anEmptyEndIsFilledFromTheParts() {

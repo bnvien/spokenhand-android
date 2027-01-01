@@ -86,7 +86,7 @@ internal class AgentLoop(
     private val attempts = mutableMapOf<Pair<ScreenKey, Act>, Int>()
     private var decisions = 0
     private var closerAttempts = 0
-    // Native crops share one limit across the planner and the Deep Researcher, including refusals.
+    // Native crops share one limit across the planner and the researcher, including refusals.
     private fun takeCloserAttempt(): Boolean {
         if (closerAttempts >= AgentBudget.CLOSER_LIMIT) return false
         closerAttempts++
@@ -1145,9 +1145,7 @@ internal class AgentLoop(
                 .copy(detail = card, quiet = true))
         }
         val recall = selection.mode == "recall"
-        val prepare = selection.mode == "prepare"
         if (recall && (batch.act !is Act.Finish || acted)) return End(unverified())
-        if (prepare && batch.act !is Act.Research) return End(unverified())
         // A collect tap must clear both the original and every replacement
         // before it can change the evidence or extend the allowance.
         fun resolveResearchTarget(): Decision? =
@@ -1197,7 +1195,7 @@ internal class AgentLoop(
         if (batch.act is Act.Lookup) {
             // A web question has nothing to do with the page in front, so a private or unreadable one does not stop it. Evidence and a
             // picture of such a page were refused above.
-            if ((!prepare && selection.mode != "collect") || batch.effect != Effect.NONE)
+            if (selection.mode != "collect" || batch.effect != Effect.NONE)
                 return End(unverified())
             fun current() = request === active && !held() && speech == speechStarts()
             if (!current()) return Again(view)
@@ -1225,13 +1223,12 @@ internal class AgentLoop(
             } finally { synchronized(this) { researching = false }; onSay(TaskStep.Ended) }
             if (!permit.active()) return End(stopped())
             if (!current()) return Again(view)
-            if (!batch.act.answer) {
+            if (!research.hasAnswer) {
                 if (batch.act is Act.FindPictures) savedPhoto = research.sheet()
                 history += Turn(batch, status)
                 keep(batch)
                 return Again(look() ?: return End(unavailable()))
             }
-            if (!research.hasAnswer) return End(end(AgentState.UNVERIFIED, status))
         }
         if (changingSource && !held() && speech == speechStarts()) onSourceChange(batch.note)
         // One nudge to name the list when several could scroll. After that the planner's choice runs.

@@ -41,8 +41,8 @@ class ResearchPictureTest {
 
     @Test fun strictSelectionOnlyForResearchWithAnImage() {
         assertTrue("when words would lose what the picture shows" in Skills.named("research")!!.text && "picture" in LineWire.schema.toString())
-        val fields = mapOf("op" to "AskDeepResearcher", "query" to deep.query, "facts" to deep.facts)
-        fun parse(value: Any, act: Map<String, String> = fields) = AgentWire.batch(listOf(mapOf(
+        val fields = mapOf("op" to "Research", "query" to deep.query, "facts" to deep.facts, "kind" to "standard", "answer" to true)
+        fun parse(value: Any, act: Map<String, Any> = fields) = AgentWire.batch(listOf(mapOf(
             "act" to act + ("picture" to value), "note" to "Looking", "effect" to "NONE")), research = collect).act
         val box = mapOf("left" to 100, "top" to 200, "right" to 800, "bottom" to 900)
         assertEquals(deep, parse("none"))
@@ -52,7 +52,7 @@ class ResearchPictureTest {
             box + ("top" to -1), box + ("left" to 0.1), box + ("bottom" to 1001), box + ("right" to 100)))
             assertThrows(IllegalArgumentException::class.java) { parse(bad) }
         assertThrows(IllegalArgumentException::class.java) {
-            parse("screen", mapOf("op" to "AskLightResearcher", "query" to deep.query))
+            parse("screen", fields + mapOf("kind" to "quick", "facts" to ""))
         }
     }
 
@@ -99,7 +99,7 @@ class ResearchPictureTest {
             if (image == null) searches += null
             beforeWrite()
             upload.writeTo(sent, scope)
-            WebEvidence("Result", emptyMap(), draft = DeepResearcherDraft("Answer.", body, false))
+            WebEvidence("Result", emptyMap(), draft = DeepResearcherDraft("Answer.", body, false), searched = false)
         })
         override fun apps() = emptyList<String>()
         override fun observe() = initial

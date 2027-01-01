@@ -88,6 +88,16 @@ class SessionRecorderTest {
         assertEquals(false, body["flagged"])
     }
 
+    @Test fun oldResearchOperationsInSavedStepsStayReadable() {
+        val id = session(recorder())
+        val file = File(dir, "$id.rec")
+        val text = seal.open(file.readBytes()).decodeToString().replace("\"Type\"", "\"AskLightResearcher\"")
+            .replace("\"Tap\"", "\"AskDeepResearcher\"")
+        file.writeBytes(seal.seal(text.toByteArray()))
+        val steps = recorder().read(id)!!["steps"] as List<*>
+        assertEquals(listOf("AskLightResearcher", "AskDeepResearcher"), steps.map { (it as Map<*, *>)["operation"] })
+    }
+
     @Test fun keepsTheLastFiftyAndStaysUnderItsSize() {
         val r = recorder()
         val ids = (1..55).map { now += 1000; session(r) }

@@ -38,7 +38,14 @@ internal enum class Job(val key: String, val models: List<SearchModel>, private 
     val preselected get() = choice(null) { null }
 }
 
-internal enum class ResearchKind { QUICK, STANDARD, THOROUGH }
+internal enum class ResearchKind(val wire: String, val rules: String) {
+    QUICK("quick", LightResearcher.RULES), STANDARD("standard", DeepResearcher.RULES), THOROUGH("thorough", DeepResearcher.RULES);
+
+    val engine get() = ResearchSettings.engine(this)
+    companion object {
+        fun parse(value: Any?) = requireNotNull(entries.find { it.wire == value })
+    }
+}
 
 /** The researcher and the helper, whichever model plans. */
 internal object ResearchSettings {

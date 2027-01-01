@@ -90,6 +90,19 @@ class ChatFollowUpTest {
         assertTrue(ChatScreen.view(b.copy(photo = ""), earlier = listOf(a)).items.last().text.endsWith("It is attached."))
     }
 
+    @Test fun aTypedFactHasItsLinkAndNeedsNoSecondQuestion() {
+        val brain = Script(listOf(Decision(Act.Research("Height", kind = ResearchKind.QUICK), "Looking",
+            research = PhoneResearch.Selection("collect", "", emptyList()))))
+        val link = java.net.URI("https://example.org/tower")
+        val research = PhoneResearch(search = { _, _, _ -> WebEvidence("330 metres, says [Tower Facts]($link).", mapOf(link to "Tower Facts")) })
+        val result = AgentLoop(brain, ChatHands(item("How tall?")), permit(), research = research).start("How tall?", "run")
+        assertEquals(1, brain.goals.size)
+        assertEquals("330 metres, says Tower Facts.", result.fullAnswer)
+        val card = checkNotNull(research.released?.card)
+        assertEquals(listOf(link.toString()), ChatText.of(card.forChat()).links.map { it.second })
+        assertEquals(1, ChatText.of(AnswerCard(card.forChat(), listOf(link)).forChat()).links.size)
+    }
+
     @Test fun aSearchTellsItsNoteBeforeItBegins() {
         val told = mutableListOf<String>()
         val brain = Script(listOf(Decision(Act.Research("lamps", kind = ResearchKind.QUICK, answer = false), "Comparing the lamps", research = PhoneResearch.Selection("collect", "", emptyList())),

@@ -183,7 +183,7 @@ class RequestLimitTest {
     @Test fun whatWasWrittenDownSurvivesANewConversationAfterAnyStep() {
         val read = """{"op":"ReadText","target":null,"reach":"here","part":1}"""
         val near = """{"op":"LookCloser","left":0,"top":0,"right":500,"bottom":500}"""
-        val web = """{"op":"AskLightResearcher","query":"kettle test"}"""
+        val web = """{"op":"Research","query":"kettle test","facts":"","picture":"none","kind":"quick","answer":false}"""
         val tap = """{"op":"Tap","target":{"ref":2}}"""
         for (profile in companies) for (second in listOf(tap, read, near, web)) {
             val pages = object : Hands by Pages() {

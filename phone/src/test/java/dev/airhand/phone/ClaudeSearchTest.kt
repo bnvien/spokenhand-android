@@ -35,12 +35,13 @@ class ClaudeSearchTest {
         assertEquals(sol["input"], ((sent["messages"] as List<*>).single() as Map<*, *>)["content"])
     }
 
-    @Test fun aQuickQuestionHasOneSearchAndOnlyTheQuery() {
+    @Test fun aQuickQuestionHasOneSearchAndOnlyTheQueryAndTime() {
         val sent = asked(Act.Research("How heavy is the Pebble lamp?", kind = ResearchKind.QUICK, answer = false))
         assertEquals(mapOf("effort" to ResearchSettings.DEFAULT_EFFORT), sent["output_config"])
         assertEquals(LightResearcher.RULES + "\nAlways search once before you answer, also when you already know the answer.", sent["system"])
         assertEquals(listOf(mapOf("type" to "web_search_20260318", "name" to "web_search", "max_uses" to 1, "allowed_callers" to listOf("direct"))), sent["tools"])
-        assertEquals(listOf(mapOf("role" to "user", "content" to "How heavy is the Pebble lamp?")), sent["messages"])
+        val text = ((sent["messages"] as List<*>).single() as Map<*, *>)["content"] as String
+        assertEquals(mapOf("now" to "2026-12-25T10:00:00-08:00", "question" to "How heavy is the Pebble lamp?"), EngineJson.read(text))
         assertThrows(IllegalArgumentException::class.java) { HostedSearch.request(Act.FindPictures("A lamp"), engine(false)) }
     }
 
@@ -120,7 +121,7 @@ class ClaudeSearchTest {
         assertFalse(answer.draft!!.partial)
         assertEquals(listOf(URI("https://tests.example/kettles"), URI("https://other.example/a")), answer.links.keys.toList())
         assertTrue(answer.inline)
-        assertEquals("Deep Researcher | It measured 61 dB, and a shop says the same. | Sources: tests.example https://tests.example/kettles | other.example https://other.example/a", answer.quote)
+        assertEquals("Research | It measured 61 dB, and a shop says the same. | Sources: tests.example https://tests.example/kettles | other.example https://other.example/a", answer.quote)
         assertEquals(1 to 1, live.searches to live.runs)
         assertTrue(notes.isNotEmpty() && notes.all { it == engine(true).progress })
         assertEquals(mapOf("input_tokens" to 910, "output_tokens" to 90, "input_tokens_details" to mapOf("cached_tokens" to 700, "cache_write_tokens" to 200),
@@ -155,7 +156,7 @@ class ClaudeSearchTest {
         says("It weighs 2 kg", found("https://lamps.example/pebble", "Pebble lamp")); says(".")
         ends("end_turn")
         val (answer, why) = quick()
-        assertEquals("Light Researcher | It weighs 2 kg. | Sources: Pebble lamp https://lamps.example/pebble", answer!!.quote)
+        assertEquals("Research | It weighs 2 kg. | Sources: Pebble lamp https://lamps.example/pebble", answer!!.quote)
         assertEquals(HostedSearch.Result.CITED, why)
     }
 

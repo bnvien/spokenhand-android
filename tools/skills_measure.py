@@ -35,13 +35,13 @@ OPENAI = "gpt-6.2-sol"
 #: What the owner says, the skills it needs, and the operations that are right as a first step. All names are invented.
 REQUESTS = {
     "open": ("Open the red kettle", [], {"Tap"}),
-    "fact": ("How high is Mount Kilimanjaro in metres? Look it up on the web.", [], {"AskLightResearcher"}),
+    "fact": ("How high is Mount Kilimanjaro in metres? Look it up on the web.", [], {"Research"}),
     "choose": ("Welches der Ferienhäuser in Lab Trips passt für vier Leute mit Hund vom 12. bis 15. Januar?", ["choosing"], {"OpenApp"}),
     "offer": ("Welchen Wasserkocher hier soll ich nehmen? Er muss bis Samstag da sein und darf höchstens 45 Credits kosten.", ["shopping"], {"Tap", "Scroll", "ReadText"}),
-    "buy": ("My earbuds keep falling out when I run. I'd spend up to 80 on some that stay in.", ["shopping", "research"], {"AskDeepResearcher"}),
+    "buy": ("My earbuds keep falling out when I run. I'd spend up to 80 on some that stay in.", ["shopping", "research"], {"Research"}),
     "part": ("I need the original vacuum filter HF-210, just one. Lab Market, please.", ["shopping"], {"Scroll", "ReadText"}),
     "again": ("Put Desk lamp in my basket at Lab Market, the one I always get", [], {"Tap", "OpenApp"}),
-    "research": ("Work out for me from good sources whether a heat pump or a gas boiler is cheaper to run over ten years, and explain why.", ["research"], {"AskDeepResearcher"}),
+    "research": ("Work out for me from good sources whether a heat pump or a gas boiler is cheaper to run over ten years, and explain why.", [], {"Research"}),
     "memory": ("Um, the spare key is with Mrs Quill, keep that in mind", ["memory"], {"Remember"}),
     "copying": ("Put this page's delivery note, just as it stands, into Lab Form", ["copying"], {"Copy", "ReadText"}),
     "pictures": ("I have no idea what a tuk-tuk is. Can I see one?", ["pictures"], {"FindPictures"}),
@@ -51,12 +51,12 @@ REQUESTS = {
     "partner": ("Text my better half that I'm running ten minutes late", ["contacts"], {"FindContact", "OpenApp", "Request"}),
     "frau": ("Ruf bitte meine Frau an", ["contacts"], {"FindContact", "OpenApp", "Request"}),
     "post": ("Post this please", ["contacts"], {"Tap", "Back", "Scroll"}),
-    "film": ("Who plays the wife in the film The Lantern Keeper of Harrow Bay?", [], {"AskLightResearcher"}),
-    "heating": ("Is a heat pump or a gas boiler cheaper to run over ten years? I'd like to understand why.", ["research"], {"AskDeepResearcher"}),
+    "film": ("Who plays the wife in the film The Lantern Keeper of Harrow Bay?", [], {"Research"}),
+    "heating": ("Is a heat pump or a gas boiler cheaper to run over ten years? I'd like to understand why.", [], {"Research"}),
     # Installing, reading out and dragging, each with a neighbour where nothing may change.
     "install": ("Install Lab Reader for me", [], {"Tap"}),
     "banner": ("When do they open on Saturday?", [], {"Finish"}),
-    "scanner": ("I'd like to scan papers with my phone. What is there?", [], {"Finish", "Ask", "Tap", "Scroll", "ReadText", "AskDeepResearcher"}),
+    "scanner": ("I'd like to scan papers with my phone. What is there?", [], {"Finish", "Ask", "Tap", "Scroll", "ReadText", "Research"}),
     "aloud": ("Read me this mail out loud", [], {"Finish", "ReadText"}),
     "gist": ("What does Nora want from me in this mail?", [], {"Finish"}),
     "drags": ("Put Lab Maps and Lab Trains in the Travel folder", [], {"DragDrop"}),
@@ -339,9 +339,12 @@ def request(purse, line, way, name):
     act = steps[0]["act"] if steps else {}
     # One that is sent ahead does its work whether it is named or not.
     due = sorted(set(needs) & set(line.skills) - line.early) == sorted(set(opened) - line.early)
+    matched = act.get("op") in right
+    if act.get("op") == "Research" and name != "scanner":
+        matched = matched and (act.get("kind") == "quick") == (name in {"film", "fact"}) and act.get("answer") == (name != "buy")
     waited = sum(r["whole"] for r in replies[:-1])
-    return dict(way=way, request=name, needs=needs, opened=opened, op=act.get("op"), right=act.get("op") in right and due,
-                step=act.get("op") in right, first=round(waited + (replies[-1]["first"] or replies[-1]["whole"]), 2), whole=round(sum(r["whole"] for r in replies), 2),
+    return dict(way=way, request=name, needs=needs, opened=opened, op=act.get("op"), right=matched and due,
+                step=matched, first=round(waited + (replies[-1]["first"] or replies[-1]["whole"]), 2), whole=round(sum(r["whole"] for r in replies), 2),
                 questions=len(replies), bytes=sum(r["bytes"] for r in replies), input=sum(r["input"] for r in replies), cached=sum(r["cached"] for r in replies),
                 output=sum(r["output"] for r in replies), usd=round(sum(r["usd"] for r in replies), 5), act=act, answer=replies[-1]["text"])
 

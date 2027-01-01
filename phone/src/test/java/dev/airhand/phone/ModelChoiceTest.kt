@@ -67,11 +67,17 @@ class ModelChoiceTest {
             for (plan in listOf(false, true)) for (choice in listOf(Job.RESEARCHER.preselected, opus)) {
                 ChatGpt.on = plan
                 ResearchSettings.use(ChatGpt.running(choice), ChatGpt.running(Job.HELPER.preselected))
-                for ((step, limit) in listOf(Act.Research("When?", kind = ResearchKind.QUICK, answer = false) to 1, Act.Research("Why?") to 3,
-                        Act.Research("Why?", kind = ResearchKind.THOROUGH) to 6)) {
-                    val sent = checkNotNull(EngineJson.read(HostedSearch.request(step)))
+                for ((kind, limit) in ResearchKind.entries.zip(listOf(1, 3, 6))) for (direct in listOf(false, true)) {
+                    val step = Act.Research("When?", kind = kind, answer = direct)
+                    val body = HostedSearch.request(step, now = "2026-12-25T10:00:00-08:00", conversation = "Earlier words")
+                    assertEquals(kind != ResearchKind.QUICK, "Earlier words" in body)
+                    assertTrue("2026-12-25T10:00:00-08:00" in body)
+                    val sent = checkNotNull(EngineJson.read(body))
                     val rules = (sent["instructions"] ?: sent["system"]) as String
-                    if (limit == 1) assertTrue("Search once" in rules) else {
+                    if (limit == 1) {
+                        assertTrue("Search once" in rules && "spoken English" in rules && "Name the source" in rules)
+                        assertEquals(1, (sent["tools"] as List<*>).size)
+                    } else {
                         assertTrue("at most $limit " in rules)
                         assertTrue("Start independent searches together" in rules)
                     }

@@ -7,7 +7,7 @@ internal data class ResearchPicture(val area: Act.LookCloser? = null) {
     val maxBytes get() = if (area == null) AgentBudget.IMAGE_BYTES else AgentBudget.CLOSER_BYTES
 
     fun refusal(view: ScreenView): String? {
-        if (!ResearchSettings.deepResearcher.model.images) return "The Deep Researcher cannot accept pictures."
+        if (!ResearchSettings.deepResearcher.model.images) return "The researcher cannot accept pictures."
         // Messages that rest on a file or a saved detail are never a researcher's, and a picture could show one.
         if (view.app == OwnPages.APP || view.panes.any { it.app == OwnPages.APP }) return "No picture of the owner's chat goes to a researcher."
         CloserLook.refusal(view, area ?: SCREEN, "Research picture")?.let { return it }

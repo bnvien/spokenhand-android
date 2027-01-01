@@ -109,7 +109,7 @@ internal class OpenAI(private val vault: DeviceKey, private val network: NextNet
                 result = HostedSearch.Result.TOOL
                 return null
             }
-            fun upload(at: SearchEngine) = HostedSearch.Upload(step, attachment, conversation = conversation.takeIf { step.detailed }, engine = at) { picture ->
+            fun upload(at: SearchEngine) = HostedSearch.Upload(step, attachment, conversation = conversation, engine = at) { picture ->
                 val selection = requireNotNull((step as? Act.Research)?.picture)
                 require(Pictures.allowed && picture.size in 1..selection.maxBytes)
                 val info = BitmapFactory.Options().apply { inJustDecodeBounds = true }

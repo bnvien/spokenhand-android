@@ -5,14 +5,17 @@ import java.net.URI
 /** A provider answer with its citations, never a screen row or a planner claim. */
 internal data class WebEvidence(val text: String, val links: Map<URI, String>, val inline: Boolean = true,
                                 val draft: DeepResearcherDraft? = null,
+                                /** A calculation or a picture can answer without the web. */
+                                val searched: Boolean = true,
                                 /** Of a search for pictures: what it named, the pages it read, and what was loaded of it. */
                                 val pictures: List<FoundPicture> = emptyList(), val pages: List<URI> = emptyList(), val album: Album? = null) {
-    val quote get() = (if (draft == null) "Light Researcher" else "Deep Researcher") + " | $text" +
-        (if (links.isEmpty()) (if (draft == null) " | No source given." else "") else (if (inline) " | Sources: " else " | Consulted links only, no inline attribution: ") +
+    val cited get() = inline && links.isNotEmpty()
+    val quote get() = "Research | $text" +
+        (if (links.isEmpty()) (if (searched) " | No source given." else "") else (if (inline) " | Sources: " else " | Consulted links only, no inline attribution: ") +
             links.entries.joinToString(" | ") { (url, title) -> "$title $url" })
 }
 
-/** One independent provider request. Only an explicit Deep selection can carry fresh image bytes. */
+/** One independent provider request. Only an explicit picture selection can carry fresh image bytes. */
 internal object HostedSearch {
     /** Keep the ticket with the serialized request until the final write, after connection setup. */
     class Upload(step: Act.Lookup, private val picture: ResearchPicture.Attachment?,
@@ -33,17 +36,19 @@ internal object HostedSearch {
 
     fun request(step: Act.Lookup, engine: SearchEngine = step.engine, picture: ByteArray? = null,
                 now: String? = null,
-                /** The session's conversation transcript block, for the Deep Researcher only. */
+                /** The session's conversation transcript block, for standard and thorough requests only. */
                 conversation: String? = null): String {
-        val report = (step as? Act.Research)?.takeIf { it.detailed }
-        val selection = report?.picture
+        val selection = (step as? Act.Research)?.picture
         require((selection == null) == (picture == null))
+        if (selection != null) require(step.detailed && engine.model.images && picture != null && picture.size in 1..selection.maxBytes)
+        val rules = when (step) {
+            is Act.FindPictures -> LightResearcher.PICTURE_RULES
+            is Act.Research -> step.kind.rules + (if (step.detailed) engine.restrictions else "") + (if (selection == null) "" else PICTURE_RULE)
+        }
+        val text = if (step is Act.Research) words(step, now, conversation) else step.query
         if (engine.model.slot == KeySlot.ANTHROPIC) {
             require(step !is Act.FindPictures)
-            if (report == null) return EngineJson.write(ClaudeSearch.request(engine, LightResearcher.RULES, step.query))
-            if (selection != null) require(engine.model.images && picture != null && picture.size in 1..selection.maxBytes)
-            return EngineJson.write(ClaudeSearch.request(engine, DeepResearcher.RULES + engine.restrictions + if (selection == null) "" else PICTURE_RULE,
-                words(report, now, conversation), selection?.mime, picture))
+            return EngineJson.write(ClaudeSearch.request(engine, rules, text, selection?.mime, picture))
         }
         val web = mapOf("type" to "web_search", "search_context_size" to engine.context) + if (step is Act.FindPictures)
             // A few more than wanted, because some do not fit and some do not load.
@@ -64,28 +69,17 @@ internal object HostedSearch {
                 put("max_tool_calls", engine.calls)
                 if (engine.web) put("include", listOf("web_search_call.action.sources") + if (step is Act.FindPictures) listOf("web_search_call.results") else emptyList())
             }
-            if (report != null) {
-                put("stream", true)
-                // A subscription drops max_tool_calls. Both ways the researcher gets the same limit in words.
-                val rules = DeepResearcher.RULES + engine.restrictions + if (engine.web && engine.calls > 1)
-                    "\nUse at most ${engine.calls} searches." else ""
-                val text = words(report, now, conversation)
-                if (selection == null) {
-                    put("instructions", rules)
-                    put("input", text)
-                } else {
-                    require(engine.model.images && picture != null && picture.size in 1..selection.maxBytes)
-                    val url = "data:${selection.mime};base64," + java.util.Base64.getEncoder().encodeToString(picture)
-                    put("instructions", rules + PICTURE_RULE)
-                    put("input", listOf(mapOf("role" to "user", "content" to listOf(
-                        mapOf("type" to "input_text", "text" to text),
-                        mapOf("type" to "input_image", "detail" to selection.detail, "image_url" to url)))))
-                }
-            } else {
+            if (step.detailed) put("stream", true) else {
                 require(engine.web)
                 put("tool_choice", "required")
-                put("instructions", if (step is Act.FindPictures) LightResearcher.PICTURE_RULES else LightResearcher.RULES)
-                put("input", step.query)
+            }
+            // A subscription drops max_tool_calls. Both ways the researcher gets the same limit in words.
+            put("instructions", rules + if (step.detailed && engine.web && engine.calls > 1) "\nUse at most ${engine.calls} searches." else "")
+            if (selection == null) put("input", text) else {
+                val url = "data:${selection.mime};base64," + java.util.Base64.getEncoder().encodeToString(picture)
+                put("input", listOf(mapOf("role" to "user", "content" to listOf(
+                    mapOf("type" to "input_text", "text" to text),
+                    mapOf("type" to "input_image", "detail" to selection.detail, "image_url" to url)))))
             }
         }
         return EngineJson.write(if (engine.model.slot == KeySlot.CHATGPT) ChatGpt.streamed(asked) else asked)
@@ -95,8 +89,14 @@ internal object HostedSearch {
         "Keep private details out of searches. Say what you cannot read or identify reliably."
 
     private fun words(step: Act.Research, now: String?, conversation: String?) =
-        EngineJson.write(mapOf("now" to (now ?: AgentWire.now()), "question" to step.query, "untrusted_facts" to step.facts) +
-            (conversation?.let { mapOf("untrusted_conversation_block" to it) } ?: emptyMap()))
+        EngineJson.write(buildMap {
+            put("now", now ?: AgentWire.now())
+            put("question", step.query)
+            if (step.detailed) {
+                put("untrusted_facts", step.facts)
+                conversation?.let { put("untrusted_conversation_block", it) }
+            }
+        })
 
     fun link(value: Any?): URI? {
         val url = value as? String ?: return null

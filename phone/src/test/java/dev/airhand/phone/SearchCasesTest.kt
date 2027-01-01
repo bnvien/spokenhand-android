@@ -59,7 +59,7 @@ class SearchCasesTest {
         cases["picture"] = mapOf("body" to checkNotNull(EngineJson.read(HostedSearch.request(picture, picture = label()))),
             "timeout_ms" to picture.engine.timeoutMs)
         assertEquals(16, cases.size)
-        assertTrue("AskDeepResearcher" in spec.toString() && "AskLightResearcher" in spec.toString())
+        assertTrue("Research" in spec.toString())
         System.getenv("AIRHAND_SEARCH_REPLAY")?.let { folder ->
             File(folder).listFiles()!!.filter { it.extension == "sse" }.forEach { file ->
                 val name = file.nameWithoutExtension

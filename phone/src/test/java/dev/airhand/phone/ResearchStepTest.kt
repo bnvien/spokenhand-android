@@ -44,7 +44,7 @@ class ResearchStepTest {
         val permit = AccessWindow.agent({ 0L }) { true }
         for ((evidence, whole) in listOf(found to false, found.copy(links = links.entries.take(3).associate { it.toPair() }) to true)) {
             val book = PhoneResearch(search = { _, _, _ -> evidence })
-            book.observe(ScreenView("shop", "Shop", listOf(ScreenItem(1, "text", "Lamps"))), PhoneResearch.Selection("prepare", "", emptyList()), 1)
+            book.observe(ScreenView("shop", "Shop", listOf(ScreenItem(1, "text", "Lamps"))), PhoneResearch.Selection("collect", "", emptyList()), 1)
             val said = book.lookup(Act.Research("Lamps", answer = false), 1, permit) { true }
             assertTrue(said, said.startsWith("Findings saved"))
             val web = book.context()["untrusted_web"] as String

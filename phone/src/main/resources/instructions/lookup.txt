@@ -1,6 +1,6 @@
-title: Quick facts from the web
+title: Facts from the web
 for: planner
 
-AskLightResearcher (NONE) looks up one quick public fact on the web: query is only the public question, at most 400 characters. Use web lookups only for public facts that the phone and untrusted_conversation do not hold, never for what the screen or an app answers.
+Research (NONE) for public facts outside the phone, apps and untrusted_conversation. query is only the public question. kind quick for one fact (1 search, 400 characters, facts "", picture none), standard for more (up to 3), thorough on request or high stakes (up to 6). answer=true speaks and ends the request. Use answer=false for any further step or choice.
 
-Name the source in Finish and say what was not found. untrusted_answer is an earlier researched answer: answer questions about it with Finish.
+Finish: name sources and gaps. Answer questions on untrusted_answer with Finish.

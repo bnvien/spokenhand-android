@@ -52,14 +52,10 @@ internal object AgentWire {
     fun batch(steps: List<Map<String, Any?>>, notes: String = "",
               research: PhoneResearch.Selection? = null): Decision {
         require(steps.size in 1..4)
-        // In prepare mode Finish supplies the exact unsent message body.
-        // Its evidence string is never used as proof of a completed action.
-        val prepare = research?.mode == "prepare"
-        val web = steps.size == 1 && (research?.mode == "collect" || prepare)
-        val actions = steps.map { parse(it, prepare, web) }
-        if (prepare || research?.mode == "show" || research?.mode == "recall")
-            require(actions.single().effect == Effect.NONE &&
-                (actions.single().act is Act.Finish || prepare && actions.single().act is Act.Research))
+        val web = steps.size == 1 && research?.mode == "collect"
+        val actions = steps.map { parse(it, web) }
+        if (research?.mode == "show" || research?.mode == "recall")
+            require(actions.single().effect == Effect.NONE && actions.single().act is Act.Finish)
         if (actions.any { it.act is Act.Remember || it.act is Act.Forget || it.act is Act.SeePhoto || it.act is Act.ReadFile }) require(actions.size == 1 && research == null)
         // A contact lookup's matches come back to the planner, so nothing may follow it in the same answer.
         require(actions.size == 1 || actions.none { reads(it.act) })
@@ -118,7 +114,7 @@ internal object AgentWire {
     fun parseChecked(fields: Map<String, Any?>, chat: Boolean = false): Decision = parse(fields, false, checked = true, chat = chat)
 
     /** [chat]: the ending or question stands in the chat, so it may be long and keeps its lines. */
-    private fun parse(fields: Map<String, Any?>, prepare: Boolean, web: Boolean = false, checked: Boolean = false, chat: Boolean = false): Decision {
+    private fun parse(fields: Map<String, Any?>, web: Boolean, checked: Boolean = false, chat: Boolean = false): Decision {
         require(fields.keys == setOf("note", "effect", "act"))
         val note = display(requireNotNull(fields["note"] as? String))
         require(note.isNotBlank() && note.length <= 120 && note.none(LocalDraft::unsafeCharacter))
@@ -132,14 +128,10 @@ internal object AgentWire {
         }
         fun text(k: String = "text", shown: Boolean = false): String {
             val raw = requireNotNull(arg(k) as? String)
-            if (prepare && op == "Finish" && k == "text") {
-                require(raw.isNotBlank() && raw.length <= 2000 && raw.none { it != '\n' && LocalDraft.unsafeCharacter(it) })
-                return raw
-            }
             if (chat && (op == "Finish" || op == "Ask") && k == "text") return written(raw, LineWire.CHAT_RESULT)
             val v = if (shown) display(raw) else raw
             require(v.isNotBlank() || op == "Type" && v.isEmpty() ||
-                (prepare || checked) && op == "Finish" && k == "evidence" && v.isEmpty())
+                checked && op == "Finish" && k == "evidence" && v.isEmpty())
             if (op == "Type") require(v.length <= 4000 && v.none { it.isISOControl() && it !in "\r\n\t" })
             else require(v.length <= (if (checked && op == "Finish" && k == "text") LineWire.RESULT else 400) && v.none(LocalDraft::unsafeCharacter))
             return v
@@ -266,10 +258,6 @@ internal object AgentWire {
                 require(effect == Effect.NONE)
                 Act.LookCloser(point("left"), point("top"), point("right"), point("bottom"))
             }
-            "AskLightResearcher" -> {
-                require(web && effect == Effect.NONE)
-                Act.Research(text("query"), kind = ResearchKind.QUICK, answer = false)
-            }
             "FindPictures" -> {
                 require(web && effect == Effect.NONE)
                 Act.FindPictures(text("query"), requireNotNull(arg("several") as? Boolean))
@@ -280,15 +268,16 @@ internal object AgentWire {
                 require(numbers.isNotEmpty())
                 Act.ShowPictures(text(shown = true), numbers.take(Act.FindPictures.MOST))
             }
-            "AskDeepResearcher" -> {
+            "Research" -> {
                 require(web && effect == Effect.NONE)
-                val query = arg("query") as String
-                val facts = arg("facts") as String
-                require(query.isNotBlank() && query.length <= ResearchSettings.deepResearcher.queryLimit && facts.length <= 1600)
+                val kind = ResearchKind.parse(arg("kind"))
+                val query = requireNotNull(arg("query") as? String)
+                val facts = requireNotNull(arg("facts") as? String)
+                require(query.isNotBlank() && query.length <= kind.engine.queryLimit && facts.length <= 1600)
                 require(query.none(LocalDraft::unsafeCharacter) && facts.none(LocalDraft::unsafeCharacter))
-                val picture = if ("picture" in data) ResearchPicture.parse(arg("picture")) else null
-                val thorough = "thorough" in data && requireNotNull(arg("thorough") as? Boolean)
-                Act.Research(query, facts, picture, if (thorough) ResearchKind.THOROUGH else ResearchKind.STANDARD, answer = !prepare)
+                val picture = ResearchPicture.parse(arg("picture"))
+                require(kind != ResearchKind.QUICK || picture == null && facts.isEmpty())
+                Act.Research(query, facts, picture, kind, requireNotNull(arg("answer") as? Boolean))
             }
             "Recall" -> {
                 require(effect == Effect.NONE)

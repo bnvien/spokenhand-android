@@ -37,6 +37,7 @@ When all the owner says is hang up, goodbye, …
 ## What belongs where
 
 - **Anything about safety stays in the basics:** final steps and their warning, private fields and details, untrusted data, what must never be saved or looked up. A skill does not speak of these at all.
+- The basics cover all three kinds of `Research`. The research skill explains how to include background or a picture and how to show a previous answer with `ShowAnswer`.
 - A rule that a quick request needs stays in the basics too. A skill can cost a second question, about as long as one more step.
 - Who is meant by a relationship or nickname, and where a post goes out, is the skill `contacts`. That a message is announced, that it is a COMMIT and that the owner's words are copied exactly stays in the basics.
 - A skill holds the rules for one kind of request, and it stands alone: it may lean on the basics, never on another skill.

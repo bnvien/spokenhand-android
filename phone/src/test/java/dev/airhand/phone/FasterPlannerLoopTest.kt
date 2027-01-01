@@ -650,8 +650,97 @@ class FasterPlannerLoopTest {
     private fun researched(planner: Brain, book: PhoneResearch, lab: Hands = Lab(), goal: String = "How tall is it?") =
         AgentLoop(planner, lab, AccessWindow.agent({ time }) { true }, research = book).let { it to it.start(goal, "run") }
     private val fact = WebEvidence("330 metres", mapOf(java.net.URI("https://example.org/tower") to "Tower facts"))
-    private fun light(query: String) = step("""{"op":"AskLightResearcher","query":"$query"}""")
-    private fun deep(answer: Boolean) = step("""{"op":"AskDeepResearcher","query":"Compare them","facts":"","picture":"none","thorough":false,"answer":$answer}""")
+    private fun light(query: String) = step("""{"op":"Research","query":"$query","facts":"","picture":"none","kind":"quick","answer":false}""")
+    private fun deep(answer: Boolean) = step("""{"op":"Research","query":"Compare them","facts":"","picture":"none","kind":"standard","answer":$answer}""")
+
+    private fun lookup(kind: ResearchKind, direct: Boolean) = answer(step(
+        """{"op":"Research","query":"Height of the tower","facts":"","picture":"none","kind":"${kind.wire}","answer":$direct}"""))
+
+    @Test fun everyKindCanAnswerOrReturnItsFindings() {
+        for (kind in ResearchKind.entries) for (direct in listOf(true, false)) {
+            val planner = Planner(lookup(kind, direct), answer(finish("Added to the comparison.", "x")))
+            val spoken = "The tower is 330 metres tall, says Tower Facts."
+            val full = if (kind == ResearchKind.QUICK) spoken else "$spoken That includes the antenna."
+            val (loop, result) = researched(planner, PhoneResearch(search = { step, _, _ ->
+                assertEquals(Act.Research("Height of the tower", kind = kind, answer = direct), step)
+                fact.copy(text = full, draft = if (step.detailed) DeepResearcherDraft(spoken, full, false) else null)
+            }))
+            assertEquals(AgentState.FINISH, result.state)
+            assertEquals(if (direct) 1 else 2, planner.asked.size)
+            if (!direct) {
+                assertTrue(full in LineWire.research(planner.asked.last()).toString())
+                assertEquals("Added to the comparison.", result.spoken)
+                continue
+            }
+            assertEquals(spoken, result.spoken)
+            assertFalse(result.quiet)
+            assertEquals(full, result.fullAnswer)
+            val heard = mutableListOf<String>()
+            ResearchSpeech.live(VoiceOutcome(VoiceOutcome.DONE + result.spoken, fullAnswer = result.fullAnswer)) { words, say -> if (say) heard += words }
+            assertTrue(spoken in heard.single())
+            val saved = checkNotNull(loop.releasedResearch)
+            assertEquals(fact.links.keys.toList(), saved.card?.citations)
+            val follow = Planner(answer(finish("In metres.", "x")))
+            val (next, _) = researched(follow, PhoneResearch(saved), goal = "Which units?")
+            assertEquals(full, LineWire.research(follow.asked.single())?.get("untrusted_answer"))
+            val (_, shown) = researched(Planner(answer(step("""{"op":"ShowAnswer"}"""))), PhoneResearch(next.releasedResearch), goal = "Show it")
+            assertSame(saved.card, shown.detail)
+        }
+    }
+
+    @Test fun everyKindReturnsFailuresAndUnusableSearchesToThePlanner() {
+        for (kind in ResearchKind.entries) for (direct in listOf(true, false)) {
+            val draft = if (kind == ResearchKind.QUICK) null else DeepResearcherDraft(fact.text, fact.text, false)
+            for (problem in listOf("failure", "nothing", "empty", "unsupported", "no source", "no citation", "no summary")) {
+                val planner = Planner(lookup(kind, direct), answer(finish("I can check another way.", "x")))
+                val (_, result) = researched(planner, PhoneResearch(search = { _, _, _ ->
+                    when (problem) {
+                        "failure" -> throw java.io.IOException()
+                        "nothing" -> null
+                        "empty" -> fact.copy(text = " ", draft = draft)
+                        "unsupported" -> fact.copy(text = "?", draft = draft)
+                        "no source" -> fact.copy(links = emptyMap(), draft = draft)
+                        "no citation" -> fact.copy(inline = false, draft = draft)
+                        else -> if (draft == null) fact.copy(text = "https://example.org/tower")
+                            else fact.copy(draft = DeepResearcherDraft(" ", fact.text, false))
+                    }
+                }))
+                assertEquals("$kind $direct $problem", "I can check another way.", result.spoken)
+                assertEquals(2, planner.asked.size)
+                assertTrue(planner.histories[1].single().decision.act is Act.Research)
+                assertNull(result.fullAnswer)
+            }
+        }
+    }
+
+    @Test fun stopAndNewWordsDiscardLateResultsOfEveryKind() {
+        for (kind in ResearchKind.entries) for (direct in listOf(true, false)) for (stop in listOf(true, false)) {
+            val planner = Planner(lookup(kind, direct), answer(finish("Changed", "Home")))
+            lateinit var loop: AgentLoop
+            var disconnected = false
+            val book = PhoneResearch(search = { step, access, _ ->
+                access.bind { disconnected = true }
+                if (stop) loop.stop() else assertTrue(loop.liveFollowUp("Never mind the tower"))
+                fact.copy(draft = if (step.detailed) DeepResearcherDraft(fact.text, fact.text, false) else null)
+            })
+            loop = AgentLoop(planner, Lab(), AccessWindow.agent({ time }) { true }, research = book,
+                liveRouter = LiveFollowUp { _, _, _ -> LiveFollowUp.Intent.CORRECT })
+            val result = loop.start("How tall?", "run")
+            assertTrue(disconnected)
+            if (stop) assertEquals(AgentState.STOPPED, result.state) else assertEquals("Changed", result.summary)
+            assertNull(result.fullAnswer)
+            assertNull(loop.releasedResearch?.card)
+        }
+    }
+
+    @Test fun aGoodbyeNeedsThePlannerToFinishAfterTheFact() {
+        val end = step("""{"op":"Finish","text":"330 metres, says Tower facts.","announce":true,"evidence":"","end_call":true}""")
+        val planner = Planner(lookup(ResearchKind.QUICK, false), answer(end))
+        val (_, result) = researched(planner, PhoneResearch(search = { _, _, _ -> fact }), goal = "How tall is the tower and goodbye")
+        assertTrue("330 metres" in LineWire.research(planner.asked.last()).toString())
+        assertTrue(result.endCall)
+        assertEquals("330 metres, says Tower facts.", result.spoken)
+    }
 
     /** The planner asks the web itself, goes on with the finding, and the answer keeps its sources. */
     @Test fun aWebQuestionIsLookedUpAndAnsweredWithItsSource() {

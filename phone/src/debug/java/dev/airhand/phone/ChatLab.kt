@@ -271,8 +271,8 @@ internal object ChatLab {
         val end = android.os.SystemClock.elapsedRealtime() + if ("until told" in step.query) 120_000 else if ("slow" in step.query) 25_000 else if (step is Act.FindPictures) 2_500 else 6_000
         while (permit.active() && !found && android.os.SystemClock.elapsedRealtime() < end) Thread.sleep(100); CallLab.log("search ends")
         if (step is Act.FindPictures) finds(step)
-        else if (step.detailed) WebEvidence(REPORT, emptyMap(), draft = DeepResearcherDraft("Three lamps suit your desk. The whole answer is longer.", REPORT, false, emptyList()))
-        else WebEvidence("The capital of France is Paris.", mapOf(java.net.URI("https://example.org/atlas") to "Lab atlas"))
+        else if (step.detailed) WebEvidence(REPORT, emptyMap(), draft = DeepResearcherDraft("Three lamps suit your desk. The whole answer is longer.", REPORT, false, emptyList()), searched = false)
+        else WebEvidence(if (step.answer) "Paris, according to the lab atlas." else "The capital of France is Paris.", mapOf(java.net.URI("https://example.org/atlas") to "Lab atlas"))
     }
 
     // ---- Pictures from the web. The search is scripted. An address of 93.184.215.14 is answered here, any other by the web.
@@ -343,6 +343,13 @@ internal object ChatLab {
                 following = listOf(Decision(Act.Finish("I’d take the Harlow Arc 5 from Nordlicht, 49 credits with delivery.", ""), "Answering")))
             "put" -> Decision(Act.PutInChat(NAMES), "Writing", following = listOf(stored))
             "whole" -> Decision(Act.PutInChat("", whole = true), "Writing", following = listOf(stored))
+            "redisplay" -> LineWire.decode("""{"steps":[{"note":"Showing the answer","effect":"NONE","act":{"op":"ShowAnswer"}}],"notes":""}""", view)
+            "atlas" -> {
+                val end = Goodbye.mentioned(asked)
+                if (n == 1) LineWire.decode("""{"skills":[],"steps":[{"note":"Checking the atlas","effect":"NONE","act":{"op":"Research","query":"look up the capital of France","facts":"","picture":"none","kind":"quick","answer":${!end}}}],"notes":""}""", view)
+                else if (end && "Paris" in view.research.toString()) Decision(Act.Finish("Paris, says the atlas.", "", endCall = true), "Answering")
+                else say("No result")
+            }
             "deep" -> if (n == 1) Decision(Act.Research(asked, ""), "Looking it up", research = PhoneResearch.Selection("collect", "", emptyList())) else say("Done")
             "wish" -> if (history.isEmpty()) Decision(Act.OpenApp("Clock"), "Opening Clock") else say("I can open Clock for you in a call.")
             "insist" -> Decision(Act.OpenApp("Clock"), "Opening Clock")
