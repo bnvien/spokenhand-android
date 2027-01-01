@@ -624,6 +624,8 @@ internal class PlannerLine(
                 if (problem.status in setOf(401, 403, 429)) throw provider.refusal(problem.status)
             }
             note(if (refused?.busy == true) Event.BUSY else Event.LOST, clock() - began)
+            val why = when { late -> "silence"; refused != null -> "refused"; problem is java.io.IOException || problem is Blocked -> "connection"; else -> "answer" }
+            runCatching { TimingLog.i("AirhandTiming", "Planner line lost why=$why") }
             throw Lost(stale = refused?.gone == true || reused && idle >= STALE_MS && !heard && !late && !closed, busy = refused?.busy == true)
         } finally {
             used = clock()
