@@ -91,8 +91,9 @@ class SwipeActivity : Activity() {
             }
             setOnTouchListener(Pad { Log.i("LabSwipe", "finger") })
         })
-        // A pager around the feed it shows, both as large as the page. "stack-finger" offers no scroll action of its own.
-        if (scene().startsWith("stack")) return setContentView((if (scene() == "stack-menu") Menu() else FrameLayout(this)).apply { addView(HorizontalScrollView(context).apply {
+        // A pager around the feed it shows, both as large as the page. "stack-finger" offers no scroll action of its own,
+        // "-offer" always offers both page actions and refuses the one that leads past an end.
+        if (scene().startsWith("stack")) return setContentView((if (scene().startsWith("stack-menu")) Menu() else FrameLayout(this)).apply { addView(HorizontalScrollView(context).apply {
             val wide = resources.displayMetrics.widthPixels
             addView(LinearLayout(context).apply {
                 for (name in listOf("Home story", "Friends story")) addView(ScrollView(context).apply {
@@ -109,6 +110,20 @@ class SwipeActivity : Activity() {
                     super.onInitializeAccessibilityNodeInfo(host, info)
                     for (a in listOf(AccessibilityAction.ACTION_SCROLL_FORWARD, AccessibilityAction.ACTION_SCROLL_BACKWARD, AccessibilityAction.ACTION_SCROLL_LEFT,
                         AccessibilityAction.ACTION_SCROLL_RIGHT, AccessibilityAction.ACTION_PAGE_LEFT, AccessibilityAction.ACTION_PAGE_RIGHT)) info.removeAction(a)
+                }
+            }
+            if (scene().endsWith("-offer")) accessibilityDelegate = object : View.AccessibilityDelegate() {
+                private val pages = listOf(AccessibilityAction.ACTION_PAGE_LEFT, AccessibilityAction.ACTION_PAGE_RIGHT)
+                override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
+                    super.onInitializeAccessibilityNodeInfo(host, info)
+                    pages.forEach(info::addAction)
+                }
+                override fun performAccessibilityAction(host: View, action: Int, args: Bundle?): Boolean {
+                    if (pages.none { it.id == action }) return super.performAccessibilityAction(host, action, args)
+                    val next = if (action == pages[1].id) 1 else 0
+                    if (next == at) { Log.i("LabSwipe", "refused"); return false }
+                    smoothScrollTo(next * wide, 0)
+                    return true
                 }
             }
         }) })

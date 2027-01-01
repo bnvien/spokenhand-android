@@ -114,6 +114,16 @@ class SidewaysFingerTest {
         assertFalse(Scrolling.nested(null, clips))
     }
 
+    /** A pager that offers its page action on its first page and refuses it there left "swipe right" without any effect. */
+    @Test fun aFingerFollowsARefusedPageActionOnly() {
+        assertTrue(Scrolling.fingerToo(turn = true, nested = false, final = false, answered = 70))
+        assertFalse("taken or never asked", Scrolling.fingerToo(turn = true, nested = false, final = false, answered = null))
+        assertFalse("the list around it would move", Scrolling.fingerToo(turn = true, nested = true, final = false, answered = 70))
+        assertFalse("a final step", Scrolling.fingerToo(turn = true, nested = false, final = true, answered = 70))
+        assertFalse("the finger was held back before the action", Scrolling.fingerToo(turn = false, nested = false, final = false, answered = 70))
+        assertFalse("silence is no refusal", Scrolling.fingerToo(turn = true, nested = false, final = false, answered = 5_000))
+    }
+
     @Test fun atItsEndAListInsideAnotherIsNotSwiped() {
         val inner = gallery(photos(3), actions = setOf("backward"))
         val pager = RawNode("ViewPager", scrollable = true, scrollActions = setOf("forward"), bounds = listOf(0, 0, 1080, 2000), children = listOf(inner))

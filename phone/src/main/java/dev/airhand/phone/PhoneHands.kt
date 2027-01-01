@@ -1916,15 +1916,18 @@ internal class PhoneHands(
                                 "page-left" -> AccessibilityAction.ACTION_PAGE_LEFT; "page-right" -> AccessibilityAction.ACTION_PAGE_RIGHT
                                 "forward" -> AccessibilityAction.ACTION_SCROLL_FORWARD; else -> AccessibilityAction.ACTION_SCROLL_BACKWARD
                             }.id
+                            var refused: Long? = null
                             node != null && node.actionList.any { it.id == id } && dispatch {
                                 val started = SystemClock.uptimeMillis()
                                 node.performAction(id).also { accepted ->
+                                    if (!accepted) refused = SystemClock.uptimeMillis() - started
                                     if (accepted) runCatching {
                                         ScrollMotion.action(plan.node.bounds, act.direction,
                                             (48 * service.resources.displayMetrics.density).toInt(), started)?.let(onScroll)
                                     }
                                 }
-                            }.also { if (sideways) sidewaysLog("action", why) } || !sideways &&
+                            }.also { if (sideways) sidewaysLog("action", why) } ||
+                                Scrolling.fingerToo(turn, inner, finalStep, refused) && finger(plan.node).also { sidewaysLog("finger", if (it) "list" else held?.word ?: "refused") } || !sideways &&
                                 swipe(if (plan.node === source) item.area else area(plan.node.bounds), act.direction, taps, pane, confined = confined, over = fresh)
                         }
                         is Scrolling.Plan.Swipe -> swipe(if (plan.bounds == source.bounds) item.area else area(plan.bounds), act.direction, taps, pane, confined = confined, over = fresh)

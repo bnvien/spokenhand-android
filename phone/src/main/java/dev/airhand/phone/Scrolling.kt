@@ -215,6 +215,15 @@ internal object Scrolling {
         plan.node.collection?.first == 1 && knownAxis(plan.node) == Axis.HORIZONTAL
 
     /**
+     * Whether a finger may follow a page action that the app answered with no after [answered] ms (null: it took it, or was never asked).
+     * Such a pager still offers the action on its first page, where a finger opens the side menu around it. In a [nested] list the
+     * finger would move the list around it. Android also says no when an app is silent for seconds, and then the page may yet turn.
+     */
+    fun fingerToo(turn: Boolean, nested: Boolean, final: Boolean, answered: Long?) =
+        turn && !nested && !final && answered != null && answered < SILENT_MS
+    private const val SILENT_MS = 2_000L
+
+    /**
      * Whether a finger swipe on [n] would move a list around it instead: [n] reports that it can go back the other way
      * but not further this way, and something around it moves sideways as well.
      */
