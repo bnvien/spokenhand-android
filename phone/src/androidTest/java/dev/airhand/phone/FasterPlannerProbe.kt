@@ -454,11 +454,11 @@ internal class FasterPlannerProbe(private val host: Instrumentation, private val
         // What the researcher found, written out beforehand: the lab's own products are in no real test.
         script.optString("findings").takeIf { it.isNotEmpty() }?.let { told ->
             PhoneService.testSearch = { step, scope, _ ->
-                val end = SystemClock.elapsedRealtime() + if (step is Act.AskDeepResearcher) 6_000 else 2_000
+                val end = SystemClock.elapsedRealtime() + if (step.detailed) 6_000 else 2_000
                 while (scope.active() && SystemClock.elapsedRealtime() < end) Thread.sleep(50)
-                mark("RESEARCH", "deep" to (step is Act.AskDeepResearcher), "query" to step.query)
+                mark("RESEARCH", "deep" to step.detailed, "query" to step.query)
                 val from = mapOf(java.net.URI("https://example.org/tests") to "example.org")
-                if (step is Act.AskDeepResearcher) WebEvidence(told, from, draft = DeepResearcherDraft("The findings.", told, false)) else WebEvidence("Nothing more was found.", from)
+                if (step.detailed) WebEvidence(told, from, draft = DeepResearcherDraft("The findings.", told, false)) else WebEvidence("Nothing more was found.", from)
             }
         }
         if (script.optBoolean("typed")) return typed(said)

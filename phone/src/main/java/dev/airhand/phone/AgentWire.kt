@@ -59,7 +59,7 @@ internal object AgentWire {
         val actions = steps.map { parse(it, prepare, web) }
         if (prepare || research?.mode == "show" || research?.mode == "recall")
             require(actions.single().effect == Effect.NONE &&
-                (actions.single().act is Act.Finish || prepare && actions.single().act is Act.AskDeepResearcher))
+                (actions.single().act is Act.Finish || prepare && actions.single().act is Act.Research))
         if (actions.any { it.act is Act.Remember || it.act is Act.Forget || it.act is Act.SeePhoto || it.act is Act.ReadFile }) require(actions.size == 1 && research == null)
         // A contact lookup's matches come back to the planner, so nothing may follow it in the same answer.
         require(actions.size == 1 || actions.none { reads(it.act) })
@@ -268,7 +268,7 @@ internal object AgentWire {
             }
             "AskLightResearcher" -> {
                 require(web && effect == Effect.NONE)
-                Act.AskLightResearcher(text("query"))
+                Act.Research(text("query"), kind = ResearchKind.QUICK, answer = false)
             }
             "FindPictures" -> {
                 require(web && effect == Effect.NONE)
@@ -288,7 +288,7 @@ internal object AgentWire {
                 require(query.none(LocalDraft::unsafeCharacter) && facts.none(LocalDraft::unsafeCharacter))
                 val picture = if ("picture" in data) ResearchPicture.parse(arg("picture")) else null
                 val thorough = "thorough" in data && requireNotNull(arg("thorough") as? Boolean)
-                Act.AskDeepResearcher(query, facts, picture, thorough)
+                Act.Research(query, facts, picture, if (thorough) ResearchKind.THOROUGH else ResearchKind.STANDARD, answer = !prepare)
             }
             "Recall" -> {
                 require(effect == Effect.NONE)

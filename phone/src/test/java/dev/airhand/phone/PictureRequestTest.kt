@@ -188,7 +188,7 @@ class PictureRequestTest {
     }
 
     @Test fun onlyASearchForPicturesAsksForThem() {
-        val facts = EngineJson.read(HostedSearch.request(Act.AskLightResearcher("Weight of the Pebble lamp"), ResearchSettings.pictures))!!
+        val facts = EngineJson.read(HostedSearch.request(Act.Research("Weight of the Pebble lamp", kind = ResearchKind.QUICK, answer = false), ResearchSettings.pictures))!!
         assertFalse("image" in facts.toString())
         val ask = EngineJson.read(HostedSearch.request(Act.FindPictures("Pebble lamp in white")))!!
         val tool = (ask["tools"] as List<*>).single() as Map<*, *>

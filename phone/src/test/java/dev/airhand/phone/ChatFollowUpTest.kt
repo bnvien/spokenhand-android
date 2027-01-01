@@ -92,7 +92,7 @@ class ChatFollowUpTest {
 
     @Test fun aSearchTellsItsNoteBeforeItBegins() {
         val told = mutableListOf<String>()
-        val brain = Script(listOf(Decision(Act.AskLightResearcher("lamps"), "Comparing the lamps", research = PhoneResearch.Selection("collect", "", emptyList())),
+        val brain = Script(listOf(Decision(Act.Research("lamps", kind = ResearchKind.QUICK, answer = false), "Comparing the lamps", research = PhoneResearch.Selection("collect", "", emptyList())),
             Decision(Act.Finish("Two", ""), "Answering", research = PhoneResearch.Selection("collect", "", emptyList()))))
         val research = PhoneResearch(search = { _, _, _ -> told += "search"; WebEvidence("Two lamps.", mapOf(java.net.URI("https://example.org/lamps") to "Lamp guide")) })
         val result = AgentLoop(brain, ChatHands(item("Lamps?")), permit(), research = research, onLookup = { told += it }).start("Lamps?", "run")

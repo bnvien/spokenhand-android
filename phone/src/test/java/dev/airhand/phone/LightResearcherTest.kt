@@ -22,7 +22,7 @@ class LightResearcherTest {
     private var observed: Map<String, Any?>? = null
     private fun session(search: (AccessWindow) -> WebEvidence?): AgentLoop {
         val book = PhoneResearch(search = { actual, access, _ ->
-            assertEquals(Act.AskLightResearcher(query), actual)
+            assertEquals(Act.Research(query, kind = ResearchKind.QUICK, answer = false), actual)
             search(access)
         })
         val planner = object : Brain {
@@ -52,7 +52,7 @@ class LightResearcherTest {
         assertEquals(listOf("op", "query"), search["required"])
         assertEquals(false, search["additionalProperties"])
         val step = AgentWire.batch(listOf(call), research = selected)
-        assertEquals(Act.AskLightResearcher(query), step.act)
+        assertEquals(Act.Research(query, kind = ResearchKind.QUICK, answer = false), step.act)
         assertFalse(query in step.toString())
         assertThrows(IllegalArgumentException::class.java) { AgentWire.parse(call) }
         assertThrows(IllegalArgumentException::class.java) { AgentWire.batch(listOf(call)) }
@@ -136,7 +136,7 @@ class LightResearcherTest {
             source
         })
         book.observe(view, selected, 98)
-        val status = book.lookup(Act.AskLightResearcher(query), 110, permit) { current }
+        val status = book.lookup(Act.Research(query, kind = ResearchKind.QUICK, answer = false), 110, permit) { current }
         assertTrue("cancelled" in status)
         assertEquals(113, book.limit)
         assertEquals(1, book.sourceCount)
@@ -147,7 +147,7 @@ class LightResearcherTest {
         val book = PhoneResearch(search = { _, _, _ -> throw AssertionError("Unexpected call") })
         book.observe(view, selected, 1)
         permit.close()
-        assertTrue("cancelled" in book.lookup(Act.AskLightResearcher(query), 2, permit) { true })
+        assertTrue("cancelled" in book.lookup(Act.Research(query, kind = ResearchKind.QUICK, answer = false), 2, permit) { true })
         assertNull(book.context()["untrusted_web"])
     }
 
@@ -155,11 +155,11 @@ class LightResearcherTest {
         var result = source
         val book = PhoneResearch(search = { _, _, _ -> result })
         book.observe(view, selected.copy(source = query), 99)
-        book.lookup(Act.AskLightResearcher(query), 100, permit) { true }
+        book.lookup(Act.Research(query, kind = ResearchKind.QUICK, answer = false), 100, permit) { true }
         assertEquals(2, book.sourceCount)
         assertEquals(115, book.limit)
         result = source.copy(text = "x".repeat(1600))
-        assertTrue("exceeded" in book.lookup(Act.AskLightResearcher(query), 110, permit) { true })
+        assertTrue("exceeded" in book.lookup(Act.Research(query, kind = ResearchKind.QUICK, answer = false), 110, permit) { true })
         assertEquals(2, book.sourceCount)
         assertNull(book.context()["untrusted_web"])
         assertEquals(115, book.limit)
@@ -177,10 +177,10 @@ class LightResearcherTest {
         assertEquals("source_limit", assertThrows(PhoneResearch.Rejected::class.java) {
             book.observe(view, selected, 17)
         }.reason)
-        for (i in 1..4) assertTrue("saved" in book.lookup(Act.AskLightResearcher("spec $i"), 17 + i, permit) { true })
-        assertTrue("limit" in book.lookup(Act.AskLightResearcher("extra"), 22, permit) { true })
+        for (i in 1..4) assertTrue("saved" in book.lookup(Act.Research("spec $i", kind = ResearchKind.QUICK, answer = false), 17 + i, permit) { true })
+        assertTrue("limit" in book.lookup(Act.Research("extra", kind = ResearchKind.QUICK, answer = false), 22, permit) { true })
         assertEquals(4, calls)
-        assertTrue("saved" in book.lookup(Act.AskLightResearcher("spec 1"), 23, permit) { true })
+        assertTrue("saved" in book.lookup(Act.Research("spec 1", kind = ResearchKind.QUICK, answer = false), 23, permit) { true })
         assertEquals(20, book.sourceCount)
         val quotes = (book.context()["untrusted_sources"] as List<*>).map { it.toString() } +
             book.context()["untrusted_web"].toString()
@@ -191,11 +191,11 @@ class LightResearcherTest {
 
     @Test fun anAnswerThatEndsTheRequestNeedsNoPlaceAmongTheSources() {
         val deep = WebEvidence("Tall lamps are safe.", emptyMap(), false, DeepResearcherDraft("Yes.", "Tall lamps are safe.", false))
-        val book = PhoneResearch(search = { q, _, _ -> if (q is Act.AskDeepResearcher) deep else source.copy(text = q.query) })
+        val book = PhoneResearch(search = { q, _, _ -> if (q.detailed) deep else source.copy(text = q.query) })
         book.observe(view, selected, 1)
-        for (i in 1..4) assertTrue("saved" in book.lookup(Act.AskLightResearcher("spec $i"), 1 + i, permit) { true })
-        assertTrue("limit" in book.lookup(Act.AskDeepResearcher("Are they safe?"), 6, permit, forDraft = true) { true })
-        book.lookup(Act.AskDeepResearcher("Are they safe?"), 7, permit) { true }
+        for (i in 1..4) assertTrue("saved" in book.lookup(Act.Research("spec $i", kind = ResearchKind.QUICK, answer = false), 1 + i, permit) { true })
+        assertTrue("limit" in book.lookup(Act.Research("Are they safe?", answer = false), 6, permit) { true })
+        book.lookup(Act.Research("Are they safe?"), 7, permit) { true }
         assertTrue(book.hasAnswer)
     }
 
@@ -203,7 +203,7 @@ class LightResearcherTest {
         for ((text, answers) in listOf("Tall lamps are safe. ".repeat(240) to 2, "箱の数が大切です。".repeat(333) to 1)) {
             val book = PhoneResearch(search = { q, _, _ -> WebEvidence(q.query + text, emptyMap(), false, DeepResearcherDraft("Yes.", q.query + text, false)) })
             book.observe(view, selected, 1)
-            for (i in 1..answers) assertTrue("$i", "Findings saved" in book.lookup(Act.AskDeepResearcher("question $i"), 1 + i, permit, forDraft = true) { true })
+            for (i in 1..answers) assertTrue("$i", "Findings saved" in book.lookup(Act.Research("question $i", answer = false), 1 + i, permit) { true })
             val kept = book.context().let { (it["untrusted_sources"] as? List<*>).orEmpty().map(Any?::toString) + it["untrusted_web"].toString() }
             for (i in 1..answers) assertTrue("$i of $answers: ${kept.map { it.take(60) + it.length }}", kept.any { "question $i" in it })
             assertTrue("${EngineJson.write(kept).toByteArray().size}", EngineJson.write(kept).toByteArray().size <= 9_100)
@@ -214,7 +214,7 @@ class LightResearcherTest {
         val book = PhoneResearch(search = { _, _, _ -> source.copy(text = "x".repeat(800)) })
         for (i in 1..2) book.observe(view.copy(items = listOf(view.items.first().copy(text = "界".repeat(1430)))),
             selected.copy(source = "listing $i"), i)
-        assertTrue("exceeded" in book.lookup(Act.AskLightResearcher(query), 26, permit) { true })
+        assertTrue("exceeded" in book.lookup(Act.Research(query, kind = ResearchKind.QUICK, answer = false), 26, permit) { true })
         assertEquals(2, book.sourceCount)
         assertEquals(AgentLoop.MAX_DECISIONS, book.limit)
         book.observe(view, selected, 96)

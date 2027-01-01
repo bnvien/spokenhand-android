@@ -311,7 +311,7 @@ class SkillsTest {
             val link = Link(answer(skills = listOf("shopping", "research")), answer(ask))
             val brain = line(profile, link).Request()
             val decision = brain.ask()
-            assertEquals("Desk lamps for reading", (decision.act as Act.AskDeepResearcher).query)
+            assertEquals("Desk lamps for reading", (decision.act as Act.Research).query)
             // The findings come back to the planner, and the request goes on.
             assertEquals("prepare", decision.research?.mode)
             assertEquals(2, link.packets.size)
@@ -453,7 +453,7 @@ class SkillsTest {
         // A step whose skill is closed still brings the skill, if its rules are not there yet.
         val research = step("""{"op":"AskDeepResearcher","query":"Tides","facts":"","picture":"none","thorough":false,"answer":true}""")
         val closed = Link(answer(research), answer(research))
-        assertTrue(line(companies[1], closed).Request().ask().act is Act.AskDeepResearcher)
+        assertTrue(line(companies[1], closed).Request().ask().act is Act.Research)
         assertTrue(told("research") in closed.rules(1).single())
         // Those that stand there do not count against the four, and what the phone opens comes as before.
         val names = listOf("memory", "copying", "pictures", "chat")

@@ -31,7 +31,7 @@ class ResearchOverAPrivatePageTest {
             asked += act; pictures += picture; sentAlong += act.toString() + HostedSearch.request(act); found })).start("How high is the tower?", "one")
     }
     private fun collect(vararg refs: Int) = PhoneResearch.Selection("collect", if (refs.isEmpty()) "" else "Lab Bank", refs.toList())
-    private val light = Decision(Act.AskLightResearcher("height of the tower"), "Looking it up", research = collect())
+    private val light = Decision(Act.Research("height of the tower", kind = ResearchKind.QUICK, answer = false), "Looking it up", research = collect())
     private val end = Decision(Act.Finish("It is 330 metres high.", ""), "Done", research = collect())
 
     @Test fun itRunsAndIsAnswered() {
@@ -58,7 +58,7 @@ class ResearchOverAPrivatePageTest {
         assertEquals(AgentState.UNVERIFIED, words.go().state)
         assertTrue(words.asked.isEmpty())
         for (page in pages.values) {
-            val picture = Run(page, Decision(Act.AskDeepResearcher("What is this?", "", ResearchPicture()), "Asking", research = collect()))
+            val picture = Run(page, Decision(Act.Research("What is this?", "", ResearchPicture()), "Asking", research = collect()))
             picture.go()
             assertTrue(picture.asked.isEmpty())
             assertTrue(picture.results.toString(), "No search was sent." in picture.results.first())

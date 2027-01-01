@@ -138,7 +138,7 @@ class CallScreenTest {
     }
 
     @Test fun onlyWhatNeedsNothingOfThePhoneIsAllowed() {
-        for (act in listOf(Act.Finish("Hi", ""), Act.Ask("Which one?"), Act.GiveUp("No"), Act.AskLightResearcher("q"), Act.AskDeepResearcher("q")))
+        for (act in listOf(Act.Finish("Hi", ""), Act.Ask("Which one?"), Act.GiveUp("No"), Act.Research("q", kind = ResearchKind.QUICK, answer = false), Act.Research("q")))
             assertTrue("$act", CallScreen.allows(act))
         for (act in listOf(Act.Wait, Act.Back, Act.Lock, Act.SeePhoto("m1"), Act.Finish("Hi", "", photo = "m1"), Act.Ask("Who is your wife?", "wife"),
             Act.FindContact("Ana"), Act.ReadNotices("", "", 0), Act.Forget(listOf("m1"), "forget it"), Act.LookCloser(0, 0, 10, 10), Act.TapAt(1, 1)))
@@ -193,7 +193,7 @@ class CallScreenTest {
             found
         })
         val planner = Planner { n, view, _ ->
-            if (n == 1) Decision(Act.AskLightResearcher("capital of France"), "Looking it up", research = PhoneResearch.Selection("collect", "", emptyList()))
+            if (n == 1) Decision(Act.Research("capital of France", kind = ResearchKind.QUICK, answer = false), "Looking it up", research = PhoneResearch.Selection("collect", "", emptyList()))
             else { assertTrue(view.dark); assertTrue("Paris." in "${view.research?.get("untrusted_web")}"); Decision(Act.Finish("Paris, says Atlas.", ""), "Answering") }
         }
         running = loop(planner, Phone(), research)
@@ -213,7 +213,7 @@ class CallScreenTest {
         val planner = Planner { n, view, history ->
             when (n) {
                 1 -> Decision(Act.Tap(1), "Tapping")
-                2 -> Decision(Act.AskLightResearcher("capital of France"), "Looking it up", research = PhoneResearch.Selection("collect", "", emptyList()))
+                2 -> Decision(Act.Research("capital of France", kind = ResearchKind.QUICK, answer = false), "Looking it up", research = PhoneResearch.Selection("collect", "", emptyList()))
                 3 -> { assertFalse(view.dark); Decision(Act.Type(2, "Paris"), "Typing") }
                 else -> { assertEquals(CallScreen.PARKED, history.last().result.substringBefore(" Screen seen")); Decision(Act.Finish("It is Paris.", ""), "Answering") }
             }

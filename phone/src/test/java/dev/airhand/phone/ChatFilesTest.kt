@@ -145,7 +145,7 @@ class ChatFilesTest {
         val q = checkNotNull(saved.quote)
         val thread = SessionTranscript({ 0 }, { 0 })
         thread.chat(saved.key, true, "[replying to ${q.who}: “${q.text}”] ${saved.text}", private = ChatScreen.private(saved, of = chat::item))
-        val packet = HostedSearch.request(Act.AskDeepResearcher("What is a kite?"), conversation = thread.researchBlock())
+        val packet = HostedSearch.request(Act.Research("What is a kite?"), conversation = thread.researchBlock())
         assertFalse("The research request includes the private quotation", packet.contains(answer.text))
     }
 

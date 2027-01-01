@@ -453,7 +453,7 @@ class ChatStoreTest {
             t.chat(row.key, row.owner, row.text, private = ChatScreen.private(row, of = chat::item))
         }
         assertEquals(3, t.size())
-        val packet = HostedSearch.request(Act.AskDeepResearcher("What is a kite?"), conversation = t.researchBlock())
+        val packet = HostedSearch.request(Act.Research("What is a kite?"), conversation = t.researchBlock())
         assertFalse("hyacinth" in packet)
         assertFalse("Old answer included in the research request", "marigold" in packet)
     }

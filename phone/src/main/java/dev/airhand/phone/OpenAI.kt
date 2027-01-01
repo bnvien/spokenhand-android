@@ -105,12 +105,12 @@ internal class OpenAI(private val vault: DeviceKey, private val network: NextNet
         var speed = engine.tier
         var result = HostedSearch.Result.FAILED
         try {
-            if (!engine.web && step !is Act.AskDeepResearcher) {
+            if (!engine.web && !step.detailed) {
                 result = HostedSearch.Result.TOOL
                 return null
             }
-            fun upload(at: SearchEngine) = HostedSearch.Upload(step, attachment, conversation = conversation.takeIf { step is Act.AskDeepResearcher }, engine = at) { picture ->
-                val selection = requireNotNull((step as? Act.AskDeepResearcher)?.picture)
+            fun upload(at: SearchEngine) = HostedSearch.Upload(step, attachment, conversation = conversation.takeIf { step.detailed }, engine = at) { picture ->
+                val selection = requireNotNull((step as? Act.Research)?.picture)
                 require(Pictures.allowed && picture.size in 1..selection.maxBytes)
                 val info = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                 BitmapFactory.decodeByteArray(picture, 0, picture.size, info)
@@ -130,7 +130,7 @@ internal class OpenAI(private val vault: DeviceKey, private val network: NextNet
                 var packet = first
                 while (true) {
                     // Its own reader and times, so nothing the lost answer had begun can reach this one.
-                    val reader = if (step is Act.AskDeepResearcher) DeepResearcher.Stream(engine, progress = progress) else null
+                    val reader = if (step.detailed) DeepResearcher.Stream(engine, progress = progress) else null
                     val answer = if (engine.model.slot == KeySlot.ANTHROPIC) ClaudeSearch.Reader(reader) else null
                     stream = reader
                     claude = answer

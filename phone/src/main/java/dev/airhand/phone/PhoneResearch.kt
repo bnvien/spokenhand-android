@@ -36,8 +36,8 @@ internal class PhoneResearch(
     var released: ResearchRecord? = null
         private set
 
-    private var deep: WebEvidence? = null
-    val hasAnswer get() = deep != null
+    private var direct: WebEvidence? = null
+    val hasAnswer get() = direct != null
     private var detailed: String? = null
     /** The newest whole answer of a researcher, word for word: this request's, or the one before it. */
     fun whole(): String? = detailed ?: previous?.answer
@@ -88,7 +88,7 @@ internal class PhoneResearch(
 
     // A correction can retain evidence, but the old answer must never be released.
     fun invalidateAnswer() {
-        deep = null
+        direct = null
         released = null
     }
 
@@ -111,7 +111,7 @@ internal class PhoneResearch(
 
     fun close(success: Boolean) {
         if (!success) released = null
-        deep = null
+        direct = null
         clearEvidence()
         unique.clear()
     }
@@ -214,7 +214,7 @@ internal class PhoneResearch(
     // Replacement cancels just this search. Hang-up and Stop close the root.
     @Volatile private var searching: AccessWindow? = null
     fun cancelSearch() = searching?.close()
-    fun lookup(step: Act.Lookup, used: Int, permit: AccessWindow, forDraft: Boolean = false,
+    fun lookup(step: Act.Lookup, used: Int, permit: AccessWindow,
                picture: ResearchPicture.Attachment? = null, current: () -> Boolean): String {
         val lookup = checkNotNull(search)
         check(collecting && used in 1..limit)
@@ -224,7 +224,7 @@ internal class PhoneResearch(
         val pictures = step is Act.FindPictures
         if (pictures) { album?.close(); album = null }
         // An answer that ends the request takes no place among the sources.
-        if (if (pictures) { finds++; ++tries > FINDS } else (step !is Act.AskDeepResearcher || forDraft) && full(key)) return if (pictures) "Pictures were searched often enough. $NO_PICTURE" else "Web search skipped. Web source limit reached."
+        if (if (pictures) { finds++; ++tries > FINDS } else !step.answer && full(key)) return if (pictures) "Pictures were searched often enough. $NO_PICTURE" else "Web search skipped. Web source limit reached."
         if (!permit.renewAgent() || !current()) return "Web search cancelled."
         val scope = permit.child()
         permit.bind(scope::close)
@@ -238,7 +238,7 @@ internal class PhoneResearch(
         } catch (problem: Exception) {
             if (problem is Blocked && problem.over) throw problem
             if (pictures && (!permit.active() || !current())) { finds--; tries--; return "Web search cancelled." }
-            return if (pictures) "The search for pictures failed. $NO_PICTURE" else if (step is Act.AskDeepResearcher) "The Deep Researcher couldn’t finish the answer." else "Light Researcher failed. No web evidence saved."
+            return if (pictures) "The search for pictures failed. $NO_PICTURE" else if (step.detailed) "The Deep Researcher couldn’t finish the answer." else "Light Researcher failed. No web evidence saved."
         } finally {
             searching = null
             permit.unbind()
@@ -257,12 +257,12 @@ internal class PhoneResearch(
             latestWeb = Page("Pictures", clean("Pictures found, by their numbers | " + found.told), used)
             return "${found.size} pictures were found. They are numbered in the attached picture. ShowPictures puts those that clearly fit in the chat, here at most $wanted. If none does: $NO_PICTURE"
         }
-        val detailed = step is Act.AskDeepResearcher
+        val detailed = step.detailed
         result?.draft?.answer?.takeIf { it.isNotBlank() }?.let { this.detailed = it }
         if (result == null || result.text.isBlank() || detailed != (result.draft != null)) return if (detailed) "I couldn’t get a usable detailed answer in time."
             else "Light Researcher returned no usable answer."
-        if (detailed && !forDraft) {
-            deep = result
+        if (step.answer) {
+            direct = result
             return "Deep Researcher answer ready."
         }
         val label = when {
@@ -292,7 +292,7 @@ internal class PhoneResearch(
 
     /** Publish only after the loop has re-read the screen and checked the active turn. */
     fun answer(finish: Act.Finish?, recall: Boolean): String? {
-        val result = if (finish == null) deep else null
+        val result = if (finish == null) direct else null
         val detail = result?.draft
         val spoken = finish?.summary ?: detail?.summary ?: return null
         // Any length is shown whole. The voice gets a long one in parts ([ResearchSpeech.live]).

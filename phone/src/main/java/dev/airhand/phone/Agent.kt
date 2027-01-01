@@ -300,15 +300,13 @@ internal sealed interface Act {
     sealed interface Lookup : Act {
         val query: String
         val engine: SearchEngine
+        val detailed get() = this is Research && kind != ResearchKind.QUICK
+        val answer: Boolean get() = false
     }
-    data class AskDeepResearcher(override val query: String, val facts: String = "",
-                                 val picture: ResearchPicture? = null, val thorough: Boolean = false) : Lookup {
-        override val engine get() = ResearchSettings.deep(thorough)
-        override fun toString() = "AskDeepResearcher"
-    }
-    data class AskLightResearcher(override val query: String) : Lookup {
-        override val engine get() = ResearchSettings.lightResearcher
-        override fun toString() = "AskLightResearcher"
+    data class Research(override val query: String, val facts: String = "", val picture: ResearchPicture? = null,
+                        val kind: ResearchKind = ResearchKind.STANDARD, override val answer: Boolean = true) : Lookup {
+        override val engine get() = ResearchSettings.engine(kind)
+        override fun toString() = "Research"
     }
     /** Looks for public pictures. The planner sees what was found before the owner does. */
     data class FindPictures(override val query: String, val several: Boolean = false) : Lookup {

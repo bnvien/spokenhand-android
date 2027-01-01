@@ -1147,7 +1147,7 @@ internal class AgentLoop(
         val recall = selection.mode == "recall"
         val prepare = selection.mode == "prepare"
         if (recall && (batch.act !is Act.Finish || acted)) return End(unverified())
-        if (prepare && batch.act !is Act.AskDeepResearcher) return End(unverified())
+        if (prepare && batch.act !is Act.Research) return End(unverified())
         // A collect tap must clear both the original and every replacement
         // before it can change the evidence or extend the allowance.
         fun resolveResearchTarget(): Decision? =
@@ -1157,7 +1157,7 @@ internal class AgentLoop(
         val refusedTap = collectTap && checkedTarget == null
         if (!permit.active()) return End(stopped())
         if (request !== active) return Again(view)
-        val requested = (batch.act as? Act.AskDeepResearcher)?.picture
+        val requested = (batch.act as? Act.Research)?.picture
         fun refusePicture(reason: String) {
             history += Turn(batch, "$reason No search was sent.")
             keep(batch)
@@ -1216,7 +1216,7 @@ internal class AgentLoop(
             onLookup(batch.note)
             val status = try {
                 synchronized(this) { if (request !== active) return Again(view); researching = true }
-                research.lookup(batch.act, decisions, permit, prepare, picture, ::current)
+                research.lookup(batch.act, decisions, permit, picture, ::current)
             } catch (_: ResearchPicture.Unavailable) {
                 if (!permit.active()) return End(stopped())
                 if (!current()) return Again(view)
@@ -1225,7 +1225,7 @@ internal class AgentLoop(
             } finally { synchronized(this) { researching = false }; onSay(TaskStep.Ended) }
             if (!permit.active()) return End(stopped())
             if (!current()) return Again(view)
-            if (batch.act is Act.AskLightResearcher || batch.act is Act.FindPictures || prepare) {
+            if (!batch.act.answer) {
                 if (batch.act is Act.FindPictures) savedPhoto = research.sheet()
                 history += Turn(batch, status)
                 keep(batch)
@@ -1256,7 +1256,7 @@ internal class AgentLoop(
                 ?: return End(end(AgentState.UNVERIFIED, "I couldn’t deliver the answer."))
             return End(end(AgentState.FINISH, result, FeedbackKind.AGENT_VISIBLE)
                 .copy(spoken = result, quiet = false, endCall = finish?.endCall == true,
-                    fullAnswer = if (batch.act is Act.AskDeepResearcher) research.released?.card?.text else null))
+                    fullAnswer = if (batch.act is Act.Lookup) research.released?.card?.text else null))
         }
         return GoOn(checkedTarget)
     }

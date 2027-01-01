@@ -26,7 +26,7 @@ class ResearchPictureTest {
     private val overview = byteArrayOf(3, 4)
     private val pixels = "unique image payload".toByteArray()
     private val collect = PhoneResearch.Selection("collect", "", emptyList())
-    private val deep = Act.AskDeepResearcher("What is shown?", "Public background")
+    private val deep = Act.Research("What is shown?", "Public background")
     private val screen = deep.copy(picture = ResearchPicture())
     private val crop = deep.copy(picture = ResearchPicture(area))
     private val body = "The answer and all its details."
@@ -73,13 +73,13 @@ class ResearchPictureTest {
         }
         val engine = deep.engine.copy(model = deep.engine.model.copy(images = false))
         assertThrows(IllegalArgumentException::class.java) { HostedSearch.request(screen, engine, overview) }
-        for (step in listOf(Act.AskLightResearcher("Question"), deep))
+        for (step in listOf(Act.Research("Question", kind = ResearchKind.QUICK, answer = false), deep))
             assertThrows(IllegalArgumentException::class.java) { HostedSearch.request(step, picture = pixels) }
         for (bad in listOf(ByteArray(0), ByteArray(AgentBudget.IMAGE_BYTES + 1)))
             assertThrows(IllegalArgumentException::class.java) { HostedSearch.request(screen, picture = bad) }
     }
 
-    private inner class Script(val act: Act.AskDeepResearcher, val initial: ScreenView = page) : Hands, Brain {
+    private inner class Script(val act: Act.Research, val initial: ScreenView = page) : Hands, Brain {
         override val info = OpenAiProfile.info("openai-sol-low")
         val access = AccessWindow.agent({ 0L }) { true }
         var fresh: ScreenView? = capture(overview)

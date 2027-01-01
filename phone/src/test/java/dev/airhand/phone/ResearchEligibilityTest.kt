@@ -72,7 +72,7 @@ class ResearchEligibilityTest {
                 assertTrue(scope.active())
                 assertNull(picture)
                 searches += checkNotNull(EngineJson.read(HostedSearch.request(step)))
-                if (step is Act.AskDeepResearcher) WebEvidence(result, emptyMap(), false,
+                if (step.detailed) WebEvidence(result, emptyMap(), false,
                     DeepResearcherDraft(result, result, false))
                 else WebEvidence(result, mapOf(URI("https://example.org/mars") to "Observatory"))
             }

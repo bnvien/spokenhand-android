@@ -5,7 +5,7 @@ import org.junit.Test
 
 class HostedSearchTest {
     @Test fun onlyTheQueryGoesToOneHostedTool() {
-        val request = checkNotNull(EngineJson.read(HostedSearch.request(Act.AskLightResearcher("What is the weight?"))))
+        val request = checkNotNull(EngineJson.read(HostedSearch.request(Act.Research("What is the weight?", kind = ResearchKind.QUICK, answer = false))))
         assertEquals("What is the weight?", request["input"])
         assertEquals(listOf(mapOf("type" to "web_search", "search_context_size" to "low")), request["tools"])
         assertEquals("required", request["tool_choice"])
@@ -18,9 +18,9 @@ class HostedSearchTest {
         assertEquals(Sol.MAX_OUTPUT, request["max_output_tokens"])
         assertEquals("light_researcher duration_ms=84 result_bytes=321 input_tokens=40 output_tokens=12 " +
             "reasoning_tokens=unknown searches=1 code_runs=0 result=cited tools=ok asked=default",
-            HostedSearch.timing(Act.AskLightResearcher("private"), 84, 321, mapOf("input_tokens" to 40, "output_tokens" to 12,
+            HostedSearch.timing(Act.Research("private", kind = ResearchKind.QUICK, answer = false), 84, 321, mapOf("input_tokens" to 40, "output_tokens" to 12,
                 "other" to 10), HostedSearch.Result.CITED, 1, 0, "ok"))
-        assertTrue(HostedSearch.timing(Act.AskLightResearcher("private"), 1, 0, emptyMap(), HostedSearch.Result.FAILED,
+        assertTrue(HostedSearch.timing(Act.Research("private", kind = ResearchKind.QUICK, answer = false), 1, 0, emptyMap(), HostedSearch.Result.FAILED,
             0, 0, "ok").contains("input_tokens=unknown"))
     }
 

@@ -5,7 +5,7 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class DeepResearcherTest {
-    private val step = Act.AskDeepResearcher("Compare the quantities", "Per pack: 6")
+    private val step = Act.Research("Compare the quantities", "Per pack: 6")
     private val engine = step.engine
     private val selection = PhoneResearch.Selection("collect", "Listing", listOf(1))
     private val screen = ScreenView("lab.shop", "Shop", listOf(ScreenItem(1, "text", "Per pack: 6"),
@@ -188,8 +188,8 @@ class DeepResearcherTest {
     }
 
     @Test fun oneExtraSearchDoesNotCostTheAnswer() {
-        for (thorough in listOf(false, true)) {
-            val engine = step.copy(thorough = thorough).engine
+        for (kind in listOf(ResearchKind.STANDARD, ResearchKind.THOROUGH)) {
+            val engine = step.copy(kind = kind).engine
             val calls = List(engine.calls + 1) { mapOf("type" to "web_search_call", "status" to "completed", "action" to mapOf("type" to "search")) }
             val message = mapOf("type" to "message", "role" to "assistant", "content" to listOf(mapOf("type" to "output_text", "text" to "Short.\nBody.")))
             val stream = DeepResearcher.Stream(engine)

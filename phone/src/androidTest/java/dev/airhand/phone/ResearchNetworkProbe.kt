@@ -70,9 +70,9 @@ internal class ResearchNetworkProbe(private val probe: Instrumentation, private 
         if (report.getString("open") != "ok") error("The stand-in is out of reach")
         phone.vault.save(("sk-" + "lab-".repeat(8)).toByteArray())
         try {
-            val deep = { name: String -> Act.AskDeepResearcher("Lab question $name", "") }
+            val deep = { name: String -> Act.Research("Lab question $name", "") }
             scene("deep", deep("deep")) { shell("svc wifi disable") }
-            scene("light", Act.AskLightResearcher("Lab question light")) { shell("svc wifi disable") }
+            scene("light", Act.Research("Lab question light", kind = ResearchKind.QUICK, answer = false)) { shell("svc wifi disable") }
             // The provider ends the connection while the network stays.
             scene("cut", deep("cut")) { }
             // Mobile data comes up only after a while.

@@ -108,7 +108,7 @@ class CallLab : BroadcastReceiver() {
         PhoneService.testDial = ChatLab.web
         ChatDesk.testFollowUp = ChatLab.words
         PhoneService.testSearch = { step, permit, picture ->
-            if (step is Act.AskDeepResearcher || step is Act.FindPictures || step.query.startsWith("look")) ChatLab.research(step, permit, picture) else {
+            if (step.detailed || step is Act.FindPictures || step.query.startsWith("look")) ChatLab.research(step, permit, picture) else {
                 log("search begins"); Thread.sleep(8_000); log("search ends")
                 WebEvidence("The capital of France is Paris.", mapOf(java.net.URI("https://example.org/atlas") to "Lab atlas"))
             }
@@ -123,7 +123,7 @@ class CallLab : BroadcastReceiver() {
         kotlin.concurrent.thread {
             val began = SystemClock.elapsedRealtime()
             val permit = AccessWindow.agent(SystemClock::elapsedRealtime) { phone.reachable() }
-            val said = runCatching { phone.model.search(Act.AskLightResearcher("What is the capital of France?"), permit, {}, null) }
+            val said = runCatching { phone.model.search(Act.Research("What is the capital of France?", kind = ResearchKind.QUICK, answer = false), permit, {}, null) }
                 .fold({ "answer" }, { (it as? Blocked)?.explanation ?: it.javaClass.simpleName })
             log("net ${SystemClock.elapsedRealtime() - began} ms: $said")
             pending.finish()
@@ -267,7 +267,7 @@ internal class LabBrain(private val asked: String) : Brain {
             return step(Act.Finish("I can’t do that while the phone is locked. Ask me again after unlocking.", ""), "Answering")
         ChatLab.plan(asked, n, view, history, photo, sight)?.let { return it }
         return when (asked.substringBefore(' ').lowercase()) {
-            "research" -> if (n == 1) Decision(Act.AskLightResearcher("capital of France"), "Looking it up", research = PhoneResearch.Selection("collect", "", emptyList()))
+            "research" -> if (n == 1) Decision(Act.Research("capital of France", kind = ResearchKind.QUICK, answer = false), "Looking it up", research = PhoneResearch.Selection("collect", "", emptyList()))
                 else Decision(Act.Finish("Paris, says the lab atlas.", ""), "Answering", research = PhoneResearch.Selection("collect", "", emptyList()))
             "open" -> if (view.appName == "Clock") step(Act.Finish("Clock is open.", "", announce = true, endCall = Goodbye.mentioned(asked)), "Done") else step(Act.OpenApp("Clock"), "Opening Clock")
             // Goes on until somebody stops it.

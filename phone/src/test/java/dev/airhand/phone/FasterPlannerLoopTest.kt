@@ -660,7 +660,7 @@ class FasterPlannerLoopTest {
         val (loop, result) = researched(planner, PhoneResearch(search = { act, _, _ -> asked += act; fact }))
         assertEquals(AgentState.FINISH, result.state)
         assertEquals("330 metres, says Tower facts", result.spoken)
-        assertEquals(listOf<Act>(Act.AskLightResearcher("Height of the tower")), asked)
+        assertEquals(listOf<Act>(Act.Research("Height of the tower", kind = ResearchKind.QUICK, answer = false)), asked)
         assertTrue("330 metres" in LineWire.research(planner.asked[1]).toString())
         assertNull(LineWire.research(planner.asked[0]))
         assertEquals(listOf(java.net.URI("https://example.org/tower")), loop.releasedResearch?.card?.citations)

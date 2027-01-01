@@ -26,14 +26,14 @@ class ModelChoiceTest {
         for (choice in listOf(Job.RESEARCHER.preselected, ModelChoice(SearchModel.SOL, ServiceTier.FAST), opus)) {
             val budgets = ResearchSettings.efforts.map { effort ->
                 ResearchSettings.use(choice, Job.HELPER.preselected, effort)
-                val quick = Act.AskLightResearcher("When?").engine
-                val everyday = Act.AskDeepResearcher("Why?").engine
-                val thorough = Act.AskDeepResearcher("Why?", thorough = true).engine
+                val quick = Act.Research("When?", kind = ResearchKind.QUICK, answer = false).engine
+                val standard = Act.Research("Why?").engine
+                val thorough = Act.Research("Why?", kind = ResearchKind.THOROUGH).engine
                 assertTrue(quick.timeoutMs in 25_000L until STUCK_MS)
-                assertTrue(everyday.timeoutMs >= if (choice == opus) 90_000L else 60_000L)
-                assertTrue(thorough.timeoutMs in (everyday.timeoutMs + 1) until AccessWindow.LIFETIME)
+                assertTrue(standard.timeoutMs >= if (choice == opus) 90_000L else 60_000L)
+                assertTrue(thorough.timeoutMs in (standard.timeoutMs + 1) until AccessWindow.LIFETIME)
                 assertEquals(25_000L to 18_000, ResearchSettings.pictures.timeoutMs to ResearchSettings.pictures.readMs)
-                listOf(quick, everyday, thorough).map {
+                listOf(quick, standard, thorough).map {
                     assertEquals(it.timeoutMs, it.readMs.toLong())
                     assertEquals(if (it == quick) 0L else it.timeoutMs, it.againMs)
                     it.timeoutMs
@@ -44,8 +44,8 @@ class ModelChoiceTest {
     }
 
     @Test fun oneChoiceChangesTheNextPacketForEitherResearcherAndLeavesTheHelperAlone() {
-        val quick = Act.AskLightResearcher("How tall?")
-        val deep = Act.AskDeepResearcher("Compare the heights.")
+        val quick = Act.Research("How tall?", kind = ResearchKind.QUICK, answer = false)
+        val deep = Act.Research("Compare the heights.")
         try {
             for (plan in listOf(false, true)) for (choice in listOf(Job.RESEARCHER.preselected, opus)) {
                 ChatGpt.on = plan
@@ -67,8 +67,8 @@ class ModelChoiceTest {
             for (plan in listOf(false, true)) for (choice in listOf(Job.RESEARCHER.preselected, opus)) {
                 ChatGpt.on = plan
                 ResearchSettings.use(ChatGpt.running(choice), ChatGpt.running(Job.HELPER.preselected))
-                for ((step, limit) in listOf(Act.AskLightResearcher("When?") to 1, Act.AskDeepResearcher("Why?") to 3,
-                        Act.AskDeepResearcher("Why?", thorough = true) to 6)) {
+                for ((step, limit) in listOf(Act.Research("When?", kind = ResearchKind.QUICK, answer = false) to 1, Act.Research("Why?") to 3,
+                        Act.Research("Why?", kind = ResearchKind.THOROUGH) to 6)) {
                     val sent = checkNotNull(EngineJson.read(HostedSearch.request(step)))
                     val rules = (sent["instructions"] ?: sent["system"]) as String
                     if (limit == 1) assertTrue("Search once" in rules) else {
@@ -97,13 +97,13 @@ class ModelChoiceTest {
     @Test fun theResearchersSpeedCountsForDeepAndQuickQuestionsAndTheHelpersForPictures() {
         ResearchSettings.use(ModelChoice(SearchModel.SOL, ServiceTier.FAST), ModelChoice(SearchModel.SOL, ServiceTier.DEFAULT))
         fun sent(step: Act.Lookup) = checkNotNull(EngineJson.read(HostedSearch.request(step))).let { it["model"] to it["service_tier"] }
-        assertEquals("gpt-6.2-sol" to "fast", sent(Act.AskDeepResearcher("Why?")))
-        assertEquals("gpt-6.2-sol" to "fast", sent(Act.AskLightResearcher("How heavy?")))
+        assertEquals("gpt-6.2-sol" to "fast", sent(Act.Research("Why?")))
+        assertEquals("gpt-6.2-sol" to "fast", sent(Act.Research("How heavy?", kind = ResearchKind.QUICK, answer = false)))
         assertEquals("gpt-6.2-sol" to "default", sent(Act.FindPictures("A red kite")))
         // With Claude as the researcher, pictures stay with the helper.
         ResearchSettings.use(opus, Job.HELPER.preselected)
-        assertEquals("claude-opus-5-6" to null, sent(Act.AskDeepResearcher("Why?")))
-        assertEquals("claude-opus-5-6" to null, sent(Act.AskLightResearcher("How heavy?")))
+        assertEquals("claude-opus-5-6" to null, sent(Act.Research("Why?")))
+        assertEquals("claude-opus-5-6" to null, sent(Act.Research("How heavy?", kind = ResearchKind.QUICK, answer = false)))
         assertEquals("gpt-6.2-sol" to "fast", sent(Act.FindPictures("A red kite")))
         assertEquals(ResearchSettings.DEFAULT_EFFORT to ResearchSettings.DEFAULT_EFFORT, ResearchSettings.deepResearcher.effort to ResearchSettings.lightResearcher.effort)
         assertEquals("low", ResearchSettings.pictures.effort)
