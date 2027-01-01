@@ -2,7 +2,7 @@
 
 Newest first.
 
-## Unreleased
+## 4.26.0 — December 31, 2026
 
 - SpokenHand can now answer a quick question as soon as it finds the fact.
 - Research answers leave out citations, and you can ask for a link afterward.
