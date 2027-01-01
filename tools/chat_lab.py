@@ -828,7 +828,7 @@ def typed_scenes():
         return state()
 
     now = fresh()
-    check("a search says what for", now.get("looking") == "true" and "work=Comparing how easy the lamps are to clean." in log(), now)
+    check("a search says that it looks something up", now.get("looking") == "true" and "work=Looking it up." in log(), now)
     picture("1-looking")
     lab("chat-type", "hello there")
     now = settled(10, looking="true", at="1")
