@@ -46,6 +46,7 @@ class SettingsActivity : Screen() {
     private enum class Page(val title: String, val icon: Int) {
         HOME("Setup", R.drawable.mark),
         ASSISTANT("AI Models", R.drawable.setup_voice),
+        LANGUAGE("Language", R.drawable.setup_language),
         PERMISSIONS("Permissions", R.drawable.setup_permissions),
         MEMORY("Memory", R.drawable.setup_memory),
         HISTORY("History", R.drawable.setup_chat),
@@ -58,6 +59,7 @@ class SettingsActivity : Screen() {
     private lateinit var status: TextView
     private lateinit var keysSummary: TextView
     private lateinit var permissionsSummary: TextView
+    private lateinit var languageSummary: TextView
     /** The line below each permission. Read notifications has more to say and keeps its own. */
     private val grantLines = mutableMapOf<Grant, TextView>()
     /** Android asks no more for these. Only its app settings can still allow them. */
@@ -90,6 +92,7 @@ class SettingsActivity : Screen() {
     private fun fill(page: Page) {
         window.decorView.removeCallbacks(expiry)
         refreshCopies = null
+        pack.close()
         if (::status.isInitialized) clearInput()
         providers.clear()
         adding = null
@@ -127,6 +130,7 @@ class SettingsActivity : Screen() {
                     }
                     // Without the keys nothing below works, so they come first.
                     Page.ASSISTANT -> { addView(keyCard(), -1, -2); gap(12); subscriptionCards(); assistantPage() }
+                    Page.LANGUAGE -> languagePage()
                     Page.PERMISSIONS -> permissions()
                     Page.RECORDINGS -> recordings()
                     Page.MEMORY -> memoryCard()
@@ -195,6 +199,7 @@ class SettingsActivity : Screen() {
         // A line stands below a name only when something is missing or switched off that is needed.
         fun entry(page: Page, detail: String? = null) = item(page.icon, page.title, detail) { show(page) }
         keysSummary = entry(Page.ASSISTANT)
+        languageSummary = entry(Page.LANGUAGE)
         // Memory has its own place on the main page.
         entry(Page.MEMORY)
         entry(Page.HISTORY)
@@ -331,6 +336,63 @@ class SettingsActivity : Screen() {
             label(SessionCap.EXPLANATION, 14, quiet)
             gap(10)
             sessionLength()
+        }, -1, -2)
+    }
+
+    private val pack by lazy { SpeechPack(this, ::packStands) }
+    private var packLine: TextView? = null
+    private var packButton: Button? = null
+    /** What [packLine] says already. */
+    private var packSaid: SpeechPack.State? = null
+    private fun packStands(state: SpeechPack.State) {
+        if (current == Page.HOME) return languageSummary.missing(if (state == SpeechPack.State.THERE) "" else "Needs a download".takeIf { state != SpeechPack.State.NONE }.orEmpty())
+        if (state == packSaid) return
+        packSaid = state
+        packLine?.tell(when (state) {
+            SpeechPack.State.THERE -> ""
+            SpeechPack.State.MISSING -> "Your phone still has to download this language."
+            SpeechPack.State.COMING -> "Your phone is downloading this language."
+            SpeechPack.State.NONE -> "Your phone can’t write this language down by itself, so typing by voice won’t work."
+        })
+        packButton?.visibility = if (state == SpeechPack.State.MISSING) View.VISIBLE else View.GONE
+    }
+
+    /** Setup › Language. What the assistant speaks and which words stop it. Its own pages stay in English. */
+    private fun LinearLayout.languagePage() {
+        val now = phone.language
+        addView(card().apply {
+            dropdown("Language", Languages.all.map { it.name }, { Languages.all.indexOfFirst { it.code == now.code } }) {
+                if (PhoneService.active?.inSession == true) status.tell("End the call to change the language.")
+                else {
+                    phone.language = Languages.all[it]
+                    show(Page.LANGUAGE)
+                }
+            }
+            getChildAt(0).id = R.id.setup_language
+            packSaid = null
+            packLine = label("", 14, red, true).apply { visibility = View.GONE; setPadding(0, dp(12), 0, 0); accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
+            packButton = action("Download", mint, dark) { pack.fetch() }.apply { visibility = View.GONE }
+            addView(packButton, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
+            if (getSystemService(android.app.LocaleManager::class.java).systemLocales.let { !it.isEmpty && it[0].language != Language.ENGLISH }) {
+                gap(12)
+                label("Your phone isn’t set to English. That isn’t supported yet: $APP_NAME knows the buttons of your apps by their English names.", 14, red, true)
+            }
+        }, -1, -2)
+        gap(12)
+        addView(card().apply {
+            // The English words stay good in every language.
+            fun words(of: Language.() -> List<String>) = label((now.of() + Languages.english.of()).distinct().joinToString(", "), 16)
+            subheading("Stop it with")
+            gap(4)
+            words { stop }
+            divider()
+            subheading("End a call with")
+            gap(4)
+            words { goodbye }
+            if (!now.announces) {
+                divider()
+                label("Messages, calls and purchases: $APP_NAME gets everything ready, and the last tap is yours.", 14, quiet)
+            }
         }, -1, -2)
     }
 
@@ -1046,7 +1108,9 @@ class SettingsActivity : Screen() {
             Page.HOME -> phone.missing().let {
                 keysSummary.missing(it.keyLine)
                 permissionsSummary.missing(it.grantLine)
+                pack.look()
             }
+            Page.LANGUAGE -> pack.look()
             Page.PERMISSIONS -> {
                 for ((grant, line) in grantLines) if (grant.needed && !allowed(grant)) line.missing("Needed · ${stands(grant)}") else line.calm(stands(grant))
                 val on = NoticeReader.switchedOn(this)
@@ -1278,6 +1342,7 @@ class SettingsActivity : Screen() {
     override fun onPause() {
         phone.subscription.changed = {}
         window.decorView.removeCallbacks(expiry)
+        pack.close()
         dialog?.dismiss()
         dialog = null
         keepName?.invoke()

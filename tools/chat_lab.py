@@ -1,6 +1,6 @@
 """The chat on a lab emulator with a scripted planner, driven from the shell so that locks, a killed app and a restart are real.
 
-  AIRHAND_AVD=Airhand_Lab2 tools/android python3 tools/chat_lab.py [--no-restart] [--page] [--search] [--typed] [--lookup] [--repairs] [--web] [--files] [--models] [--first] [--name] [--lists] [--shop] [--skills] [--instructions] [--goodbye]
+  AIRHAND_AVD=Airhand_Lab2 tools/android python3 tools/chat_lab.py [--no-restart] [--page] [--search] [--typed] [--lookup] [--repairs] [--web] [--files] [--models] [--first] [--name] [--lists] [--shop] [--skills] [--instructions] [--language] [--goodbye]
 
 Free: nothing is sent to a provider. It installs the debug app of this checkout, sets a PIN for its scenes and removes it again, and
 deletes the lab chat's bubbles, the lab's saved conversations included. What is read back are counts and a hash, from the app's own log.
@@ -3583,6 +3583,55 @@ def instruction_scenes():
     shell("input keyevent BACK; settings put system font_scale 1.0; sleep 2")
 
 
+def language_scenes():
+    """Setup, Language: the list, the words that stop and end a call, what is left to the owner, and that a call keeps its language."""
+    texts = {path.stem: json.loads(path.read_text(encoding="utf-8")) for path in (ROOT / "phone/src/main/resources/languages").glob("*.json")}
+    english = texts["en"]
+
+    def line(code, key):
+        """The words as the page shows them: one spelling of each, the English ones behind."""
+        return ", ".join(dict.fromkeys(word.split("|")[0] for word in texts[code][key] + english[key]))
+
+    def stands(code):
+        now = words_on()
+        tap = [w for w in now if "the last tap is yours" in w]
+        return all(w in now for w in (texts[code]["name"], "Stop it with", line(code, "stop"), "End a call with", line(code, "goodbye"))) and bool(tap) != texts[code]["announcements"], now
+
+    def looks_of(code):
+        for name, command in (("folded", "cmd uimode night no; settings put system font_scale 1.0; cmd device_state state 0"), ("dark", "cmd uimode night yes"), ("unfolded-dark", "cmd device_state state 2"),
+                              ("unfolded", "cmd uimode night no"), ("large-letters", "cmd device_state state 0; settings put system font_scale 1.8")):
+            turned(command)
+            check(f"language {code}: {name}", *stands(code))
+            picture(f"language-{code}-{name}")
+        turned("settings put system font_scale 1.0")
+
+    turned("cmd uimode night no; settings put system font_scale 1.0; cmd device_state state 0")
+    lab("language", "en")
+    lab("keys")
+    to_setup()
+    words = words_on()
+    check("language: the row stands below AI Models", words[words.index("AI Models"):][:3].count("Language") == 1, words)
+    picture("language-setup")
+    press("Language")
+    check("language: English says what its words are and keeps nothing back", *stands("en"))
+    picture("language-en")
+    before = "en"
+    for code in sorted(set(texts) - {"en"}):
+        press(texts[before]["name"])
+        listed = words_on()
+        check("language: the list has every one by its own name", {t["name"] for t in texts.values()} <= set(listed), listed)
+        picture(f"language-list-{code}")
+        press(texts[code]["name"])
+        check(f"language {code}: chosen", *stands(code))
+        looks_of(code)
+        before = code
+    back()
+    to_setup()
+    press("Language")
+    check("language: it is kept", *stands(before))
+    lab("language", "en")
+
+
 def goodbye_scenes(only=None):
     """A goodbye never stops work, it ends the call behind it. "Hang up" is one too; only a stop stops. Live and the planner are scripted.
     The owner's words are sent by the phone's own shell as soon as a line of the log is there, so a loaded Mac does not move them."""
@@ -4428,6 +4477,7 @@ def main():
     parser.add_argument("--several", action="store_true", help="only several apps in one run, a part of --map")
     parser.add_argument("--owner", action="store_true", help="only what the owner does during a run, a part of --map")
     parser.add_argument("--in-step", action="store_true", dest="in_step", help="only what the voice and the planner know of each other")
+    parser.add_argument("--language", action="store_true", help="only Setup, Language")
     parser.add_argument("--goodbye", nargs="?", const="", metavar="WORDS", help="only a goodbye while something runs, is said or waits. With words: only the scenes whose name has them")
     parser.add_argument("--large", action="store_true", help="with a file of 50 MB, and what it takes")
     parser.add_argument("--pictures", type=Path, help="a folder for screenshots of those scenes")
@@ -4439,7 +4489,7 @@ def main():
                        env=dict(os.environ, AIRHAND_CHAT_HEADERS=recordings))
         return
     # Without a part, everything runs. Parts can run on several labs at the same time.
-    only = [name for name in ("main", "page", "search", "typed", "lookup", "repairs", "voice", "zoom", "sideways", "early", "web", "files", "setup", "models", "first", "name", "lists", "shop", "skills", "instructions", "map", "maps", "press", "stay", "several", "owner", "in_step", "goodbye") if getattr(args, name) not in (None, False)]
+    only = [name for name in ("main", "page", "search", "typed", "lookup", "repairs", "voice", "zoom", "sideways", "early", "web", "files", "setup", "models", "first", "name", "lists", "shop", "skills", "instructions", "map", "maps", "press", "stay", "several", "owner", "in_step", "language", "goodbye") if getattr(args, name) not in (None, False)]
     PICTURES = args.pictures
     if PICTURES:
         PICTURES.mkdir(parents=True, exist_ok=True)
@@ -4551,6 +4601,8 @@ def main():
                 map_scenes(part)
         if not only or args.in_step:
             in_step_scenes()
+        if not only or args.language:
+            language_scenes()
         if not only or args.goodbye is not None:
             goodbye_scenes(args.goodbye)
         # Last: after these, dictation and the picture scenes failed on the lab.

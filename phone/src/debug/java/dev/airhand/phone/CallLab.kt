@@ -85,6 +85,7 @@ class CallLab : BroadcastReceiver() {
                 log("models planner=${phone.liveChoice()?.brain} helper=${Sol.MODEL}/${phone.helperSpeed.wire} quick=${phone.quickModel.id} share=${phone.shareScreen} issue=${phone.liveIssue()?.replace(' ', '_')}")
             }
             "net" -> net(phone)
+            "language" -> { phone.language = Languages.stored(words); log("language ${phone.language} ${Languages.now.speech}") }
             // The helper's answer about an ended call, after so many ms, and whether the credential for it is at hand. "real": the helper itself.
             "sum" -> PhoneService.testSummary = if (words == "real") null else { fold ->
                 fun lent() = phone.summaryKey.lend(Helper.current.slot) {}

@@ -105,7 +105,7 @@ internal class AndroidEars(
         else send(Hearing.Failed(when (error) {
             SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "Microphone busy."
             SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE, SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED ->
-                "Check US English in Setup."
+                if (Languages.now.isEnglish) "Check US English in Setup." else "Setup › Language has the download for ${Languages.now.name}."
             else -> "On-device speech stopped ($error)."
         }))
     }
@@ -247,7 +247,7 @@ internal class AndroidEars(
 
         fun request() = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-US")
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE, Languages.now.speech)
             .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
             .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
             .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 800L)

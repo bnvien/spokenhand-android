@@ -32,6 +32,7 @@
     <item type="id" name="kept_delete"/>
     <item type="id" name="setup_chat_total"/>
     <item type="id" name="setup_name"/>
+    <item type="id" name="setup_language"/>
     <item type="id" name="skills_page"/>
     <item type="id" name="instructions_page"/>
     <item type="id" name="instruction_row"/>
