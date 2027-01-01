@@ -250,7 +250,13 @@ internal class PhoneApp : Application() {
         preferences.edit().putString("${job.key}_model", model.id).apply { if (speed != null) putString("${job.key}_speed_${model.id}", speed.wire) }.apply()
         loadModels()
     }
-    private fun loadModels() = ResearchSettings.use(ChatGpt.running(chosen(Job.RESEARCHER)), ChatGpt.running(chosen(Job.HELPER)))
+    internal var researcherEffort: String
+        get() = preferences.getString("researcher_effort", null)?.takeIf { it in ResearchSettings.efforts } ?: ResearchSettings.DEFAULT_EFFORT
+        set(value) {
+            preferences.edit().putString("researcher_effort", value).apply()
+            loadModels()
+        }
+    private fun loadModels() = ResearchSettings.use(ChatGpt.running(chosen(Job.RESEARCHER)), ChatGpt.running(chosen(Job.HELPER)), researcherEffort)
     /** The owner's ChatGPT subscription. */
     val subscription by lazy { ChatGptDesk(this) }
     /** AI Models › API key or subscription: what OpenAI's planner, researcher and helper run on. The key is where everybody starts, and only the owner changes it. */

@@ -66,6 +66,7 @@ class CallLab : BroadcastReceiver() {
                 if (words == "reset") {
                     phone.getSharedPreferences("options", Context.MODE_PRIVATE).edit().apply {
                         remove("quick_model")
+                        remove("researcher_effort")
                         for (job in Job.entries) { remove("${job.key}_model"); for (model in job.models) remove("${job.key}_speed_${model.id}") }
                     }.apply()
                     ResearchSettings.use(ChatGpt.running(phone.chosen(Job.RESEARCHER)), ChatGpt.running(phone.chosen(Job.HELPER)))

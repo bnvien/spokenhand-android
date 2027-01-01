@@ -209,7 +209,7 @@ Open SpokenHand and tap the button at the top left.
 
 **Memory is on by default.** When you unlock the phone, SpokenHand can send saved details to OpenAI to get ready for a call, even if you never make one. During a call with an OpenAI planner, even a noise can prompt the app to send a screenshot. See [what leaves the phone](docs/privacy.md).
 
-1. **AI Models:** enter your OpenAI key. Choose the voice, a model and its speed for the planner, the researcher and the helper, and the decision model, which recognizes simple requests.
+1. **AI Models:** enter your OpenAI key. Choose the voice, a model and its speed for the planner, the researcher and the helper, and the decision model, which recognizes simple requests. Under Researcher, choose Low, Medium or High effort. Higher effort gives the model more time to think.
 2. **Permissions:** turn on **SpokenHand controls** in Android's accessibility settings and allow the microphone. Android may first refuse, because the app does not come from a store: open its **App info**, tap ⋮ and choose **Allow restricted settings**.
 3. **Permissions:** turn on **Screen sharing**. Without it SpokenHand cannot do tasks.
 4. Go back to the chat and tap the phone button.

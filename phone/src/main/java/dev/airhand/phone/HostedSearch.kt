@@ -65,7 +65,9 @@ internal object HostedSearch {
             }
             if (step is Act.AskDeepResearcher) {
                 put("stream", true)
-                val rules = DeepResearcher.RULES + engine.restrictions
+                // A subscription drops max_tool_calls. Both ways the researcher gets the same limit in words.
+                val rules = DeepResearcher.RULES + engine.restrictions + if (engine.web && engine.calls > 1)
+                    "\nUse at most ${engine.calls} searches." else ""
                 val text = words(step, now, conversation)
                 if (selection == null) {
                     put("instructions", rules)

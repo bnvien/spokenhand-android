@@ -1277,6 +1277,9 @@
                   }
                 ]
               },
+              "thorough": {
+                "type": "boolean"
+              },
               "answer": {
                 "type": "boolean"
               }
@@ -1286,6 +1289,7 @@
               "query",
               "facts",
               "picture",
+              "thorough",
               "answer"
             ],
             "additionalProperties": false

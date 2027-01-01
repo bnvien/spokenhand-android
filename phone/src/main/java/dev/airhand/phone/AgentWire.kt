@@ -287,7 +287,8 @@ internal object AgentWire {
                 require(query.isNotBlank() && query.length <= ResearchSettings.deepResearcher.queryLimit && facts.length <= 1600)
                 require(query.none(LocalDraft::unsafeCharacter) && facts.none(LocalDraft::unsafeCharacter))
                 val picture = if ("picture" in data) ResearchPicture.parse(arg("picture")) else null
-                Act.AskDeepResearcher(query, facts, picture)
+                val thorough = "thorough" in data && requireNotNull(arg("thorough") as? Boolean)
+                Act.AskDeepResearcher(query, facts, picture, thorough)
             }
             "Recall" -> {
                 require(effect == Effect.NONE)

@@ -701,8 +701,7 @@ class SettingsActivity : Screen() {
             }
         }, -1, -2)
         gap(12)
-        addView(jobCard(Job.RESEARCHER, "Researcher", "The AI that looks things up on the web for the planner. It uses high effort for deep questions " +
-            "and low effort for quick ones."), -1, -2)
+        addView(jobCard(Job.RESEARCHER, "Researcher", "The AI that looks things up on the web for the planner."), -1, -2)
         gap(12)
         addView(jobCard(Job.HELPER, "Helper", "The AI for small jobs in the background: it finds pictures, sums up long conversations, and sorts what " +
             "you add while a task is running. It uses low effort."), -1, -2)
@@ -747,6 +746,17 @@ class SettingsActivity : Screen() {
         dropdown("$name speed", own.speeds.map { if (plan) EngineCopy.speedName(it) else EngineCopy.speed(job, now.model, it) }, { own.speeds.indexOf(ChatGpt.running(phone.chosen(job)).speed) }) {
             phone.choose(job, now.model, own.speeds[it])
             if (PhoneService.active?.inSession == true) status.tell("The new speed starts with your next request.", link)
+        }
+        if (job == Job.RESEARCHER) {
+            val choices = ResearchSettings.efforts
+            gap(16)
+            subheading("Effort")
+            label("Higher effort thinks longer before it answers.", 14, quiet)
+            gap(6)
+            dropdown("Researcher effort", choices.map { it.replaceFirstChar(Char::uppercase) }, { choices.indexOf(phone.researcherEffort) }) {
+                phone.researcherEffort = choices[it]
+                if (PhoneService.active?.inSession == true) status.tell("The new effort starts with your next request.", link)
+            }
         }
     }
 

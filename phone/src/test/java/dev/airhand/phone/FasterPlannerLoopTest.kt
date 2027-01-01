@@ -651,7 +651,7 @@ class FasterPlannerLoopTest {
         AgentLoop(planner, lab, AccessWindow.agent({ time }) { true }, research = book).let { it to it.start(goal, "run") }
     private val fact = WebEvidence("330 metres", mapOf(java.net.URI("https://example.org/tower") to "Tower facts"))
     private fun light(query: String) = step("""{"op":"AskLightResearcher","query":"$query"}""")
-    private fun deep(answer: Boolean) = step("""{"op":"AskDeepResearcher","query":"Compare them","facts":"","picture":"none","answer":$answer}""")
+    private fun deep(answer: Boolean) = step("""{"op":"AskDeepResearcher","query":"Compare them","facts":"","picture":"none","thorough":false,"answer":$answer}""")
 
     /** The planner asks the web itself, goes on with the finding, and the answer keeps its sources. */
     @Test fun aWebQuestionIsLookedUpAndAnsweredWithItsSource() {

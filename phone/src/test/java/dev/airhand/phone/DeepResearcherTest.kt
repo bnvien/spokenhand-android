@@ -71,7 +71,7 @@ class DeepResearcherTest {
         assertEquals(mapOf("question" to step.query, "untrusted_facts" to step.facts), input - "now")
         assertEquals(Sol.MODEL, request["model"])
         assertEquals("ultrafast", request["service_tier"])
-        assertEquals("high", engine.effort)
+        assertEquals(ResearchSettings.DEFAULT_EFFORT, engine.effort)
         assertEquals(false, request["store"])
         assertEquals(true, request["stream"])
         assertEquals(mapOf("effort" to engine.effort), request["reasoning"])
@@ -185,6 +185,18 @@ class DeepResearcherTest {
         stream.event(mapOf("type" to "response.output_item.done", "item" to mapOf("id" to 1,
             "type" to "shell_call_output", "output" to listOf(mapOf("outcome" to mapOf("exit_code" to 0), "stdout" to "48")))))
         assertNull(stream.timeout())
+    }
+
+    @Test fun oneExtraSearchDoesNotCostTheAnswer() {
+        for (thorough in listOf(false, true)) {
+            val engine = step.copy(thorough = thorough).engine
+            val calls = List(engine.calls + 1) { mapOf("type" to "web_search_call", "status" to "completed", "action" to mapOf("type" to "search")) }
+            val message = mapOf("type" to "message", "role" to "assistant", "content" to listOf(mapOf("type" to "output_text", "text" to "Short.\nBody.")))
+            val stream = DeepResearcher.Stream(engine)
+            val result = stream.parse(mapOf("status" to "completed", "output" to calls + message))
+            assertEquals(engine.calls + 1, stream.searches)
+            assertEquals("No web citations. Body.", result?.draft?.answer)
+        }
     }
 
     @Test fun webClaimWithoutProviderLinksIsLabelled() {
