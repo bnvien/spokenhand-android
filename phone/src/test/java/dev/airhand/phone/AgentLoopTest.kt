@@ -90,6 +90,49 @@ class AgentLoopTest {
         assertEquals("The picture changed and settled.", brain.histories[1].single().result)
     }
 
+    private fun map(at: Long, colour: Int) = ScreenView("lab.map", "Lab Map", listOf(ScreenItem(1, "button", "Layers", tappable = true, area = listOf(800, 100, 950, 200))),
+        window = "w", frame = FrameStamp(at, IntArray(48 * 48) { colour }, 1000 to 1000)).pictured()
+
+    /** The controls over a map stay the same while its picture changes. */
+    @Test fun aZoomThatChangedThePictureIsNoScreenSeenTwice() {
+        for (changes in listOf(true, false)) {
+            val brain = Script(Act.Zoom(ZoomDirection.OUT), Act.Finish("Done", "", announce = false))
+            var now = map(1, 0)
+            val hands = object : Hands {
+                override fun apps() = listOf("Lab Map")
+                override fun observe() = now
+                override fun perform(act: Act, view: ScreenView): Done { now = map(2, if (changes) 0x4080ff else 0); return Done.Unchanged(now) }
+            }
+            val result = AgentLoop(brain, hands, AccessWindow.agent({ 1L }) { true }).start("Make more of the map visible", "run")
+            assertEquals("${result.state} ${result.summary}", 2, brain.histories.size)
+            assertEquals("The picture changed: $changes", !changes, "Try another way" in brain.histories[1].single().result)
+        }
+    }
+
+    @Test fun aZoomIsMadeOnceMoreWithoutThePlanner() {
+        val session = SessionActions(); val zoom = Act.Zoom(ZoomDirection.OUT); val acts = mutableListOf<Act>(); val told = mutableListOf<String?>()
+        session.moves.made(zoom, map(1, 0), map(1, 0), listOf("Zoom out"), "one", quiet = true, again = false)
+        val hands = object : Hands {
+                override fun apps() = listOf("Lab Map")
+            override fun observe() = map(1, 0)
+            override fun perform(act: Act, view: ScreenView): Done { acts += act; return Done.Changed(map(2, 0x4080ff), "Zoomed out.") }
+        }
+        val router = object : LiveFollowUp {
+            override fun decide(active: List<String>, incoming: List<String>, permit: AccessWindow) = LiveFollowUp.Intent.REPEAT
+            override fun decide(active: List<String>, incoming: List<String>, move: String?, permit: AccessWindow) = LiveFollowUp.Intent.REPEAT.also { told += move }
+        }
+        val brain = object : Brain by Script() {
+            override fun next(goal: String, view: ScreenView, history: List<Turn>, apps: List<String>, permit: AccessWindow, run: String): Decision { Thread.sleep(400); return Decision(Act.GiveUp("The planner was needed"), "Done") }
+        }
+        val loop = AgentLoop(brain, hands, permit, actions = session, liveRouter = router)
+        val result = loop.start("A bit more", "two")
+        assertEquals(listOf<String?>("Zoom OUT"), told)
+        assertEquals("Zoomed out.", result.summary)
+        assertTrue(result.quiet)
+        assertEquals(listOf<Act>(zoom), acts)
+        assertEquals("And once more after that", zoom, session.moves.get()?.act)
+    }
+
     @Test fun answerWithoutAnActionStaysAudibleEvenIfPlannerRequestsSilence() {
         val brain = Script(Act.Finish("Tomorrow 18 °C", "Tomorrow 18 °C", announce = false))
         val result = AgentLoop(brain, Apps("Tomorrow"), permit).start("What is tomorrow’s temperature?", "run")

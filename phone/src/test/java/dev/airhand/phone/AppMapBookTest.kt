@@ -26,11 +26,11 @@ class AppMapBookTest {
     @Test fun reviewDeleteTargetsTheMapOnThePage() {
         val own = map(shipped.app, "HOME\nButtons: “Help”.", shipped.title)
         val book = earlier(own)
-        val shown = AppMaps.kept.single()
+        val shown = kept.single()
         assertEquals("the page shows the owner's own", own, shown.own)
         assertSame(shown, AppMaps.now(shown))
         book.delete(shown.app, shown.name.takeIf { shown.own == null })
-        assertEquals(listOf(shipped), AppMaps.kept)
+        assertEquals(listOf(shipped), kept)
     }
 
     @Test fun reviewStartingDuringCheckKeepsSkips() {
@@ -49,6 +49,8 @@ class AppMapBookTest {
     private val file get() = File(folder.root, "maps")
     private fun book() = AppMapBook(file, sealer)
     private val shipped = AppMaps.all.first()
+    /** Without the other ones that came with the app. */
+    private val kept get() = AppMaps.kept.filter { it !in AppMaps.all || it == shipped }
     private fun map(app: String = "lab.fir", text: String = "HOME\n“Filters”", title: String = "Fir Shop") = OwnMap.read(title, app, "Fir", 1_798_000_000_000, "3.2", text)
     @After fun back() { AppMaps.shelf = { null } }
 
@@ -221,24 +223,24 @@ class AppMapBookTest {
     @Test fun theOwnersMapStandsAboveTheOneThatCameAndDeleteBringsThatBack() {
         val book = book()
         AppMaps.shelf = { book.shelf() }
-        assertEquals(listOf(shipped), AppMaps.kept)
+        assertEquals(listOf(shipped), kept)
         book.save(map(shipped.app, title = shipped.title))
-        val own = AppMaps.kept.single()
+        val own = kept.single()
         assertNotNull(own.own)
-        assertSame("the same object for a whole request", own, AppMaps.kept.single())
+        assertSame("the same object for a whole request", own, kept.single())
         val view = ScreenView(shipped.app, shipped.title, emptyList(), image = byteArrayOf(1), id = 1, thread = ThreadText(emptyList(), 0))
         assertEquals("the planner gets that one alone", listOf(own), AppMaps.due(listOf(""), view, listOf(shipped.title)))
         assertEquals("the log does not say which app", "own", AppMaps.of(view))
         book.delete(own.app, null)
-        assertEquals(listOf(shipped), AppMaps.kept)
+        assertEquals(listOf(shipped), kept)
         book.delete(shipped.app, shipped.name)
-        assertEquals(emptyList<AppMap>(), AppMaps.kept)
+        assertEquals(emptyList<AppMap>(), kept)
         AppMaps.shelf = book()::shelf
-        assertEquals("also after a restart and an update", emptyList<AppMap>(), AppMaps.kept)
+        assertEquals("also after a restart and an update", emptyList<AppMap>(), kept)
         book.save(map(shipped.app, title = shipped.title))
         AppMaps.shelf = { book.shelf() }
         book.delete(shipped.app, null)
-        assertEquals("one that was deleted stays away", emptyList<AppMap>(), AppMaps.kept)
+        assertEquals("one that was deleted stays away", emptyList<AppMap>(), kept)
     }
 
     /** What the page of a map that is open looks at when it comes to the front again. */

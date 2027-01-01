@@ -85,6 +85,8 @@ internal class AgentLoop(
     private val files by lazy { runCatching(chatFiles).getOrDefault(emptyList()) }
     private val history = mutableListOf<Turn>()
     private val visits = mutableMapOf<ScreenKey, Int>()
+    /** The page before the last zoom. The controls over a map stay the same while its picture changes. */
+    private var zoomed: ScreenView? = null
     private val attempts = mutableMapOf<Pair<ScreenKey, Act>, Int>()
     private var decisions = 0
     private var closerAttempts = 0
@@ -1284,7 +1286,8 @@ internal class AgentLoop(
             // Never after an operation that does not try to change the screen (a contact lookup, a notification read,
             // a system control, a request that opens no screen): its result is the answer, not a failed attempt.
             // The dark phone is no failed attempt either: its note says what works.
-            if (planned.isEmpty() && seen > 1 && !view.dark && history.isNotEmpty() && history.last().decision.act.let { it !is Act.Finish && it !is Act.Point && it !is Act.FindPictures && it !is Act.LookCloser && !offScreen(it) }) {
+            if (planned.isEmpty() && seen > 1 && !view.dark && history.isNotEmpty() && history.last().decision.act.let { it !is Act.Finish && it !is Act.Point && it !is Act.FindPictures && it !is Act.LookCloser && !offScreen(it) &&
+                    !(it is Act.Zoom && zoomed?.let { from -> ZoomGesture.changed(from, view, null) } == true) }) {
                 val last = history.removeAt(history.lastIndex)
                 history += last.copy(result = last.result + " Screen seen $seen times. Try another way.")
             }
@@ -1819,6 +1822,7 @@ internal class AgentLoop(
                 onSay(TaskStep.Ending)
             else if (!saved && early == null) onSay(TaskStep.Doing(spoken(decision, view, active)))
             if (early == null && !saved) leaving(act)
+            if (act is Act.Zoom) zoomed = view
             // When the request has changed by now, the executor refuses the step.
             if (early == null && !saved) touches(active, act)
             val stands = early == null && !saved && stands(active, act, view)
@@ -1958,12 +1962,12 @@ internal class AgentLoop(
             }
             if (repeat != null && result !is Done.Refused) {
                 if (!permit.active()) return stopped()
-                val stands = result is Done.Changed && standing(active, act, view, result.view, repeat.move?.words.orEmpty()) != null
+                val stands = result is Done.Changed && (act is Act.Zoom || standing(active, act, view, result.view, repeat.move?.words.orEmpty()) != null)
                 if (!permit.active()) return stopped()
                 onEvent("repeat=made whole=$stands")
                 if (repeat.ends && stands) {
                     if (!closing(active)) continue
-                    return end(AgentState.FINISH, "Scrolled ${repeat.move?.say?.substringAfter(' ')?.lowercase()}.", FeedbackKind.AGENT_VISIBLE).copy(quiet = true)
+                    return end(AgentState.FINISH, "${if (act is Act.Zoom) "Zoomed" else "Scrolled"} ${repeat.move?.say?.substringAfter(' ')?.lowercase()}.", FeedbackKind.AGENT_VISIBLE).copy(quiet = true)
                 }
                 // The words are done with, so they are no part of what is still open.
                 if (repeat.before != null) synchronized(this) {

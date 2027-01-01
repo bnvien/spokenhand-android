@@ -80,7 +80,7 @@ A map tells the planner what an app looks like inside, so that it can plan steps
 
 **It helps planning and nothing else.** Every step planned with it is still found on the page that is there when it runs, and nothing is touched at a miss. An old map costs a question and never a wrong tap.
 
-**When it goes along.** With the first question if the app is in front, or if the owner names it and the phone has it: by its name in their own words, or in another way that the [decision model](#opened-before-the-planner-asks) recognizes. Otherwise with the next question once the app is in front. Once a request, at most three maps, the one in front first, and no line in the menu. Only what the owner said for this request counts (`BrainProgress.said`), never the planner's goal: that holds all of Memory too, so apps that Memory names would have their maps in every request and leave no room for the right one. It counts to no sum of what is sent ahead.
+**When it goes along.** With the first question if the app is in front, or if the owner names it and the phone has it: by its name in their own words, or in another way that the [decision model](#opened-before-the-planner-asks) recognizes. It also chooses an app that nobody named when the request can only be done there, such as app updates in the Play Store. Otherwise with the next question once the app is in front. Once a request, at most three maps, the one in front first, and no line in the menu. Only what the owner said for this request counts (`BrainProgress.said`), never the planner's goal: that holds all of Memory too, so apps that Memory names would have their maps in every request and leave no room for the right one. It counts to no sum of what is sent ahead.
 
 A map comes with the app, as a file, or the owner has one made on the phone.
 
@@ -176,7 +176,7 @@ Further down: “Colour is” (opens the choice), “Reviews” (sometimes).
 On most pages: the tabs “Home” and “Basket”.
 ```
 
-- **title** is the app's name on the phone. **app** is its package; `package/name` if one package holds several apps. **called** holds further names people use, separated by a comma and a space. **note** says when and how it was seen, and what was not. The head is never sent.
+- **title** is the app's name on the phone. **app** is its package; `package/name` if one package holds several apps. **called** holds further names people use, separated by a comma and a space. **note** says when and how it was seen, and what was not. **ways** (rarely, on one line) is a short way that no run finds, such as an action of the app that Android knows. It stands before the map, and before the owner's own map of the same app too, which stays as it was. Nothing else of the head is sent.
 - One paragraph for each page, its name in capitals. A last one, "On most pages:", holds what stands nearly everywhere. **Open:** is an address, or a control on another page. {words} and {number} are for the planner to fill in. A page without such a line is the one the app opens with.
 - Names stand in “ ” exactly as Accessibility gives them. The phone finds whole words within a longer name, so leave out what changes: “Cart”, not "Cart 2 items". (sometimes) behind a name says that it is not always there.
 - Say what saves a question: an address instead of typing, that ReadText brings more than the screen shows, what is an advertisement.

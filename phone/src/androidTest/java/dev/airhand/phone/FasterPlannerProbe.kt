@@ -1020,6 +1020,8 @@ internal class FasterPlannerProbe(private val host: Instrumentation, private val
             go(down, "bottom", "You’re already at the bottom.", false)
             lines += "  planner questions begun: ${far.questions.size}"
         }
+        // Longer than ten seconds. Everything has a top.
+        far("a long way up", "--es kind list --ei screens 150 --ez low true") { go(up, "top", "You’re at the top.", true) }
         far("Android's settings", "--es kind still") {
             shell("am start -S -W -a android.settings.SETTINGS"); rests("com.android.settings"); Thread.sleep(1_000)
             fun ends(way: AccessibilityNodeInfo.AccessibilityAction): Boolean {
@@ -1034,7 +1036,7 @@ internal class FasterPlannerProbe(private val host: Instrumentation, private val
             shell("am force-stop com.android.settings")
         }
         far("a feed without an end", "--es kind feed") {
-            go(down, null, "Scrolled down, but the page goes on.", false)
+            go(down, null, "I’ve stopped scrolling. The page goes on further down.", false)
             val at = page().size
             Thread.sleep(1_500)
             expect("it rests", page().size == at, page().size - at)
@@ -1042,10 +1044,10 @@ internal class FasterPlannerProbe(private val host: Instrumentation, private val
         }
         // One second for each part it fetches, which is no end, and longer than the phone waits for.
         for (wait in listOf(1_000, 2_500)) far("a slow feed, $wait ms", "--es kind feed --ei screens 1 --ei wait $wait --ez wheel true") {
-            go(down, null, "Scrolled down, but the page goes on.", false)
+            go(down, null, "I’ve stopped scrolling. The page goes on further down.", false)
         }
         far("a list that refuses in the middle", "--es kind refuses") {
-            go(down, "between", "Scrolled down, but the page goes on.", false)
+            go(down, "between", "I’ve stopped scrolling. The page goes on further down.", false)
             // Now it takes no step at all, though it offers them.
             quiet.result = null
             say(up); ended()
@@ -1152,6 +1154,8 @@ internal class FasterPlannerProbe(private val host: Instrumentation, private val
             Wish("do that one more time please", "repeat", "Scroll:RIGHT", true, "Scrolled")))
         wishes("swipe beside links", ".SwipeActivity --es scene drawer", listOf(Wish("swipe to the left please", "scroll_right", "Scroll:RIGHT", true, "Scrolled")))
         swipes = false
+        wishes("a zoom and once more", ".MovingActivity --ei towns 0 --ez still true", listOf(Wish("make this smaller, zoom out", "zoom_out", "Zoom:null", true, "Zoomed out"),
+            Wish("do that one more time please", "repeat", "Zoom:null", true, "Zoomed out")))
         wishes("the flashlight and the lock", null, listOf(Wish("switch on the flashlight please", "flash_on", "Control:on", false, "flashlight"), Wish("flashlight off again", "flash_off", "Control:off", false, "flashlight"),
             Wish("lock my phone please", "lock", "Lock:null", false, "locked")))
         shell("input keyevent KEYCODE_WAKEUP"); shell("wm dismiss-keyguard"); Thread.sleep(800)
@@ -1433,6 +1437,20 @@ internal class FasterPlannerProbe(private val host: Instrumentation, private val
             expect("all of it was read", "every Tuesday" in far.words(far.questions[1]) && "part 1 of 2" in result(1), result(1))
             // The second part belongs to the same reading, wherever the page stands by then.
             expect("the second part follows", "part 2 of 2" in result(2) && "The last bus is stop 24" in far.words(far.questions[2]), result(2))
+        }
+        // New words of the owner end the reading, not what it brought.
+        text("the owner says more while a page is read", listOf(read("down"), answer(told("The last bus.")), answer(told("The last bus."))), ".PapersActivity --es page guide") {
+            PhoneService.testRouter = correcting
+            try {
+                Thread.sleep(2_000)
+                say("Read me this page")
+                expect("it is being read", until(20_000) { moves() >= 3 }, moves())
+                expect("taken", onUi { quiet.host.spoken(); quiet.host.liveFollowUp("I mean the whole guide") })
+                ended(60_000)
+            } finally { PhoneService.testRouter = null }
+            val said = far.words(far.questions.last())
+            expect("what was read came along", "broken off here" in said && "stop 1" in said.substringAfter("---\n", ""), said.take(900))
+            expect("it was read once", acts().count { it.startsWith("ReadText") } <= 1 && quiet.result?.state == AgentState.FINISH, "${acts()} ${quiet.result?.summary}")
         }
         text("words that are only drawn", listOf(answer(copy("", ""), told("Copied.")), answer(step(op("CopyReading", "text" to "Parcel 88 41 07", "agreed" to false), note = "Copying it")),
             answer(step(op("Ask", "text" to "I can only read it from the picture. Copy it like that?", "relation" to "")))), ".PapersActivity --es page drawn") {
@@ -2826,6 +2844,26 @@ internal class FasterPlannerProbe(private val host: Instrumentation, private val
                     swipes = false
                     expect("there and back", feeds() == listOf("feed 2", "feed 1"), "${feeds()} ${acts()} ${hands()}")
                 }
+            }
+        }
+        // The lab's store has no account. What counts is that Android knows the way and the phone may take it as an ordinary step.
+        scene("updates in the store", listOf(answer(step(op("Request", "action" to "com.google.android.finsky.VIEW_MY_DOWNLOADS", "uri" to "", "app" to "com.android.vending", "mime" to "", "extras" to JSONArray(), "screen" to true))), answer(finish("Updates")))) {
+            // The lab holds every request back but this one.
+            val watched = PhoneHands.testAllow
+            PhoneHands.testAllow = { act, view -> watched?.invoke(act, view) != false || act is Act.Request }
+            say("Check for app updates"); ended()
+            PhoneHands.testAllow = watched
+            val front = shell("dumpsys window").lines().filter { "mCurrentFocus=" in it }
+            expect("the store came", state() == "FINISH" && far.questions.size == 2 && front.any { "com.android.vending" in it } && warned().isEmpty(), "$front ${acts()} ${warned()} ${far.questions.size}")
+            shell("am force-stop com.android.vending")
+        }
+        // Up and down the page inside the pager is meant, whichever is named. Where nothing tells them apart, the finger reaches the one in front.
+        fun told() = shell("logcat -d -v raw -s LabSwipe").lines().filter { it.startsWith("story ") || it.startsWith("feed ") || it == "back moved" }
+        for (kind in listOf("stack", "stack-finger", "twins-apart-tall")) for (ref in listOf(1, 2)) {
+            fun go(way: String) = answer(step(op("Scroll", "target" to JSONObject().put("ref", ref), "direction" to way), "NONE", "Looking further"))
+            scene("up and down on two lists of one size, $kind, list $ref", listOf(go("DOWN"), go("UP"), answer(finish("Posts"))), start = ".SwipeActivity --es scene $kind") {
+                say("Look at the older posts and come back"); ended()
+                expect("there and back", told() == listOf("story down", "story up"), "${told()} ${acts()} ${hands()}")
             }
         }
         // Nothing tells which of two lists is in front, and a side menu that opens from the first page of a pager.

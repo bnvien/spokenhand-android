@@ -1,0 +1,27 @@
+title: Play Store
+app: com.android.vending
+called: Google Play
+note: January 1, 2027. Version 55.1 on an emulator, unfolded, with an account and two updates waiting.
+ways: APP UPDATES, from any page: Request, action com.google.android.finsky.VIEW_MY_DOWNLOADS, uri "", app com.android.vending, screen true. It opens “Manage apps & device”. What its overview says about updates can be hours old, so it is no answer. To check, or to say whether apps are up to date, plan all of it in one answer: this Request, tap “Manage”, tap “Updates available”, tap “Check for updates” once. Then answer from what stands there. If “Check for updates” is missing, updates are waiting and stand in that list. “Update all” on the overview installs them.
+
+ADDRESSES work from any page and save typing: Request, action android.intent.action.VIEW, app com.android.vending, screen true. In {words} a space is +.
+
+RESULTS, apps only
+Open: https://play.google.com/store/search?q={words}&c=apps
+Advertisements (“Sponsored”) stand first and in between. An entry leads to APP.
+
+APP
+Open: https://play.google.com/store/apps/details?id={package name}
+“Install” stands below its name.
+
+SUBSCRIPTIONS, those paid through Google Play
+Open: https://play.google.com/store/account/subscriptions
+
+MANAGE APPS, which the Request for APP UPDATES opens
+“Manage” leads to APP LIST. Below: “Sync apps to devices”, “Ratings & reviews”.
+
+APP LIST
+Open: “Manage” on MANAGE APPS
+“This device”, “Updates available”, “Games” and “Archived” choose what the list shows.
+
+On most pages: the tabs “Games”, “Apps”, “Search”, “Books”, “You”.

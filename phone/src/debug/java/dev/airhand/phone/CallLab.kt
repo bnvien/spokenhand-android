@@ -72,6 +72,8 @@ class CallLab : BroadcastReceiver() {
             // AI Models as stored, and what the next question uses. "reset": as an owner who has chosen nothing.
             "models" -> {
                 if (words == "gemini") phone.quickModel = QuickModel.GEMINI
+                // A planner of another company, whose key is needed too.
+                if (words == "claude") phone.plannerChoice = ClaudeProfile.SONNET.id
                 if (words == "reset") {
                     phone.getSharedPreferences("options", Context.MODE_PRIVATE).edit().apply {
                         remove("quick_model")

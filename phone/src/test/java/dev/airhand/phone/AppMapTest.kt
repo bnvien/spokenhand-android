@@ -14,11 +14,12 @@ class AppMapTest {
 
     @Test fun theFilesAreShortAndCarryNothingButTheApp() {
         for (map in AppMaps.all) {
-            assertTrue("${map.name}: ${map.text.length}", map.text.length in 1_000..2_000)
+            val sent = AppMaps.told(map)
+            assertTrue("${map.name}: ${sent.length}", sent.length in 1_000..2_200)
             assertEquals(map.name, map.text.count { it == '“' }, map.text.count { it == '”' })
             // Neither a place on the screen nor a number of a row, and nothing about what protects the owner.
-            assertFalse(map.name, Regex("(?i)\\bref\\b|thousandth|\\bx,|COMMIT|password|sign in").containsMatchIn(map.text))
-            assertFalse("The head is never sent", "note:" in AppMaps.told(map))
+            assertFalse(map.name, Regex("(?i)\\bref\\b|thousandth|\\bx,|COMMIT|password|sign in").containsMatchIn(sent))
+            assertFalse("The head is never sent", "note:" in sent || "ways:" in sent)
         }
         assertThrows(IllegalArgumentException::class.java) { AppMap.read("x", "title: X\n\nText") }
     }
@@ -102,7 +103,7 @@ class AppMapTest {
         val saved = OwnMap.read(shipped.title, shipped.app, "", 0, "", "HOME\nOn top: “Fir things”.")
         val shelf = AppMapBook.Shelf(listOf(saved, OwnMap.read("Fir Shop", "lab.fir", "Fir", 0, "", "HOME")), emptySet())
         AppMaps.shelf = { shelf }
-        assertEquals(listOf(shipped.called, listOf("Fir", "Fir Shop")), AppMaps.kept.map { it.called })
+        assertEquals(listOf(shipped.called, listOf("Fir", "Fir Shop")), AppMaps.kept.filter { it.own != null }.map { it.called })
         assertEquals("", saved.called)
         val link = Link()
         val line = PlannerLine(OpenAiProfile.SOL_LOW_ULTRAFAST, { false }, { "image/jpeg" }, { 0L }, { _, _ -> {} }) { link }
@@ -110,6 +111,25 @@ class AppMapTest {
         assertTrue("with the first question", "Fir things" in link.sent.single())
         val asked = EngineJson.write(QuickChoice.body(QuickChoice.facts("Look for a blue kettle in Amazon", "Home", null), emptyList(), AppMaps.known, false))
         assertTrue("the quick choice knows them too", shipped.called.joinToString(" or ") in asked)
+    }
+
+    /** A way that no run of the phone finds stands before the owner's own map too, and their own is as it was. */
+    @Test fun anOwnMapHasTheShortWaysOfTheOneItReplaces() {
+        val shipped = AppMaps.all.first { it.name == "play-store" }
+        val saved = OwnMap.read(shipped.title, shipped.app, "", 0, "", "HOME\nOn top: “Fir things”.")
+        AppMaps.shelf = { AppMapBook.Shelf(listOf(saved), emptySet()) }
+        val kept = AppMaps.kept.first { it.app == shipped.app }
+        assertSame(saved, kept.own)
+        assertEquals("Map of the app “Play Store”\n${shipped.ways}\n\nHOME\nOn top: “Fir things”.", AppMaps.told(kept))
+        val way = Regex("action ([\\w.]+), uri \"\", app ([\\w.]+), screen true").find(shipped.ways)!!.groupValues
+        assertNotNull("The phone sends it as an ordinary step", DirectRequest.form(way[1], "", way[2], "", emptyList(), true)?.takeIf { DirectRequest.refusal(it, "lab.home") == null })
+        // The decision model recognizes what nobody named, and the way is there with the first question.
+        val needs = QuickChoice(emptyList(), { AppMaps.known }, false) { _, _ -> emptyMap() }.Needs(QuickChoice.Answer(emptyMap(), "none", 0.0, map = kept))
+        val link = Link()
+        PlannerLine(OpenAiProfile.SOL_LOW_ULTRAFAST, { false }, { "image/jpeg" }, { 0L }, { _, _ -> {} }) { link }.Request()
+            .next("Check for app updates", view("home", "Home"), emptyList(), apps + shipped.title, permit, "one", Said("Check for app updates", needs = needs))
+        assertTrue("VIEW_MY_DOWNLOADS" in link.sent.single() && "Fir things" in link.sent.single())
+        assertEquals("Amazon has none", "Map of the app “Amazon Shopping”\n" + AppMaps.all.first().text, AppMaps.told(AppMaps.all.first()))
     }
 
     /** The planner's goal carries all of Memory. Each app Memory named got its map with every request, up to the most there can be, and

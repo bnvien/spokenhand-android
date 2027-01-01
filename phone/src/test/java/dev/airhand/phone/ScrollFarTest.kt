@@ -9,9 +9,9 @@ class ScrollFarTest {
         var time = 1_000L; var moved = 0L; var steps = 0; var may: (Page) -> Boolean = { true }; var moves = true
         private var given = false
         private fun left(): Int { if (left == 0 && !given) more(time).let { if (it > 0) { left = it; given = true } }; return left }
-        var tells = true; var gone = false; var refusesAt = -1
+        var tells = true; var gone = false; var refusesAt = -1; var takes = 0L
         fun go(limit: Long = 10_000, rest: Long = Scrolling.rest(Direction.DOWN)) = Scrolling.toEnd(limit, rest, 120, { may(this) }, { if (gone) null else tells && left() > 0 },
-            { left() > 0 && steps != refusesAt && true.also { steps++; if (moves) { left--; moved = time } } }, { moved }, { time }, { time += it })
+            { left() > 0 && steps != refusesAt && true.also { time += takes; steps++; if (moves) { left--; moved = time } } }, { moved }, { time }, { time += it })
     }
 
     @Test fun itEndsWhereThePageEnds() {
@@ -39,7 +39,32 @@ class ScrollFarTest {
         val endless = Page(Int.MAX_VALUE)
         assertEquals(Scrolling.Way.SHORT, endless.go(Scrolling.limit(Direction.DOWN)))
         assertTrue(endless.time - 1_000 in 5_000..5_200)
-        assertEquals(10_000L, Scrolling.limit(Direction.UP))
+        // A way up that takes longer than ten seconds. Everything has a top, so it goes on while the page moves.
+        val far = Page(150)
+        assertEquals(Scrolling.Way.END, far.go(Scrolling.limit(Direction.UP), rest = 0))
+        assertEquals(150, far.steps)
+        assertEquals(30_000L, Scrolling.limit(Direction.UP))
+    }
+
+    @Test fun theTimeAStepTakesIsPartOfThePause() {
+        val page = Page(10).apply { takes = 60 }
+        assertEquals(Scrolling.Way.END, page.go(rest = 0))
+        assertEquals(2_200, page.time)
+        val slow = Page(10).apply { takes = 200 }
+        assertEquals(Scrolling.Way.END, slow.go(rest = 0))
+        assertEquals("No pause is left, but it is asked in between", 3_010, slow.time)
+    }
+
+    /** The step before it arrives between the question and the step. */
+    @Test fun aStepThatComesTooLateIsNotTheEndOfAFeed() {
+        var now = 0L; var steps = 0; var left = 3; var late = true
+        fun offers(): Boolean { if (now >= 600 && steps == 3) left = 4; return left > 0 || steps == 3 && late }
+        fun step() = (left > 0).also { if (it) { left--; steps++ } else late = false }
+        assertEquals(Scrolling.Way.END, Scrolling.toEnd(5_000, Scrolling.rest(Direction.DOWN), 120, { true }, ::offers, ::step, { now }, { now }, { now += it }))
+        assertEquals("It went on with what came after 0.6 s", 7, steps)
+        var turn = 0
+        assertEquals("Once refused, then taken", Scrolling.Way.END, Page(5).let { page -> Scrolling.toEnd(5_000, 0, 120, { true }, { page.left > 0 }, { page.left > 0 && (turn++ != 2).also { if (it) page.left-- } }, { page.time }, { page.time }, { page.time += it }) })
+        assertEquals(6, turn)
     }
 
     @Test fun nothingIsMadeAfterItWasEnded() {

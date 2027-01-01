@@ -112,15 +112,16 @@ class SidewaysSwipeTest {
         assertEquals(listOf("horizontal", ""), lists(stack).map { it.axis })
         for (named in lists(stack)) {
             assertNull("The two look the same", ScreenReader.shifted(named, stack.view))
-            assertEquals(lists(stack)[0], Scrolling.stacked(named, stack))
+            assertEquals(lists(stack)[0], Scrolling.stacked(named, stack, sideways = true))
+            assertEquals("Up and down the page inside it is meant", lists(stack)[1], Scrolling.stacked(named, stack, sideways = false))
         }
         // The same two lists, one over the other: nobody knows from the tree which of them has the finger.
         for (over in listOf(read(pager(), feed()), read(feed(), pager()))) for (named in lists(over)) {
             assertNull(ScreenReader.shifted(named, over.view))
-            assertNull(Scrolling.stacked(named, over))
+            for (sideways in listOf(true, false)) assertNull(Scrolling.stacked(named, over, sideways))
             assertEquals("A finger reaches the one on top", page, Scrolling.shared(named, over.view))
         }
-        assertNull(Scrolling.stacked(lists(stack)[1].copy(area = listOf(0, 0, 1000, 160)), stack))
+        for (sideways in listOf(true, false)) assertNull(Scrolling.stacked(lists(stack)[1].copy(area = listOf(0, 0, 1000, 160)), stack, sideways))
     }
 
     @Test fun onlyListsInOnePlaceAcrossTheMiddleShareAFinger() {

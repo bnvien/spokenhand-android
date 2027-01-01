@@ -139,7 +139,8 @@ class LogPrivacyTest {
         "PhoneApp" to listOf("it.javaClass.simpleName"),
         "PlannerSocket" to listOf("dialed|secured|at()"),
         // spoken_final: fixed event names with closed refusal, stop and failure codes plus numeric timings only.
-        "SpokenFinal" to listOf("event"),
+        "SpokenFinal" to listOf("event", "characters", "at - start", "duration ?: -1", "source", "cause",
+            "extra|extra == MAX_EXTRA_MS", "grace", "cause|it", "it|code"),
         // The model-voice warning: closed refusal codes, counts, stream times and yes/no only.
         // PhraseSession.state() builds its fields from counts and sample offsets, never the heard words.
         "ModelWarning" to listOf("words.length", "session.voiceStartedAt - asked",
@@ -197,6 +198,8 @@ class LogPrivacyTest {
 
     // A nonliteral argument must match one of these exact reviewed calls, once in its own file.
     private val passthrough = mapOf(
+        "SpokenFinal" to listOf("frames.sumOf { it.size } * 1000L / ticket.backlogRate", "(now() - it)",
+            "if (cause == \"\") ticket.stopLate?.let { \"\" }.orEmpty() else \"\"", "(reason?.let { code -> \"\" } ?: \"\")"),
         "PhoneApp" to listOf("it"), // WebPictures' log callback, reviewed through its helper below
         "WebPictures" to listOf("reasons.entries.sortedBy { it.key }.joinToString(\"\") { \"\" }.ifEmpty { \"\" }"),
         "SessionRecorder" to listOf("it"),
@@ -213,7 +216,7 @@ class LogPrivacyTest {
         "SessionCap" to listOf("it") // SessionLimit's log callback, reviewed through its helper below
     )
     private val helpers = mapOf(Allowed.PICTURES to "pictureNote", "WebPictures" to "log", "MapPhone" to "log", "FileDesk" to "note", "PictureGuard" to "note", "ModelWarning" to "timing", "AndroidPhraseListener" to "timing", "ConversationSummary" to "log", "ConversationArchive" to "log", "HeadStart" to "log", "EarlyStart" to "log", "SessionCap" to "log", "AgentLoop" to "onMemoryLog", "SessionRecorder" to "diagnostic", "LiveVoiceAgent" to "trace|decision", "LiveVoiceTurns" to "note|timing",
-        "TapDispatch" to "log",
+        "SpokenFinal" to "timing", "TapDispatch" to "log",
         "LiveScreen" to "slow\\.append")
 
     private class Scan(val s: String, var i: Int) {

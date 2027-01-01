@@ -122,16 +122,16 @@ internal object Scrolling {
     }
 
     /**
-     * For a sideways step when two lists look like [old]: a pager and the page it holds, one inside the other on the fresh screen. Only the
-     * pager moves sideways, so it is meant, whichever of the two was named. Lists that merely lie over each other are for [front].
+     * When two lists look like [old]: a pager and the page it holds, one inside the other on the fresh screen. Only the pager moves [sideways],
+     * only the page up and down, so that one is meant, whichever of the two was named. Lists that merely lie over each other are for [front].
      */
-    fun stacked(old: ScreenItem, now: Summary): ScreenItem? {
+    fun stacked(old: ScreenItem, now: Summary, sideways: Boolean): ScreenItem? {
         if (!old.scrollable || now.view.partial || !middle(old.area, now.view.panes.firstOrNull { it.active }?.area)) return null
         val lists = now.view.items.indices.filter { now.view.items[it].scrollable && ScreenReader.same(old, now.view.items[it]) }
         if (lists.size != 2 || lists.any { now.view.items[it].run { !enabled || overlay || secret } }) return null
         val (a, b) = lists.map { now.sources.getOrNull(it) ?: return null }
         if (ScreenReader.walk(a).none { it === b } && ScreenReader.walk(b).none { it === a }) return null
-        return lists.map { now.view.items[it] }.singleOrNull { it.axis == "horizontal" }
+        return lists.map { now.view.items[it] }.singleOrNull { (it.axis == "horizontal") == sideways }
     }
 
     /**
@@ -434,12 +434,12 @@ internal object Scrolling {
         return words(n).filter { !it.visible && it.text.isNotBlank() && !it.secret && away(it.bounds) }.let { if (direction == Direction.UP) it.firstOrNull() else it.lastOrNull() }
     }
 
-    /** How long a page may go on, in ms. A feed has no bottom, but everything has a top. */
-    fun limit(direction: Direction) = if (direction == Direction.DOWN) 5_000L else 10_000L
+    /** How long a page may go on, in ms. A feed has no bottom, but everything has a top, so the way up goes on while the page moves. */
+    fun limit(direction: Direction) = if (direction == Direction.DOWN) 5_000L else 30_000L
     /** How long a page that offers no step must stay so before it is at its end: a feed may be fetching more. */
     fun rest(direction: Direction) = if (direction == Direction.DOWN) 1_200L else 0L
-    /** A web page begins each step slowly, so one that comes too soon takes the way from the one before. */
-    fun pace(web: Boolean) = if (web) 300L else 120L
+    /** A web page begins each step slowly, so one that comes too soon takes the way from the one before. A list of an app begins fast. */
+    fun pace(web: Boolean) = if (web) 300L else 60L
     /** Steps that move nothing for this long lead nowhere. */
     private const val STUCK = 900L
 
@@ -452,8 +452,8 @@ internal object Scrolling {
     fun taken(act: Act, done: Done) = act is Act.Scroll && act.far && done is Done.Refused && done.untouched && done.reason != UNSURE
 
     /**
-     * Takes [step] after step, one every [pace], until the page takes no more. [may]: nothing came in between. [offers]: the page offers a step, null
-     * when it is gone. A web page can say for a while that it offers none though it does, so it is asked for one before that is believed. Each step is
+     * Takes [step] after step, one every [pace] with the time that takes itself, until the page takes no more. [may]: nothing came in between.
+     * [offers]: the page offers a step, null when it is gone. A web page can say for a while that it offers none though it does, so it is asked for one before that is believed. Each step is
      * a short one, so nothing goes on for long once the next is not made. [moved]: when the page last did.
      */
     fun toEnd(limit: Long, rest: Long, pace: Long, may: () -> Boolean, offers: () -> Boolean?, step: () -> Boolean, moved: () -> Long, now: () -> Long, sleep: (Long) -> Unit): Way {
@@ -461,14 +461,23 @@ internal object Scrolling {
         /** Since when it has offered steps without a pause, and since when it offers none. */
         var since = began
         var gone: Long? = null
+        var refused = false
         while (now() - began < limit) {
+            val at = now()
             if (!may()) return Way.TAKEN
             if (offers() ?: return Way.TAKEN) { if (gone != null) since = now(); gone = null } else if (gone == null) gone = now()
             if (gone == null || now() - gone >= rest) {
                 val stands = now() - maxOf(since, moved()) >= STUCK
-                if (stands || !step()) return if (!may()) Way.TAKEN else when (offers()) { null -> Way.TAKEN; true -> if (stands) Way.SHORT else Way.REFUSED; false -> Way.END }
+                if (!stands && step()) refused = false
+                else if (!may()) return Way.TAKEN
+                else when (offers()) {
+                    null -> return Way.TAKEN
+                    // A step can come in the very moment in which the one before it arrives, so it is asked for once more.
+                    true -> if (stands) return Way.SHORT else if (refused) return Way.REFUSED else refused = true
+                    false -> if (gone != null || rest == 0L) return Way.END
+                }
             }
-            sleep(pace)
+            sleep((pace - (now() - at)).coerceAtLeast(1))
         }
         return Way.SHORT
     }

@@ -2,6 +2,17 @@
 
 Newest first.
 
+## Unreleased
+
+- "Scroll all the way up" goes on until the top, also on a very long page. Before, it gave up after ten seconds. It is faster too, and if something stops it earlier, SpokenHand says plainly that it has stopped.
+- Scrolling up or down works at once in apps that report a page and its feed as two lists of the same size.
+- "Check for app updates" takes fewer steps: SpokenHand opens the right page of the Play Store directly and has it look for updates again, so the answer isn't hours old. This also works if you had your own map made of the Play Store; your map stays as it is.
+- If you say more while SpokenHand is reading a page, it keeps what it has read and goes on from there.
+- In a call you can think for up to eight seconds in the middle of a sentence, and SpokenHand still hears it as one request.
+- "Zoom out again" and "a bit more" after a zoom work at once, as they do after a scroll.
+- SpokenHand now uses the map of an app from the start when your request can only be done there, even if you don't name the app.
+- If the voice keeps talking after announcing a message, call or other final action, you now get 1.5 seconds to say “Stop” after it finishes. The countdown starts at most four seconds after the announcement. You can still stop the action while the voice is speaking.
+
 ## 4.28.0 — January 1, 2027
 
 - With OpenAI’s planner, each step of a task is faster: by more than a second on a ChatGPT subscription and by about 0.4 seconds with an API key. Steps now use a connection without web search, and a second connection is ready for questions that need the web. It costs nothing until you ask one. SpokenHand picks the right one by itself, also for messages you type.

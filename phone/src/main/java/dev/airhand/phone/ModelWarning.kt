@@ -411,7 +411,7 @@ internal class PhraseSession(val phrase: String, firstIndex: Long, private val r
  * One shared safety flow for a pre-action warning spoken in the voice model's own voice
  * (GPT Live 1.2). Airhand keeps control: the action worker blocks
  * here until the exact phrase has actually played on the phone, or refuses with a reason.
- * Nothing here dispatches; [SpokenFinal] starts the 1.5 s window from [ReadbackWindow.Ticket.phraseEnd].
+ * [SpokenFinal] follows any further speech on the same playback clock after the phrase has played.
  */
 internal class ModelWarning(
     private val window: ReadbackWindow,
@@ -442,9 +442,11 @@ internal class ModelWarning(
         val session = PhraseSession(phrase, playback.acceptedSamples, rate, now, earlyClose = earlyClose)
         val listener = try { recognizer(session) } catch (_: Exception) { null }
         var verified = false
-        fun accept(played: Long): Boolean {
+        fun accept(played: Long, through: Long): Boolean {
             timing("warning_state outcome=matched ${session.state()}")
             runCatching { record("outcome=matched " + session.words()) }
+            ticket.playback = playback
+            ticket.phraseThrough = through
             ticket.phraseEnd = played
             verified = true
             return true
@@ -491,7 +493,7 @@ internal class ModelWarning(
                     timing("phrase_matched recognizer_latency_ms=${session.recognizedAt - played} " +
                         "end_offset_ms=${(end - session.firstIndex) * 1000 / rate}")
                     timing("phrase_played ago_ms=${now() - played}")
-                    return accept(played)
+                    return accept(played, end - 1)
                 }
                 // Also for a phrase that is known and never reported as played.
                 if (now() - asked > TIMEOUT_MS) return refuse(ticket, "timeout", session, quiet)
@@ -508,7 +510,7 @@ internal class ModelWarning(
                         quiet = now() - quietFrom
                         // Nothing in between may have been flushed either: looked at every 50 ms.
                         if (quiet >= PhraseSession.STREAM_ON_MS && lastPlayed >= 0 && session.namedToTheEnd() &&
-                            (session.voiceRange step rate / 20L).none { (playback.playedAt(it) ?: 0L) < 0 }) return accept(lastPlayed)
+                            (session.voiceRange step rate / 20L).none { (playback.playedAt(it) ?: 0L) < 0 }) return accept(lastPlayed, voiceEnd - 1)
                         if (quiet >= DECIDE_MS) return refuse(ticket, when {
                             session.matched -> "phrase_end_unknown"
                             session.heardAnything -> "phrase_mismatch"

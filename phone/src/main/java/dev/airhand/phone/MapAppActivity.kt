@@ -289,7 +289,7 @@ class MapAppActivity : Screen() {
             label(MapPages.state(pages.mapped, pages.pages.size, pages.updated(installed), MapPages.day(pages.ran, true, ::near)), 14, quiet).id = R.id.map_state
             gap(12)
             addView(card().apply {
-                for ((i, part) in MapText.shown(pages, installed).withIndex()) {
+                for ((i, part) in (listOfNotNull(map.ways.ifEmpty { null }?.let { MapText.Shown(it, null) }) + MapText.shown(pages, installed)).withIndex()) {
                     if (i > 0) gap(16)
                     val (words, name) = MapPages.part(part)
                     label("", 15, if (part.version == null) dark else ScreenTone.faint(night)).apply {

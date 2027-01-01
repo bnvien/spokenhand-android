@@ -6,12 +6,13 @@ internal object ZoomGesture {
     data class Stroke(val x: Int, val start: Int, val end: Int, val endX: Int = x)
     data class Pair(val upper: Stroke, val lower: Stroke)
 
-    /** A large change in the active window that holds for another frame. A dot is too small, a video keeps changing. */
-    fun changed(before: ScreenView, after: ScreenView, confirm: (Long) -> FrameStamp?): Boolean {
+    /** A large change in the active window that holds for another frame. A dot is too small, a video keeps changing. Without [confirm] any large change
+     * counts, also of a page that still moves. */
+    fun changed(before: ScreenView, after: ScreenView, confirm: ((Long) -> FrameStamp?)?): Boolean {
         val first = before.frame ?: return false
         val next = after.frame ?: return false
         val (w, h) = first.size ?: return false
-        if (w <= 0 || h <= 0 || next.size != first.size || !PreciseScroll.samePage(before, after) || before.front != after.front || first.late || next.late ||
+        if (w <= 0 || h <= 0 || next.size != first.size || !PreciseScroll.samePage(before, after) || before.front != after.front || confirm != null && (first.late || next.late) ||
             before.pictureBlock != null || after.pictureBlock != null || next.at <= first.at) return false
         val (l, t, r, b) = if (before.front.size == 4) ScreenShot.thousandths(before.front, w, h) else PreciseScroll.pane(before)
         val grid = next.colours()
@@ -25,6 +26,7 @@ internal object ZoomGesture {
         }
         // At least 10% changed by the gesture, at most 1% still moving one capture interval later.
         if (page.isEmpty() || first.colours().size != grid.size || differences(first) * 10 < page.size) return false
+        if (confirm == null) return true
         val earliest = next.at + TaskFrames.INTERVAL
         val held = confirm(earliest) ?: return false
         return held.at >= earliest && held.size == first.size && !held.late && held.ticket?.blocked == null &&

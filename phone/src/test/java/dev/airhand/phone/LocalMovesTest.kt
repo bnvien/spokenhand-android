@@ -161,6 +161,13 @@ class LocalMovesTest {
         assertNull(choose("repeat", view = before).step)
         val up = LastMove().apply { made(step.copy(direction = Direction.UP), before, before, listOf("up"), "r1", quiet = true, again = false) }
         assertNull("Next is never up", choose("next", view = before, moves = up).step)
+        val zoom = Act.Zoom(ZoomDirection.OUT)
+        assertTrue(LastMove.repeatable(Decision(zoom, "Zooming out")))
+        val out = LastMove().apply { made(zoom, before, before, listOf("zoom out"), "r1", quiet = true, again = false) }
+        assertEquals("Zoom OUT", out.get()?.say)
+        assertEquals(zoom, choose("repeat", view = before, moves = out).step?.act)
+        assertNull("A zoom has no next one", choose("next", view = before, moves = out).step)
+        assertNull(choose("repeat", view = page(list, item(2, "text", "X"), item(3, "text", "Y")), moves = out).step)
     }
 
     @Test fun leavingAPageNeedsAClearOneAndTheRestDoesNot() {
@@ -253,7 +260,7 @@ class LocalMovesTest {
         assertEquals("You’re at the top.", top.summary)
         assertTrue(top.quiet && run.plans.isEmpty())
         assertNull("Nothing for \"again\" or \"a bit more\"", run.session.moves.get())
-        for ((kind, done, words) in listOf<Triple<String, (ScreenView) -> Done, String>>(Triple("to_bottom", { Done.Changed(it) }, "Scrolled down, but the page goes on."),
+        for ((kind, done, words) in listOf<Triple<String, (ScreenView) -> Done, String>>(Triple("to_bottom", { Done.Changed(it) }, "I’ve stopped scrolling. The page goes on further down."),
             Triple("to_top", { Done.Unchanged(it, ended = true) }, "You’re already at the top."))) told(kind, done).let { (result, one) ->
             assertEquals(words, result.summary)
             assertFalse(words, result.quiet)

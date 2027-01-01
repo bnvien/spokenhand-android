@@ -2,7 +2,7 @@ package dev.airhand.phone
 
 /**
  * The one harmless move an earlier request of this session asked for, so that a plain repeat of it ("next", "again", in any
- * language) runs without the planner. Only a scroll or swipe that the planner marked as harmless and that was its
+ * language) runs without the planner. Only a scroll, a swipe or a zoom that the planner marked as harmless and that was its
  * request's only step is kept, and anything else the phone does forgets it. No phrase stands here: the planner names a few with
  * its ending, in the owner's language, and [LiveFollowUp] sorts all others. Words sorted a repeat count again for the same move
  * on the same page.
@@ -14,6 +14,7 @@ internal class LastMove {
         val say get() = when (act) {
             is Act.Scroll -> "Scroll ${act.direction}"
             is Act.ScrollBy -> "Scroll ${act.direction}"
+            is Act.Zoom -> "Zoom ${act.direction}"
             else -> ""
         }
     }
@@ -37,7 +38,7 @@ internal class LastMove {
         kept = null
         val ref = (act as? Act.Scroll)?.ref
         val list = ref?.let { r -> view.items.firstOrNull { it.ref == r } }
-        if (act !is Act.Scroll && act !is Act.ScrollBy || ref != null && (list == null || !list.scrollable || list.secret)) return
+        if (act !is Act.Scroll && act !is Act.ScrollBy && act !is Act.Zoom || ref != null && (list == null || !list.scrollable || list.secret)) return
         if (!together(view, after)) return
         val same = last != null && last.move.act.unnumbered() == act.unnumbered() && together(last.page, after) &&
             (last.list == null) == (list == null) && (list == null || sameList(checkNotNull(last.list), list))
@@ -76,7 +77,7 @@ internal class LastMove {
 
         fun repeatable(step: Decision) = step.effect == Effect.NONE &&
             // "Again" at the end of a page has nothing to repeat, and "a bit more" does not mean the whole way.
-            (step.act is Act.Scroll && !step.act.far || step.act is Act.ScrollBy)
+            (step.act is Act.Scroll && !step.act.far || step.act is Act.ScrollBy || step.act is Act.Zoom)
 
         private fun Act.unnumbered() = if (this is Act.Scroll) copy(ref = null) else this
         private fun together(a: ScreenView, b: ScreenView) = a.app == b.app && a.window == b.window && a.dialog == b.dialog &&
