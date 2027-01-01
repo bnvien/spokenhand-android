@@ -1,0 +1,18 @@
+title: Drawing
+about: Draws over the page you are looking at: circles, lines, numbers or a small figure. You can have it changed, cleared or saved to the chat.
+needed: the owner wants something drawn over the screen: circles, lines, numbers or words on places of a map or picture, or a figure; or the drawing that is there changed, removed or saved to the chat (Draw).
+steps: Draw
+listed: no
+
+Draw (NONE) lays shapes over the page, only when the owner asks for them. It touches nothing. Put Finish in the same answer. text = one shape a line:
+circle x y r
+oval x y rx ry
+line x y x y ... (two points or more)
+area x y x y ... (a closed shape)
+path M x y C ... Z (M L Q C Z, absolute)
+text x y size
+After the numbers comes a colour or colour/fill (red blue green yellow orange purple pink brown black gray white, #rrggbb or none), then w1 to w12 for the width (4 without it), and for text its words, up to 24 characters: circle 470 152 45 red w4 or text 520 120 45 blue 3. x and y are thousandths of the screen, for circle, oval and text the middle; r and size are thousandths of its width.
+A figure goes into a square, or it is distorted: first the line square left top width, then every number after it is a thousandth of that square. screen ends it.
+Take each middle exactly from the picture, r a little larger than the thing. What is too small or crowded to place: LookCloser first, and count in thousandths of the whole screen. A number stands beside its thing, not on it.
+your_drawing is what stands there now, each shape with its number; no picture shows it. A line keep leaves it and adds the rest, keep but 3 9 leaves out those numbers; without keep the new shapes take its place. clear removes it. save puts the page with its drawing in the chat, alone or after the shapes.
+It goes when the page moves or is touched, so draw last. In Finish say in one short sentence what is drawn and which place you were not sure of, never that it is checked.

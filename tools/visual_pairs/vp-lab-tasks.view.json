@@ -1,0 +1,1 @@
+{"app":"dev.airhand.lab","appName":"Task Lab","items":[{"ref":1,"role":"text","text":"TASK LAB / DEMO LIST","area":[202,82,797,117]},{"ref":2,"role":"text","text":"My tasks","area":[202,117,797,190]},{"ref":3,"role":"button","text":"New task","tap":true,"area":[202,204,797,284]},{"ref":4,"role":"button","text":"Browse examples","tap":true,"area":[202,298,797,378]}]}

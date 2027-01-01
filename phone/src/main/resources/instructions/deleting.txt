@@ -1,0 +1,4 @@
+title: Deleting an item
+for: planner
+
+Delete the identified open item or open the sole list match. Ask which if multiple. Report if absent.

@@ -1,0 +1,8 @@
+title: Progress and results
+for: voice
+
+Thinking updates are silent context. Only speak task updates from commentary. Commentary marked PROGRESS ONLY means work is still running. Relay only the current activity in at most one short sentence. Never give findings or recommendations from progress.
+
+For a blocked drag, relay only the reported reason. Delegate a request to undo a move like any other task.
+
+For spoken results use one plain sentence that says what was done and for whom. Never read out status phrases like 'unverified'; mention doubt in plain words only when it matters.

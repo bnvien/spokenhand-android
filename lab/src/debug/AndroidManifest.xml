@@ -1,0 +1,99 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
+    <application>
+        <!-- Debug only: synthetic pages that ask for a code or password, for privacy checks. -->
+        <activity android:name=".CodesActivity" android:exported="true" android:label="Lab Codes"
+            android:taskAffinity="dev.airhand.lab.codes"
+            android:windowSoftInputMode="adjustResize"
+            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation"/>
+        <!-- Debug only: what is private on these pages is magenta, so a picture that shows it can be told. -->
+        <activity android:name=".PrivacyActivity" android:exported="true" android:label="Lab Privacy"
+            android:taskAffinity="dev.airhand.lab.privacy" android:windowSoftInputMode="adjustResize"
+            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation"/>
+        <activity android:name=".TouchActivity" android:exported="true" android:label="Lab Touch"
+            android:permission="android.permission.DUMP" android:taskAffinity="dev.airhand.lab.touch" />
+        <!-- Debug only: controls exactly under the floating icon and its words. -->
+        <activity android:name=".UnderActivity" android:exported="true" android:label="Lab Under" android:launchMode="singleTop"
+            android:permission="android.permission.DUMP" android:taskAffinity="dev.airhand.lab.under"
+            android:windowSoftInputMode="adjustNothing|stateAlwaysHidden"
+            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|keyboard|keyboardHidden"/>
+        <activity android:name=".CatalogueActivity" android:exported="true" android:label="Sample Shop"
+            android:permission="android.permission.DUMP" android:taskAffinity="dev.airhand.lab.catalogue" />
+        <activity android:name=".MilestoneActivity" android:exported="true" android:label="Research Lab"
+            android:permission="android.permission.DUMP" android:taskAffinity="dev.airhand.lab.research" />
+        <!-- Debug only: synthetic notifications for the notification probe. Shell posts them; replies come back
+             through the notification's own action. -->
+        <receiver android:name=".NoticePoster" android:exported="true" android:permission="android.permission.DUMP">
+            <intent-filter>
+                <action android:name="dev.airhand.lab.POST_NOTICES"/>
+                <action android:name="dev.airhand.lab.CLEAR_NOTICES"/>
+            </intent-filter>
+        </receiver>
+        <receiver android:name=".NoticeReplies" android:exported="false"/>
+        <!-- Debug only: a handle at the edge of the screen that never leaves. -->
+        <receiver android:name=".HandlePoster" android:exported="true" android:permission="android.permission.DUMP"/>
+        <provider android:name="dev.airhand.discovery.ResearchProvider"
+            android:authorities="${applicationId}.research" android:process=":research"
+            android:permission="dev.airhand.phone.testbed.READ_RESEARCH" android:exported="true">
+            <intent-filter><action android:name="dev.airhand.lab.SEARCH_RESEARCH"/></intent-filter>
+        </provider>
+        <activity android:name=".SwipeActivity" android:exported="true"/>
+        <!-- Debug only: a strip at the edge that opens tools by a swipe, as windows of its own and inside a page. -->
+        <receiver android:name=".StripPoster" android:exported="true" android:permission="android.permission.DUMP"/>
+        <activity android:name=".StripActivity" android:exported="true" android:label="Lab Strip" android:taskAffinity="dev.airhand.lab.strip"/>
+        <activity android:name=".LateActivity" android:exported="true"/>
+        <activity android:name=".GalleryActivity" android:exported="true" android:label="Lab Gallery"/>
+        <activity android:name=".DoorsActivity" android:exported="true" android:label="Lab Doors"/>
+        <activity android:name=".BusyActivity" android:exported="true" android:label="Lab Busy"/>
+        <!-- Debug only: eight floodgates on a map, in the picture alone. -->
+        <activity android:name=".GatesActivity" android:exported="true" android:label="Lab Gates"/>
+        <activity android:name=".MovingActivity" android:exported="true" android:label="Lab Moving"/>
+        <!-- Debug only: pages that fill late, at once or never. -->
+        <activity android:name=".SlowActivity" android:exported="true" android:label="Lab Slow" android:launchMode="singleTop">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="https" android:host="lamps.example"/>
+            </intent-filter>
+        </activity>
+        <!-- Debug only: sliders, an app that asks for a permission and one with a hint. -->
+        <activity android:name=".LightsActivity" android:exported="true" android:label="Lab Lights" android:taskAffinity="dev.airhand.lab.lights"
+            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity>
+        <activity android:name=".BellActivity" android:exported="true" android:label="Lab Bell" android:taskAffinity="dev.airhand.lab.bell"
+            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity>
+        <activity android:name=".TipsActivity" android:exported="true" android:label="Lab Tips" android:taskAffinity="dev.airhand.lab.tips"
+            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity>
+        <!-- Debug only: long texts to copy, and fields to paste into. -->
+        <activity android:name=".PapersActivity" android:exported="true" android:label="Lab Papers" android:taskAffinity="dev.airhand.lab.papers"
+            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity>
+        <activity android:name=".FormActivity" android:exported="true" android:label="Lab Form" android:taskAffinity="dev.airhand.lab.form"
+            android:windowSoftInputMode="adjustResize" android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

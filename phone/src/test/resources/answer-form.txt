@@ -1,0 +1,58 @@
+answer {skills: list of 0 to 2 [choosing|shopping|research|memory|contacts|copying|pictures|files|chat], steps: list of 0 to 4 [{note: text, effect: NONE|CHANGE|COMMIT, act: null}], notes: text up to 1000}
+Ask {text: text, relation: text}
+Ask {text: text}
+AskDeepResearcher {query: text, facts: text, picture: (none|screen or {left: integer, top: integer, right: integer, bottom: integer}), answer: boolean}
+AskLightResearcher {query: text}
+Back {}
+Control {control: media_volume|ring_volume|alarm_volume|call_volume|notification_volume|flashlight|media, value: text}
+Copy {file: text, part: integer, from: text, to: text}
+Copy {target: ({ref: integer} or null), from: text, to: text}
+CopyReading {text: text, agreed: boolean}
+DismissNotification {id: text}
+DoubleTap {target: ({ref: integer} or {label: text, role: button|row|field|tab|switch|icon|list|text, x: integer, y: integer} or {label: text, role: button|row|field|tab|switch|icon|list|text, others: list of 0 to 3 [text]})}
+DoubleTap {target: ({ref: integer} or {label: text, role: button|row|field|tab|switch|icon|list|text, x: integer, y: integer}), recipient: text, message: text}
+DragDrop {from: ({ref: integer} or {label: text, role: button|row|field|tab|switch|icon|list|text, x: integer, y: integer}), to: ({ref: integer} or {label: text, role: button|row|field|tab|switch|icon|list|text, x: integer, y: integer})}
+DragTo {from: ({ref: integer} or {label: text, role: button|row|field|tab|switch|icon|list|text, x: integer, y: integer}), x: integer, y: integer}
+Draw {text: text}
+FindContact {text: text}
+FindPictures {query: text, several: boolean}
+Finish {text: text, evidence: text, announce: boolean, again: list of 0 to 4 [text]}
+Finish {text: text, evidence: text, announce: boolean, end_call: boolean}
+Finish {text: text, evidence: text, announce: boolean, photo: text}
+Forget {items: list of 0 to any [text], request: text}
+GiveUp {text: text}
+Home {}
+Lock {}
+LongPress {target: ({ref: integer} or {label: text, role: button|row|field|tab|switch|icon|list|text, x: integer, y: integer} or {label: text, role: button|row|field|tab|switch|icon|list|text, others: list of 0 to 3 [text]})}
+LongPress {target: ({ref: integer} or {label: text, role: button|row|field|tab|switch|icon|list|text, x: integer, y: integer}), recipient: text, message: text}
+LookCloser {left: integer, top: integer, right: integer, bottom: integer}
+MarkNotificationRead {id: text}
+OpenApp {text: text}
+OpenSettings {page: wifi|network|airplane|nfc|display|sound|battery|storage|apps|location|date|language|accessibility|about|alarms|timers}
+Paste {target: ({ref: integer} or {label: text, role: button|row|field|tab|switch|icon|list|text, x: integer, y: integer} or {label: text, role: button|row|field|tab|switch|icon|list|text, others: list of 0 to 3 [text]}), where: cursor|line|all}
+Place {target: ({ref: integer} or {label: text, role: button|row|field|tab|switch|icon|list|text, x: integer, y: integer}), alignment: TOP|CENTER|BOTTOM}
+Point {target: ({ref: integer} or {label: text, role: button|row|field|tab|switch|icon|list|text, x: integer, y: integer} or {label: text, role: button|row|field|tab|switch|icon|list|text, others: list of 0 to 3 [text]})}
+PutInChat {text: text, whole: boolean}
+ReadFile {id: text, parts: list of 0 to any [integer], find: list of 0 to any [text], look: boolean}
+ReadNotifications {app: text, who: text, minutes: integer}
+ReadText {target: ({ref: integer} or null), reach: here|down|up|all, part: integer}
+Recall {words: list of 0 to any [text], from: text, to: text}
+Remember {kind: text, value: text, request: text, term: short|long, picture: boolean, replaces: text}
+ReplyNotification {id: text, who: text, app: text, text: text}
+Request {action: text, uri: text, app: text, mime: text, extras: list of 0 to any [{key: text, type: text|int|long|bool|texts|ints, value: text}], screen: boolean}
+Scroll {target: ({ref: integer} or {label: text, role: button|row|field|tab|switch|icon|list|text, x: integer, y: integer} or null), direction: UP|DOWN|LEFT|RIGHT}
+ScrollBy {direction: UP|DOWN, percent: integer}
+SeePhoto {id: text}
+ShowAnswer {}
+ShowPictures {numbers: list of 0 to any [integer], text: text}
+Swipe {x: integer, y: integer, to_x: integer, to_y: integer}
+Tap {target: ({ref: integer} or {label: text, role: button|row|field|tab|switch|icon|list|text, x: integer, y: integer} or {label: text, role: button|row|field|tab|switch|icon|list|text, others: list of 0 to 3 [text]})}
+Tap {target: ({ref: integer} or {label: text, role: button|row|field|tab|switch|icon|list|text, x: integer, y: integer}), fact: text, text_message: boolean}
+Tap {target: ({ref: integer} or {label: text, role: button|row|field|tab|switch|icon|list|text, x: integer, y: integer}), recipient: text, message: text}
+TapAt {x: integer, y: integer, recipient: text, message: text}
+TapAt {x: integer, y: integer}
+Type {target: ({ref: integer} or {label: text, role: button|row|field|tab|switch|icon|list|text, x: integer, y: integer} or {label: text, role: button|row|field|tab|switch|icon|list|text, others: list of 0 to 3 [text]}), text: text, submit: boolean}
+Type {target: ({ref: integer} or {label: text, role: button|row|field|tab|switch|icon|list|text, x: integer, y: integer}), text: text, submit: boolean true, recipient: text, message: text}
+Type {target: ({ref: integer} or {label: text, role: button|row|field|tab|switch|icon|list|text, x: integer, y: integer}), text: text, submit: boolean, fact: text, text_message: boolean}
+Wait {}
+Zoom {direction: IN|OUT}

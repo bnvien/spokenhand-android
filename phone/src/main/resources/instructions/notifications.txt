@@ -1,0 +1,6 @@
+title: Handling notifications
+for: planner
+
+ReadNotifications returns current notifications without opening an app (app and who may be "", minutes 0 for any age); read them first when a request concerns a recent message or replying to one.
+
+ReplyNotification answers one through its reply action, by id from a read or by who, and is COMMIT. A reply to a message seen in a notification goes through ReplyNotification and needs no contact lookup. MarkNotificationRead and DismissNotification take an id. If notifications are unavailable, use the screen.

@@ -1,0 +1,428 @@
+{
+ "synthetic": true,
+ "note": "SYNTHETIC One UI screen, built from Samsung help pages and their screenshots as described. Not a recording.",
+ "source": "Samsung support pages on checking the Android and One UI version (Settings > About phone > Software information)",
+ "width": 1080,
+ "height": 2340,
+ "windows": [
+  {
+   "kind": "system",
+   "app": "com.android.systemui",
+   "title": "",
+   "bounds": [
+    0,
+    0,
+    1080,
+    80
+   ]
+  },
+  {
+   "kind": "app",
+   "app": "com.android.settings",
+   "title": "Software information",
+   "focused": true,
+   "bounds": [
+    0,
+    0,
+    1080,
+    2340
+   ],
+   "root": {
+    "role": "android.widget.FrameLayout",
+    "bounds": [
+     0,
+     0,
+     1080,
+     2340
+    ],
+    "children": [
+     {
+      "role": "android.widget.ImageButton",
+      "desc": "Navigate up",
+      "clickable": true,
+      "bounds": [
+       20,
+       90,
+       150,
+       220
+      ]
+     },
+     {
+      "role": "android.widget.TextView",
+      "text": "Software information",
+      "heading": true,
+      "bounds": [
+       170,
+       115,
+       800,
+       195
+      ]
+     },
+     {
+      "role": "androidx.recyclerview.widget.RecyclerView",
+      "scrollable": true,
+      "bounds": [
+       0,
+       240,
+       1080,
+       2214
+      ],
+      "children": [
+       {
+        "role": "android.widget.LinearLayout",
+        "clickable": false,
+        "bounds": [
+         0,
+         260,
+         1080,
+         450
+        ],
+        "children": [
+         {
+          "role": "android.widget.TextView",
+          "id": "android:id/title",
+          "text": "One UI version",
+          "bounds": [
+           70,
+           300,
+           900,
+           360
+          ]
+         },
+         {
+          "role": "android.widget.TextView",
+          "id": "android:id/summary",
+          "text": "6.1",
+          "bounds": [
+           70,
+           360,
+           900,
+           410
+          ]
+         }
+        ]
+       },
+       {
+        "role": "android.widget.LinearLayout",
+        "clickable": false,
+        "bounds": [
+         0,
+         450,
+         1080,
+         640
+        ],
+        "children": [
+         {
+          "role": "android.widget.TextView",
+          "id": "android:id/title",
+          "text": "Android version",
+          "bounds": [
+           70,
+           490,
+           900,
+           550
+          ]
+         },
+         {
+          "role": "android.widget.TextView",
+          "id": "android:id/summary",
+          "text": "14",
+          "bounds": [
+           70,
+           550,
+           900,
+           600
+          ]
+         }
+        ]
+       },
+       {
+        "role": "android.widget.LinearLayout",
+        "clickable": false,
+        "bounds": [
+         0,
+         640,
+         1080,
+         830
+        ],
+        "children": [
+         {
+          "role": "android.widget.TextView",
+          "id": "android:id/title",
+          "text": "Google Play system update",
+          "bounds": [
+           70,
+           680,
+           900,
+           740
+          ]
+         },
+         {
+          "role": "android.widget.TextView",
+          "id": "android:id/summary",
+          "text": "1 March 2024",
+          "bounds": [
+           70,
+           740,
+           900,
+           790
+          ]
+         }
+        ]
+       },
+       {
+        "role": "android.widget.LinearLayout",
+        "clickable": false,
+        "bounds": [
+         0,
+         830,
+         1080,
+         1020
+        ],
+        "children": [
+         {
+          "role": "android.widget.TextView",
+          "id": "android:id/title",
+          "text": "Baseband version",
+          "bounds": [
+           70,
+           870,
+           900,
+           930
+          ]
+         },
+         {
+          "role": "android.widget.TextView",
+          "id": "android:id/summary",
+          "text": "S921USQU2AXB3",
+          "bounds": [
+           70,
+           930,
+           900,
+           980
+          ]
+         }
+        ]
+       },
+       {
+        "role": "android.widget.LinearLayout",
+        "clickable": false,
+        "bounds": [
+         0,
+         1020,
+         1080,
+         1210
+        ],
+        "children": [
+         {
+          "role": "android.widget.TextView",
+          "id": "android:id/title",
+          "text": "Kernel version",
+          "bounds": [
+           70,
+           1060,
+           900,
+           1120
+          ]
+         },
+         {
+          "role": "android.widget.TextView",
+          "id": "android:id/summary",
+          "text": "6.1.25-android14-11-30140735-abS921USQU2AXB3 #1 Tue Feb 13 10:56:29 KST 2024",
+          "bounds": [
+           70,
+           1120,
+           900,
+           1170
+          ]
+         }
+        ]
+       },
+       {
+        "role": "android.widget.LinearLayout",
+        "clickable": false,
+        "bounds": [
+         0,
+         1210,
+         1080,
+         1400
+        ],
+        "children": [
+         {
+          "role": "android.widget.TextView",
+          "id": "android:id/title",
+          "text": "Build number",
+          "bounds": [
+           70,
+           1250,
+           900,
+           1310
+          ]
+         },
+         {
+          "role": "android.widget.TextView",
+          "id": "android:id/summary",
+          "text": "UP1A.231005.007.S921USQU2AXB3",
+          "bounds": [
+           70,
+           1310,
+           900,
+           1360
+          ]
+         }
+        ]
+       },
+       {
+        "role": "android.widget.LinearLayout",
+        "clickable": false,
+        "bounds": [
+         0,
+         1400,
+         1080,
+         1590
+        ],
+        "children": [
+         {
+          "role": "android.widget.TextView",
+          "id": "android:id/title",
+          "text": "SE for Android status",
+          "bounds": [
+           70,
+           1440,
+           900,
+           1500
+          ]
+         },
+         {
+          "role": "android.widget.TextView",
+          "id": "android:id/summary",
+          "text": "Enforcing SEPF_SM-S921U_14_0001 Tue Feb 13 10:58:01 2024",
+          "bounds": [
+           70,
+           1500,
+           900,
+           1550
+          ]
+         }
+        ]
+       },
+       {
+        "role": "android.widget.LinearLayout",
+        "clickable": false,
+        "bounds": [
+         0,
+         1590,
+         1080,
+         1780
+        ],
+        "children": [
+         {
+          "role": "android.widget.TextView",
+          "id": "android:id/title",
+          "text": "Knox version",
+          "bounds": [
+           70,
+           1630,
+           900,
+           1690
+          ]
+         },
+         {
+          "role": "android.widget.TextView",
+          "id": "android:id/summary",
+          "text": "Knox 3.10 Knox API level 37 HDM 2.0 - F",
+          "bounds": [
+           70,
+           1690,
+           900,
+           1740
+          ]
+         }
+        ]
+       },
+       {
+        "role": "android.widget.LinearLayout",
+        "clickable": false,
+        "bounds": [
+         0,
+         1780,
+         1080,
+         1970
+        ],
+        "children": [
+         {
+          "role": "android.widget.TextView",
+          "id": "android:id/title",
+          "text": "Service provider software version",
+          "bounds": [
+           70,
+           1820,
+           900,
+           1880
+          ]
+         },
+         {
+          "role": "android.widget.TextView",
+          "id": "android:id/summary",
+          "text": "SAOMC_SM-S921U_OYN_TMB_UP1A_0001 R5CX0000CDE TMB/TMB/TMB",
+          "bounds": [
+           70,
+           1880,
+           900,
+           1930
+          ]
+         }
+        ]
+       },
+       {
+        "role": "android.widget.LinearLayout",
+        "clickable": false,
+        "bounds": [
+         0,
+         1970,
+         1080,
+         2160
+        ],
+        "children": [
+         {
+          "role": "android.widget.TextView",
+          "id": "android:id/title",
+          "text": "Android security patch level",
+          "bounds": [
+           70,
+           2010,
+           900,
+           2070
+          ]
+         },
+         {
+          "role": "android.widget.TextView",
+          "id": "android:id/summary",
+          "text": "1 February 2024",
+          "bounds": [
+           70,
+           2070,
+           900,
+           2120
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "kind": "system",
+   "app": "com.android.systemui",
+   "title": "",
+   "bounds": [
+    0,
+    2214,
+    1080,
+    2340
+   ]
+  }
+ ]
+}

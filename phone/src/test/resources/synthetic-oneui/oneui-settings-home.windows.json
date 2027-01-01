@@ -1,0 +1,972 @@
+{
+ "synthetic": true,
+ "note": "SYNTHETIC One UI screen, built from Samsung help pages and their screenshots as described. Not a recording.",
+ "source": "Samsung support: How can I check what version of Android I have on my device? (samsung.com/ae/support/mobile-devices/how-can-i-check-what-version-of-android-i-have-on-my-device); Samsung One UI Settings list as described there",
+ "width": 1080,
+ "height": 2340,
+ "windows": [
+  {
+   "kind": "system",
+   "app": "com.android.systemui",
+   "title": "",
+   "bounds": [
+    0,
+    0,
+    1080,
+    80
+   ]
+  },
+  {
+   "kind": "app",
+   "app": "com.android.settings",
+   "title": "Settings",
+   "focused": true,
+   "bounds": [
+    0,
+    0,
+    1080,
+    2340
+   ],
+   "root": {
+    "role": "android.widget.FrameLayout",
+    "bounds": [
+     0,
+     0,
+     1080,
+     2340
+    ],
+    "children": [
+     {
+      "role": "android.widget.TextView",
+      "text": "Settings",
+      "bounds": [
+       70,
+       200,
+       600,
+       320
+      ]
+     },
+     {
+      "role": "android.widget.ImageButton",
+      "desc": "Search",
+      "clickable": true,
+      "bounds": [
+       900,
+       330,
+       1030,
+       410
+      ]
+     },
+     {
+      "role": "androidx.recyclerview.widget.RecyclerView",
+      "id": "com.android.settings:id/recycler_view",
+      "scrollable": true,
+      "bounds": [
+       0,
+       420,
+       1080,
+       2214
+      ],
+      "children": [
+       {
+        "role": "android.widget.LinearLayout",
+        "clickable": true,
+        "bounds": [
+         0,
+         420,
+         1080,
+         600
+        ],
+        "children": [
+         {
+          "role": "android.widget.TextView",
+          "id": "android:id/title",
+          "text": "Alex Kim",
+          "bounds": [
+           70,
+           460,
+           900,
+           520
+          ]
+         },
+         {
+          "role": "android.widget.TextView",
+          "id": "android:id/summary",
+          "text": "Samsung account",
+          "bounds": [
+           70,
+           520,
+           900,
+           570
+          ]
+         }
+        ]
+       },
+       {
+        "role": "android.widget.LinearLayout",
+        "clickable": true,
+        "bounds": [
+         0,
+         600,
+         1080,
+         780
+        ],
+        "children": [
+         {
+          "role": "android.widget.TextView",
+          "id": "android:id/title",
+          "text": "Connections",
+          "bounds": [
+           70,
+           640,
+           900,
+           700
+          ]
+         },
+         {
+          "role": "android.widget.TextView",
+          "id": "android:id/summary",
+          "text": "Wi-Fi • Bluetooth • SIM manager",
+          "bounds": [
+           70,
+           700,
+           900,
+           750
+          ]
+         }
+        ]
+       },
+       {
+        "role": "android.widget.LinearLayout",
+        "clickable": true,
+        "bounds": [
+         0,
+         780,
+         1080,
+         960
+        ],
+        "children": [
+         {
+          "role": "android.widget.TextView",
+          "id": "android:id/title",
+          "text": "Connected devices",
+          "bounds": [
+           70,
+           820,
+           900,
+           880
+          ]
+         },
+         {
+          "role": "android.widget.TextView",
+          "id": "android:id/summary",
+          "text": "Quick Share • Android Auto",
+          "bounds": [
+           70,
+           880,
+           900,
+           930
+          ]
+         }
+        ]
+       },
+       {
+        "role": "android.widget.LinearLayout",
+        "clickable": true,
+        "bounds": [
+         0,
+         960,
+         1080,
+         1140
+        ],
+        "children": [
+         {
+          "role": "android.widget.TextView",
+          "id": "android:id/title",
+          "text": "Modes and Routines",
+          "bounds": [
+           70,
+           1000,
+           900,
+           1060
+          ]
+         },
+         {
+          "role": "android.widget.TextView",
+          "id": "android:id/summary",
+          "text": "Modes • Routines",
+          "bounds": [
+           70,
+           1060,
+           900,
+           1110
+          ]
+         }
+        ]
+       },
+       {
+        "role": "android.widget.LinearLayout",
+        "clickable": true,
+        "bounds": [
+         0,
+         1140,
+         1080,
+         1320
+        ],
+        "children": [
+         {
+          "role": "android.widget.TextView",
+          "id": "android:id/title",
+          "text": "Sounds and vibration",
+          "bounds": [
+           70,
+           1180,
+           900,
+           1240
+          ]
+         },
+         {
+          "role": "android.widget.TextView",
+          "id": "android:id/summary",
+          "text": "Sound mode • Ringtone",
+          "bounds": [
+           70,
+           1240,
+           900,
+           1290
+          ]
+         }
+        ]
+       },
+       {
+        "role": "android.widget.LinearLayout",
+        "clickable": true,
+        "bounds": [
+         0,
+         1320,
+         1080,
+         1500
+        ],
+        "children": [
+         {
+          "role": "android.widget.TextView",
+          "id": "android:id/title",
+          "text": "Notifications",
+          "bounds": [
+           70,
+           1360,
+           900,
+           1420
+          ]
+         },
+         {
+          "role": "android.widget.TextView",
+          "id": "android:id/summary",
+          "text": "Status bar • Do not disturb",
+          "bounds": [
+           70,
+           1420,
+           900,
+           1470
+          ]
+         }
+        ]
+       },
+       {
+        "role": "android.widget.LinearLayout",
+        "clickable": true,
+        "bounds": [
+         0,
+         1500,
+         1080,
+         1680
+        ],
+        "children": [
+         {
+          "role": "android.widget.TextView",
+          "id": "android:id/title",
+          "text": "Display",
+          "bounds": [
+           70,
+           1540,
+           900,
+           1600
+          ]
+         },
+         {
+          "role": "android.widget.TextView",
+          "id": "android:id/summary",
+          "text": "Brightness • Eye comfort shield • Navigation bar",
+          "bounds": [
+           70,
+           1600,
+           900,
+           1650
+          ]
+         }
+        ]
+       },
+       {
+        "role": "android.widget.LinearLayout",
+        "clickable": true,
+        "bounds": [
+         0,
+         1680,
+         1080,
+         1860
+        ],
+        "children": [
+         {
+          "role": "android.widget.TextView",
+          "id": "android:id/title",
+          "text": "Battery",
+          "bounds": [
+           70,
+           1720,
+           900,
+           1780
+          ]
+         },
+         {
+          "role": "android.widget.TextView",
+          "id": "android:id/summary",
+          "text": "Power saving • Charging",
+          "bounds": [
+           70,
+           1780,
+           900,
+           1830
+          ]
+         }
+        ]
+       },
+       {
+        "role": "android.widget.LinearLayout",
+        "clickable": true,
+        "bounds": [
+         0,
+         1860,
+         1080,
+         2040
+        ],
+        "children": [
+         {
+          "role": "android.widget.TextView",
+          "id": "android:id/title",
+          "text": "Wallpaper and style",
+          "bounds": [
+           70,
+           1900,
+           900,
+           1960
+          ]
+         },
+         {
+          "role": "android.widget.TextView",
+          "id": "android:id/summary",
+          "text": "Wallpapers • Colour palette",
+          "bounds": [
+           70,
+           1960,
+           900,
+           2010
+          ]
+         }
+        ]
+       },
+       {
+        "role": "android.widget.LinearLayout",
+        "clickable": true,
+        "bounds": [
+         0,
+         2040,
+         1080,
+         2220
+        ],
+        "children": [
+         {
+          "role": "android.widget.TextView",
+          "id": "android:id/title",
+          "text": "Themes",
+          "bounds": [
+           70,
+           2080,
+           900,
+           2140
+          ]
+         },
+         {
+          "role": "android.widget.TextView",
+          "id": "android:id/summary",
+          "text": "Themes • Wallpapers • Icons",
+          "bounds": [
+           70,
+           2140,
+           900,
+           2190
+          ]
+         }
+        ]
+       },
+       {
+        "role": "android.widget.LinearLayout",
+        "clickable": true,
+        "bounds": [
+         0,
+         2220,
+         1080,
+         2400
+        ],
+        "children": [
+         {
+          "role": "android.widget.TextView",
+          "id": "android:id/title",
+          "text": "Home screen",
+          "bounds": [
+           70,
+           2260,
+           900,
+           2320
+          ]
+         },
+         {
+          "role": "android.widget.TextView",
+          "id": "android:id/summary",
+          "text": "Layout • App icon badges",
+          "bounds": [
+           70,
+           2320,
+           900,
+           2370
+          ]
+         }
+        ]
+       },
+       {
+        "role": "android.widget.LinearLayout",
+        "clickable": true,
+        "bounds": [
+         0,
+         2400,
+         1080,
+         2580
+        ],
+        "children": [
+         {
+          "role": "android.widget.TextView",
+          "id": "android:id/title",
+          "text": "Lock screen and AOD",
+          "bounds": [
+           70,
+           2440,
+           900,
+           2500
+          ]
+         },
+         {
+          "role": "android.widget.TextView",
+          "id": "android:id/summary",
+          "text": "Screen lock type • Always On Display",
+          "bounds": [
+           70,
+           2500,
+           900,
+           2550
+          ]
+         }
+        ]
+       },
+       {
+        "role": "android.widget.LinearLayout",
+        "clickable": true,
+        "bounds": [
+         0,
+         2580,
+         1080,
+         2760
+        ],
+        "children": [
+         {
+          "role": "android.widget.TextView",
+          "id": "android:id/title",
+          "text": "Security and privacy",
+          "bounds": [
+           70,
+           2620,
+           900,
+           2680
+          ]
+         },
+         {
+          "role": "android.widget.TextView",
+          "id": "android:id/summary",
+          "text": "Biometrics • Permission manager",
+          "bounds": [
+           70,
+           2680,
+           900,
+           2730
+          ]
+         }
+        ]
+       },
+       {
+        "role": "android.widget.LinearLayout",
+        "clickable": true,
+        "bounds": [
+         0,
+         2760,
+         1080,
+         2940
+        ],
+        "children": [
+         {
+          "role": "android.widget.TextView",
+          "id": "android:id/title",
+          "text": "Location",
+          "bounds": [
+           70,
+           2800,
+           900,
+           2860
+          ]
+         },
+         {
+          "role": "android.widget.TextView",
+          "id": "android:id/summary",
+          "text": "Location requests",
+          "bounds": [
+           70,
+           2860,
+           900,
+           2910
+          ]
+         }
+        ]
+       },
+       {
+        "role": "android.widget.LinearLayout",
+        "clickable": true,
+        "bounds": [
+         0,
+         2940,
+         1080,
+         3120
+        ],
+        "children": [
+         {
+          "role": "android.widget.TextView",
+          "id": "android:id/title",
+          "text": "Safety and emergency",
+          "bounds": [
+           70,
+           2980,
+           900,
+           3040
+          ]
+         },
+         {
+          "role": "android.widget.TextView",
+          "id": "android:id/summary",
+          "text": "Medical info • Emergency SOS",
+          "bounds": [
+           70,
+           3040,
+           900,
+           3090
+          ]
+         }
+        ]
+       },
+       {
+        "role": "android.widget.LinearLayout",
+        "clickable": true,
+        "bounds": [
+         0,
+         3120,
+         1080,
+         3300
+        ],
+        "children": [
+         {
+          "role": "android.widget.TextView",
+          "id": "android:id/title",
+          "text": "Accounts and backup",
+          "bounds": [
+           70,
+           3160,
+           900,
+           3220
+          ]
+         },
+         {
+          "role": "android.widget.TextView",
+          "id": "android:id/summary",
+          "text": "Manage accounts • Smart Switch",
+          "bounds": [
+           70,
+           3220,
+           900,
+           3270
+          ]
+         }
+        ]
+       },
+       {
+        "role": "android.widget.LinearLayout",
+        "clickable": true,
+        "bounds": [
+         0,
+         3300,
+         1080,
+         3480
+        ],
+        "children": [
+         {
+          "role": "android.widget.TextView",
+          "id": "android:id/title",
+          "text": "Google",
+          "bounds": [
+           70,
+           3340,
+           900,
+           3400
+          ]
+         },
+         {
+          "role": "android.widget.TextView",
+          "id": "android:id/summary",
+          "text": "Google services",
+          "bounds": [
+           70,
+           3400,
+           900,
+           3450
+          ]
+         }
+        ]
+       },
+       {
+        "role": "android.widget.LinearLayout",
+        "clickable": true,
+        "bounds": [
+         0,
+         3480,
+         1080,
+         3660
+        ],
+        "children": [
+         {
+          "role": "android.widget.TextView",
+          "id": "android:id/title",
+          "text": "Advanced features",
+          "bounds": [
+           70,
+           3520,
+           900,
+           3580
+          ]
+         },
+         {
+          "role": "android.widget.TextView",
+          "id": "android:id/summary",
+          "text": "Labs • Side button",
+          "bounds": [
+           70,
+           3580,
+           900,
+           3630
+          ]
+         }
+        ]
+       },
+       {
+        "role": "android.widget.LinearLayout",
+        "clickable": true,
+        "bounds": [
+         0,
+         3660,
+         1080,
+         3840
+        ],
+        "children": [
+         {
+          "role": "android.widget.TextView",
+          "id": "android:id/title",
+          "text": "Digital Wellbeing and parental controls",
+          "bounds": [
+           70,
+           3700,
+           900,
+           3760
+          ]
+         },
+         {
+          "role": "android.widget.TextView",
+          "id": "android:id/summary",
+          "text": "Screen time • App timers",
+          "bounds": [
+           70,
+           3760,
+           900,
+           3810
+          ]
+         }
+        ]
+       },
+       {
+        "role": "android.widget.LinearLayout",
+        "clickable": true,
+        "bounds": [
+         0,
+         3840,
+         1080,
+         4020
+        ],
+        "children": [
+         {
+          "role": "android.widget.TextView",
+          "id": "android:id/title",
+          "text": "Device care",
+          "bounds": [
+           70,
+           3880,
+           900,
+           3940
+          ]
+         },
+         {
+          "role": "android.widget.TextView",
+          "id": "android:id/summary",
+          "text": "Storage • Memory • App protection",
+          "bounds": [
+           70,
+           3940,
+           900,
+           3990
+          ]
+         }
+        ]
+       },
+       {
+        "role": "android.widget.LinearLayout",
+        "clickable": true,
+        "bounds": [
+         0,
+         4020,
+         1080,
+         4200
+        ],
+        "children": [
+         {
+          "role": "android.widget.TextView",
+          "id": "android:id/title",
+          "text": "Apps",
+          "bounds": [
+           70,
+           4060,
+           900,
+           4120
+          ]
+         },
+         {
+          "role": "android.widget.TextView",
+          "id": "android:id/summary",
+          "text": "Default apps • App settings",
+          "bounds": [
+           70,
+           4120,
+           900,
+           4170
+          ]
+         }
+        ]
+       },
+       {
+        "role": "android.widget.LinearLayout",
+        "clickable": true,
+        "bounds": [
+         0,
+         4200,
+         1080,
+         4380
+        ],
+        "children": [
+         {
+          "role": "android.widget.TextView",
+          "id": "android:id/title",
+          "text": "General management",
+          "bounds": [
+           70,
+           4240,
+           900,
+           4300
+          ]
+         },
+         {
+          "role": "android.widget.TextView",
+          "id": "android:id/summary",
+          "text": "Language and keyboard • Date and time",
+          "bounds": [
+           70,
+           4300,
+           900,
+           4350
+          ]
+         }
+        ]
+       },
+       {
+        "role": "android.widget.LinearLayout",
+        "clickable": true,
+        "bounds": [
+         0,
+         4380,
+         1080,
+         4560
+        ],
+        "children": [
+         {
+          "role": "android.widget.TextView",
+          "id": "android:id/title",
+          "text": "Accessibility",
+          "bounds": [
+           70,
+           4420,
+           900,
+           4480
+          ]
+         },
+         {
+          "role": "android.widget.TextView",
+          "id": "android:id/summary",
+          "text": "TalkBack • Mono audio • Assistant menu",
+          "bounds": [
+           70,
+           4480,
+           900,
+           4530
+          ]
+         }
+        ]
+       },
+       {
+        "role": "android.widget.LinearLayout",
+        "clickable": true,
+        "bounds": [
+         0,
+         4560,
+         1080,
+         4740
+        ],
+        "children": [
+         {
+          "role": "android.widget.TextView",
+          "id": "android:id/title",
+          "text": "Software update",
+          "bounds": [
+           70,
+           4600,
+           900,
+           4660
+          ]
+         },
+         {
+          "role": "android.widget.TextView",
+          "id": "android:id/summary",
+          "text": "Download and install",
+          "bounds": [
+           70,
+           4660,
+           900,
+           4710
+          ]
+         }
+        ]
+       },
+       {
+        "role": "android.widget.LinearLayout",
+        "clickable": true,
+        "bounds": [
+         0,
+         4740,
+         1080,
+         4920
+        ],
+        "children": [
+         {
+          "role": "android.widget.TextView",
+          "id": "android:id/title",
+          "text": "Tips and user manual",
+          "bounds": [
+           70,
+           4780,
+           900,
+           4840
+          ]
+         },
+         {
+          "role": "android.widget.TextView",
+          "id": "android:id/summary",
+          "text": "Useful tips • New features",
+          "bounds": [
+           70,
+           4840,
+           900,
+           4890
+          ]
+         }
+        ]
+       },
+       {
+        "role": "android.widget.LinearLayout",
+        "clickable": true,
+        "bounds": [
+         0,
+         4920,
+         1080,
+         5100
+        ],
+        "children": [
+         {
+          "role": "android.widget.TextView",
+          "id": "android:id/title",
+          "text": "About phone",
+          "bounds": [
+           70,
+           4960,
+           900,
+           5020
+          ]
+         },
+         {
+          "role": "android.widget.TextView",
+          "id": "android:id/summary",
+          "text": "Status • Legal information • Phone name",
+          "bounds": [
+           70,
+           5020,
+           900,
+           5070
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "kind": "system",
+   "app": "com.android.systemui",
+   "title": "",
+   "bounds": [
+    0,
+    2214,
+    1080,
+    2340
+   ]
+  }
+ ]
+}

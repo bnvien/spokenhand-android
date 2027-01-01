@@ -1,0 +1,382 @@
+{
+ "synthetic": true,
+ "note": "SYNTHETIC One UI screen, built from Samsung help pages and their screenshots as described. Not a recording.",
+ "source": "Samsung support: How to check the operating system of Samsung Galaxy devices (samsung.com/ae/support/mobile-devices/how-to-check-the-operating-system-of-samsung-galaxy-devices)",
+ "width": 1080,
+ "height": 2340,
+ "windows": [
+  {
+   "kind": "system",
+   "app": "com.android.systemui",
+   "title": "",
+   "bounds": [
+    0,
+    0,
+    1080,
+    80
+   ]
+  },
+  {
+   "kind": "app",
+   "app": "com.android.settings",
+   "title": "About phone",
+   "focused": true,
+   "bounds": [
+    0,
+    0,
+    1080,
+    2340
+   ],
+   "root": {
+    "role": "android.widget.FrameLayout",
+    "bounds": [
+     0,
+     0,
+     1080,
+     2340
+    ],
+    "children": [
+     {
+      "role": "android.widget.ImageButton",
+      "desc": "Navigate up",
+      "clickable": true,
+      "bounds": [
+       20,
+       90,
+       150,
+       220
+      ]
+     },
+     {
+      "role": "android.widget.TextView",
+      "text": "About phone",
+      "heading": true,
+      "bounds": [
+       170,
+       115,
+       800,
+       195
+      ]
+     },
+     {
+      "role": "android.widget.LinearLayout",
+      "bounds": [
+       40,
+       260,
+       1040,
+       580
+      ],
+      "children": [
+       {
+        "role": "android.widget.TextView",
+        "text": "Galaxy S24",
+        "bounds": [
+         300,
+         300,
+         780,
+         400
+        ]
+       },
+       {
+        "role": "android.widget.Button",
+        "text": "Edit",
+        "clickable": true,
+        "bounds": [
+         440,
+         440,
+         640,
+         540
+        ]
+       }
+      ]
+     },
+     {
+      "role": "androidx.recyclerview.widget.RecyclerView",
+      "scrollable": true,
+      "bounds": [
+       0,
+       590,
+       1080,
+       2214
+      ],
+      "children": [
+       {
+        "role": "android.widget.LinearLayout",
+        "clickable": false,
+        "bounds": [
+         0,
+         600,
+         1080,
+         770
+        ],
+        "children": [
+         {
+          "role": "android.widget.TextView",
+          "id": "android:id/title",
+          "text": "Phone number",
+          "bounds": [
+           70,
+           640,
+           900,
+           700
+          ]
+         },
+         {
+          "role": "android.widget.TextView",
+          "id": "android:id/summary",
+          "text": "+1 202-555-0142",
+          "bounds": [
+           70,
+           700,
+           900,
+           750
+          ]
+         }
+        ]
+       },
+       {
+        "role": "android.widget.LinearLayout",
+        "clickable": false,
+        "bounds": [
+         0,
+         770,
+         1080,
+         940
+        ],
+        "children": [
+         {
+          "role": "android.widget.TextView",
+          "id": "android:id/title",
+          "text": "Model name",
+          "bounds": [
+           70,
+           810,
+           900,
+           870
+          ]
+         },
+         {
+          "role": "android.widget.TextView",
+          "id": "android:id/summary",
+          "text": "Galaxy S24",
+          "bounds": [
+           70,
+           870,
+           900,
+           920
+          ]
+         }
+        ]
+       },
+       {
+        "role": "android.widget.LinearLayout",
+        "clickable": false,
+        "bounds": [
+         0,
+         940,
+         1080,
+         1110
+        ],
+        "children": [
+         {
+          "role": "android.widget.TextView",
+          "id": "android:id/title",
+          "text": "Model number",
+          "bounds": [
+           70,
+           980,
+           900,
+           1040
+          ]
+         },
+         {
+          "role": "android.widget.TextView",
+          "id": "android:id/summary",
+          "text": "SM-S921U",
+          "bounds": [
+           70,
+           1040,
+           900,
+           1090
+          ]
+         }
+        ]
+       },
+       {
+        "role": "android.widget.LinearLayout",
+        "clickable": false,
+        "bounds": [
+         0,
+         1110,
+         1080,
+         1280
+        ],
+        "children": [
+         {
+          "role": "android.widget.TextView",
+          "id": "android:id/title",
+          "text": "Serial number",
+          "bounds": [
+           70,
+           1150,
+           900,
+           1210
+          ]
+         },
+         {
+          "role": "android.widget.TextView",
+          "id": "android:id/summary",
+          "text": "R5CX0000CDE",
+          "bounds": [
+           70,
+           1210,
+           900,
+           1260
+          ]
+         }
+        ]
+       },
+       {
+        "role": "android.widget.LinearLayout",
+        "clickable": false,
+        "bounds": [
+         0,
+         1280,
+         1080,
+         1450
+        ],
+        "children": [
+         {
+          "role": "android.widget.TextView",
+          "id": "android:id/title",
+          "text": "IMEI",
+          "bounds": [
+           70,
+           1320,
+           900,
+           1380
+          ]
+         },
+         {
+          "role": "android.widget.TextView",
+          "id": "android:id/summary",
+          "text": "350000000000006",
+          "bounds": [
+           70,
+           1380,
+           900,
+           1430
+          ]
+         }
+        ]
+       },
+       {
+        "role": "android.widget.LinearLayout",
+        "clickable": true,
+        "bounds": [
+         0,
+         1450,
+         1080,
+         1600
+        ],
+        "children": [
+         {
+          "role": "android.widget.TextView",
+          "id": "android:id/title",
+          "text": "Status information",
+          "bounds": [
+           70,
+           1490,
+           900,
+           1550
+          ]
+         }
+        ]
+       },
+       {
+        "role": "android.widget.LinearLayout",
+        "clickable": true,
+        "bounds": [
+         0,
+         1600,
+         1080,
+         1750
+        ],
+        "children": [
+         {
+          "role": "android.widget.TextView",
+          "id": "android:id/title",
+          "text": "Legal information",
+          "bounds": [
+           70,
+           1640,
+           900,
+           1700
+          ]
+         }
+        ]
+       },
+       {
+        "role": "android.widget.LinearLayout",
+        "clickable": true,
+        "bounds": [
+         0,
+         1750,
+         1080,
+         1900
+        ],
+        "children": [
+         {
+          "role": "android.widget.TextView",
+          "id": "android:id/title",
+          "text": "Software information",
+          "bounds": [
+           70,
+           1790,
+           900,
+           1850
+          ]
+         }
+        ]
+       },
+       {
+        "role": "android.widget.LinearLayout",
+        "clickable": true,
+        "bounds": [
+         0,
+         1900,
+         1080,
+         2050
+        ],
+        "children": [
+         {
+          "role": "android.widget.TextView",
+          "id": "android:id/title",
+          "text": "Battery information",
+          "bounds": [
+           70,
+           1940,
+           900,
+           2000
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "kind": "system",
+   "app": "com.android.systemui",
+   "title": "",
+   "bounds": [
+    0,
+    2214,
+    1080,
+    2340
+   ]
+  }
+ ]
+}

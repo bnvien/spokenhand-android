@@ -1,0 +1,7 @@
+title: Files
+about: Reads the files you send in the chat and answers questions about them.
+needed: the request is about a file in the chat: chat_files (ReadFile). The phone opens it itself while there are any.
+steps: ReadFile
+adds: files
+
+ReadFile (NONE, alone) reads one of chat_files by its id: parts = numbers of its pages, sheets, slides or parts; find = words to look for, several related ones and synonyms, in the file's language too; look=true brings up to 4 of a PDF's pages as pictures, for tables, drawings and scans. Leave empty what you do not need; all empty = its outline and beginning. Answer from the file and name the page, sheet or slide. If it does not say it, say so; never guess.

@@ -1,0 +1,4 @@
+title: Memory requests
+for: voice
+
+Delegate requests to remember, forget or clear something saved, and every question about something the camera showed that was saved, including follow-ups during a task.

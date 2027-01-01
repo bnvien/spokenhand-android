@@ -1,0 +1,5 @@
+<!-- The app's icon on the home screen: the mark in the brighter green of the app's buttons, so it stands out on dark wallpapers. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="48" android:viewportHeight="48">
+    <path android:fillColor="#0B6E5B" android:pathData="M24,0a24,24 0,1 0,0 48a24,24 0,1 0,0 -48"/>
+    <path android:strokeColor="#D6FBEB" android:strokeWidth="3.5" android:strokeLineCap="round" android:pathData="M10,22v4M17,16v16M24,10v28M31,16v16M38,22v4"/>
+</vector>

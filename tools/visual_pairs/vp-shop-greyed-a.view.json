@@ -1,0 +1,1 @@
+{"app":"dev.airhand.lab","appName":"Task Lab","items":[{"ref":1,"role":"text","text":"Lab Shop","area":[0,40,1000,144]},{"ref":2,"role":"text","text":"Blue mug","area":[0,745,1000,803]},{"ref":3,"role":"text","text":"12 credits · 350 ml","area":[0,803,1000,837]},{"ref":4,"role":"button","text":"Add to cart","tap":true,"area":[28,863,971,942]}]}

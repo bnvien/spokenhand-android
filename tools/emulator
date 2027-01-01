@@ -1,0 +1,58 @@
+#!/bin/bash
+set -eu
+cd "$(dirname "$0")/.."
+# Every worktree uses the original checkout's devices, like the scorecard's shared .local.
+# A worktree's own empty .local/avd once hid Airhand_Lab2, and a cold start made a blank device.
+if [[ -z "${AIRHAND_AVD_HOME-}" ]]; then
+  common="$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)"
+  if [[ -n "$common" ]]; then
+    AIRHAND_AVD_HOME="$(dirname "$common")/.local/avd"
+  else
+    AIRHAND_AVD_HOME="$PWD/.local/avd"
+  fi
+fi
+export ANDROID_AVD_HOME="$AIRHAND_AVD_HOME"
+name="${AIRHAND_AVD-Airhand_Lab}"
+case "$name" in
+  Airhand_Test) port=5584 ;;
+  Airhand_Lab) port=5582 ;;
+  Airhand_Lab2) port=5586 ;;
+  Airhand_Lab3) port=5590 ;;
+  Airhand_Lab4) port=5594 ;;
+  *) echo "Choose Airhand_Test, Airhand_Lab, Airhand_Lab2, Airhand_Lab3 or Airhand_Lab4" >&2; exit 2 ;;
+esac
+# Use -gpu host for the free planner checks on Apple silicon.
+# Mixed headless runs may open a browser. Keep the tested software fallback there.
+gpu=host
+if [[ "${1-}" == "--window" ]]; then
+  shift
+else
+  if [[ "$name" != Airhand_Test ]]; then gpu=swiftshader_indirect; fi
+  if [[ "${1-}" != -no-window ]]; then set -- -no-window "$@"; fi
+fi
+# Pass an explicit renderer through without also supplying a competing default.
+for arg in "$@"; do
+  if [[ "$arg" == -gpu ]]; then gpu=; break; fi
+done
+if [[ -n "$gpu" ]]; then set -- -gpu "$gpu" "$@"; fi
+config="$ANDROID_AVD_HOME/$name.ini"
+if [[ ! -f "$config" ]]; then
+  # A new device has no lab apps, Airhand or synthetic data. Never make one by accident.
+  if [[ "${AIRHAND_NEW_AVD-}" != 1 ]]; then
+    echo "No $name in $ANDROID_AVD_HOME. Set AIRHAND_NEW_AVD=1 to create an empty device." >&2
+    exit 3
+  fi
+  mkdir -p "$ANDROID_AVD_HOME"
+  echo no | tools/android bash -c '"$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n "$1" -d pixel_fold -k "system-images;android-37.0;google_apis_playstore;arm64-v8a"' avdmanager "$name"
+  # Older avdmanager builds misread the decimal API version of this image.
+  if grep -qx 'target=android-0' "$config"; then
+    sed -i.generated 's/^target=android-0$/target=android-37.0/' "$config"
+  fi
+fi
+# A device made from a removed worktree still names that worktree. Point it at its own data.
+data="$ANDROID_AVD_HOME/$name.avd"
+recorded="$(sed -n 's/^path=//p' "$config")"
+if [[ -n "$recorded" && ! -d "$recorded" && -d "$data" ]]; then
+  sed -i.stale "s|^path=.*$|path=$data|" "$config"
+fi
+exec tools/android emulator -avd "$name" -port "$port" -no-snapshot -no-boot-anim -memory 4096 -feature HVF -no-audio "$@"

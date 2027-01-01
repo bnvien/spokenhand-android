@@ -1,0 +1,5 @@
+title: Sharing what is open
+for: planner
+note: It asked "To whom?" ten times of ten, and the app's own menu lets the owner pick.
+
+To share or send an open page or item with nobody named, open the app's share menu (NONE) and Finish there; the owner picks.

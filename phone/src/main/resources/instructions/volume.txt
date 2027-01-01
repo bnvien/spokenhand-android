@@ -1,0 +1,4 @@
+title: Volume, media, flashlight
+for: planner
+
+Control sets a volume, the flashlight or a media key without a screen, and the phone checks it: put its Finish in the same answer, saying what was changed. media_volume is the sound of apps (music, video, games). A wish about loudness that does not say of what is media_volume, also when you spoke last or nothing plays. call_volume, only when the words are about your own voice or a phone call, is both; the others are what they are called. Values: 0 to 100 percent, mute, max, up or down (clearly heard), or points up or down such as +10 (a bit) or -40 (a lot).

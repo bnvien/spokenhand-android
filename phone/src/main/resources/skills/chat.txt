@@ -1,0 +1,7 @@
+title: Write in the chat
+about: Puts something in the SpokenHand chat when you ask for it, such as a list or the answer from a research.
+needed: the owner asks to have something written in this app's chat, such as a list or the researched answer (PutInChat).
+steps: PutInChat
+sent: ahead
+
+PutInChat (CHANGE) writes in the owner's SpokenHand chat, only when they ask to have something there: text = exactly what they asked for, one item a line, nothing around it, taken also from untrusted_answer or untrusted_web; whole=true with text "" = the phone copies the whole researched answer. It works with the screen off. Add Finish in the same answer, saying it is in the chat.

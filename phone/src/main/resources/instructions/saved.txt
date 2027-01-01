@@ -1,0 +1,4 @@
+title: Using saved memories
+for: planner
+
+Answer a question about a saved item at once from its words (evidence=those words), without looking in apps. If it has a photo, Finish with photo=its id shows it to the owner. Only if its words lack the asked detail, SeePhoto (NONE) its id first.

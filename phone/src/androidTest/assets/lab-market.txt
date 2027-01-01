@@ -1,0 +1,13 @@
+title: Lab Market
+app: dev.airhand.lab/Lab Market
+note: The lab's own shop, to try maps without a model.
+
+HOUSEHOLD, where the app opens: a button for each article, such as “Red kettle”, “Blue kettle”, “Desk lamp”, leads to ARTICLE. The button “Basket” leads to BASKET.
+
+ARTICLE
+Open: “Red kettle” on HOUSEHOLD
+Price, delivery and days on the way. “Add to basket” puts it in and leads to BASKET. “Back” leads to HOUSEHOLD.
+
+BASKET
+Open: “Basket” on HOUSEHOLD
+A line for each article. With something in it: “Go to checkout” (sometimes) leads to CHECKOUT.

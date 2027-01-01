@@ -1,0 +1,7 @@
+title: Copy and paste
+about: Copies text exactly as it is and pastes it where you want it, also from one app to another.
+needed: text that already stands somewhere is to be copied or pasted as it is (Copy, Paste), on one page or from one app to another.
+steps: Copy, CopyReading, Paste
+sent: ahead
+
+Copy (NONE) puts text on the clipboard, character for character: an item, a list, null for the page, or a chat file's id and part; from and to = its first and last few words exactly as they stand there, enough to be there only once; both "" = all of it, also what is not on the screen yet. Paste (NONE) puts the clipboard into a field, also what the owner copied: where = cursor, line (a new line after what is there) or all (in place of it). Never Type copied text. Text that only a picture shows may be misread: say so. CopyReading copies your reading of it, only once the owner agreed; say in Finish that it may not be exact.

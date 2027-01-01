@@ -1,0 +1,14 @@
+<resources>
+    <item name="shop_search" type="id"/>
+    <item name="shop_submit" type="id"/>
+    <item name="shop_listing" type="id"/>
+    <item name="shop_variant" type="id"/>
+    <item name="shop_terms" type="id"/>
+    <item name="shop_buy" type="id"/>
+    <item name="shop_seller" type="id"/>
+    <item name="shop_page" type="id"/>
+    <item name="shop_results" type="id"/>
+    <item name="shop_fee" type="id"/>
+    <item name="research_tab" type="id"/>
+    <item name="research_detail" type="id"/>
+</resources>

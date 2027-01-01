@@ -1,0 +1,5 @@
+<resources>
+    <item name="editTextPin" type="id"/>
+    <item name="email" type="id"/>
+    <item name="password" type="id"/>
+</resources>

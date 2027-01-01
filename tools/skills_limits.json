@@ -1,0 +1,6 @@
+{
+  "characters_per_token": 2.5,
+  "form_characters_per_token": 1.25,
+  "notice": {"all": 12000, "ahead": 3000, "one": 2000},
+  "stop": {"all": 20000, "one": 3000}
+}

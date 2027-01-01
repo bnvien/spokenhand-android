@@ -1,0 +1,31 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <permission android:name="dev.airhand.phone.testbed.READ_RESEARCH" android:protectionLevel="signature"/>
+    <uses-permission android:name="dev.airhand.phone.testbed.READ_RESEARCH"/>
+    <!-- Lab only: the stand-in provider on the Mac is on the emulator's local network. Granted by tools/network_change.py. -->
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK"/>
+    <queries>
+        <intent><action android:name="dev.airhand.lab.SEARCH_RESEARCH"/></intent>
+    </queries>
+    <application>
+        <!-- Shell only. Synthetic PCM on an explicitly selected testbed, with the mic denied. -->
+        <activity android:name=".FoldListenActivity" android:exported="true"
+            android:permission="android.permission.DUMP" android:excludeFromRecents="true"
+            android:taskAffinity="${applicationId}.listening" />
+        <!-- Lab only. Shell only: a scripted call without instrumentation, which would change what is measured. -->
+        <receiver android:name=".CallLab" android:exported="true" android:permission="android.permission.DUMP">
+            <intent-filter><action android:name="dev.airhand.phone.CALL_LAB"/></intent-filter>
+        </receiver>
+        <!-- Lab only: knows the chat page that is open, for tools/chat_lab.py. Nobody can ask it anything. -->
+        <provider android:name=".LabPage" android:authorities="${applicationId}.labpage" android:exported="false"/>
+        <!-- Lab only. Start it with adb. It has no launcher entry, so the app still opens Setup. -->
+        <activity android:name=".LiveDemoActivity" android:exported="true" android:label="SpokenHand overlay demo"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|fontScale|keyboard|keyboardHidden"
+            android:theme="@android:style/Theme.Material.Light.NoActionBar"
+            android:windowSoftInputMode="adjustNothing|stateAlwaysHidden"/>
+        <provider android:name="dev.airhand.discovery.ResearchProvider"
+            android:authorities="${applicationId}.research" android:process=":research"
+            android:permission="dev.airhand.phone.testbed.READ_RESEARCH" android:exported="true">
+            <intent-filter><action android:name="dev.airhand.lab.SEARCH_RESEARCH"/></intent-filter>
+        </provider>
+    </application>
+</manifest>

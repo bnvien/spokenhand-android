@@ -1,0 +1,299 @@
+{
+ "synthetic": true,
+ "note": "SYNTHETIC One UI screen, built from Samsung help pages and their screenshots as described. Not a recording.",
+ "source": "Galaxy Apps screen as described in Samsung support (Apps screen with search bar); two Clock and two Messages icons",
+ "width": 1080,
+ "height": 2340,
+ "windows": [
+  {
+   "kind": "system",
+   "app": "com.android.systemui",
+   "title": "",
+   "bounds": [
+    0,
+    0,
+    1080,
+    80
+   ]
+  },
+  {
+   "kind": "app",
+   "app": "com.sec.android.app.launcher",
+   "title": "Apps",
+   "focused": true,
+   "bounds": [
+    0,
+    0,
+    1080,
+    2340
+   ],
+   "root": {
+    "role": "android.widget.FrameLayout",
+    "bounds": [
+     0,
+     0,
+     1080,
+     2340
+    ],
+    "children": [
+     {
+      "role": "android.widget.EditText",
+      "hint": "Search",
+      "text": "Search",
+      "showingHint": true,
+      "clickable": true,
+      "editable": true,
+      "bounds": [
+       60,
+       160,
+       1020,
+       280
+      ]
+     },
+     {
+      "role": "android.widget.ImageButton",
+      "desc": "More options",
+      "clickable": true,
+      "bounds": [
+       940,
+       300,
+       1040,
+       380
+      ]
+     },
+     {
+      "role": "androidx.recyclerview.widget.RecyclerView",
+      "scrollable": true,
+      "bounds": [
+       0,
+       390,
+       1080,
+       2214
+      ],
+      "children": [
+       {
+        "role": "android.widget.TextView",
+        "text": "Calculator",
+        "desc": "Calculator",
+        "clickable": true,
+        "longClickable": true,
+        "bounds": [
+         20,
+         400,
+         260,
+         700
+        ]
+       },
+       {
+        "role": "android.widget.TextView",
+        "text": "Calendar",
+        "desc": "Calendar",
+        "clickable": true,
+        "longClickable": true,
+        "bounds": [
+         280,
+         400,
+         520,
+         700
+        ]
+       },
+       {
+        "role": "android.widget.TextView",
+        "text": "Camera",
+        "desc": "Camera",
+        "clickable": true,
+        "longClickable": true,
+        "bounds": [
+         540,
+         400,
+         780,
+         700
+        ]
+       },
+       {
+        "role": "android.widget.TextView",
+        "text": "Chrome",
+        "desc": "Chrome",
+        "clickable": true,
+        "longClickable": true,
+        "bounds": [
+         800,
+         400,
+         1040,
+         700
+        ]
+       },
+       {
+        "role": "android.widget.TextView",
+        "text": "Clock",
+        "desc": "Clock",
+        "clickable": true,
+        "longClickable": true,
+        "bounds": [
+         20,
+         730,
+         260,
+         1030
+        ]
+       },
+       {
+        "role": "android.widget.TextView",
+        "text": "Clock",
+        "desc": "Clock",
+        "clickable": true,
+        "longClickable": true,
+        "bounds": [
+         280,
+         730,
+         520,
+         1030
+        ]
+       },
+       {
+        "role": "android.widget.TextView",
+        "text": "Contacts",
+        "desc": "Contacts",
+        "clickable": true,
+        "longClickable": true,
+        "bounds": [
+         540,
+         730,
+         780,
+         1030
+        ]
+       },
+       {
+        "role": "android.widget.TextView",
+        "text": "Galaxy Store",
+        "desc": "Galaxy Store",
+        "clickable": true,
+        "longClickable": true,
+        "bounds": [
+         800,
+         730,
+         1040,
+         1030
+        ]
+       },
+       {
+        "role": "android.widget.TextView",
+        "text": "Gallery",
+        "desc": "Gallery",
+        "clickable": true,
+        "longClickable": true,
+        "bounds": [
+         20,
+         1060,
+         260,
+         1360
+        ]
+       },
+       {
+        "role": "android.widget.TextView",
+        "text": "Messages",
+        "desc": "Messages",
+        "clickable": true,
+        "longClickable": true,
+        "bounds": [
+         280,
+         1060,
+         520,
+         1360
+        ]
+       },
+       {
+        "role": "android.widget.TextView",
+        "text": "Messages",
+        "desc": "Messages",
+        "clickable": true,
+        "longClickable": true,
+        "bounds": [
+         540,
+         1060,
+         780,
+         1360
+        ]
+       },
+       {
+        "role": "android.widget.TextView",
+        "text": "My Files",
+        "desc": "My Files",
+        "clickable": true,
+        "longClickable": true,
+        "bounds": [
+         800,
+         1060,
+         1040,
+         1360
+        ]
+       },
+       {
+        "role": "android.widget.TextView",
+        "text": "Phone",
+        "desc": "Phone",
+        "clickable": true,
+        "longClickable": true,
+        "bounds": [
+         20,
+         1390,
+         260,
+         1690
+        ]
+       },
+       {
+        "role": "android.widget.TextView",
+        "text": "Play Store",
+        "desc": "Play Store",
+        "clickable": true,
+        "longClickable": true,
+        "bounds": [
+         280,
+         1390,
+         520,
+         1690
+        ]
+       },
+       {
+        "role": "android.widget.TextView",
+        "text": "Samsung Notes",
+        "desc": "Samsung Notes",
+        "clickable": true,
+        "longClickable": true,
+        "bounds": [
+         540,
+         1390,
+         780,
+         1690
+        ]
+       },
+       {
+        "role": "android.widget.TextView",
+        "text": "Settings",
+        "desc": "Settings",
+        "clickable": true,
+        "longClickable": true,
+        "bounds": [
+         800,
+         1390,
+         1040,
+         1690
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "kind": "system",
+   "app": "com.android.systemui",
+   "title": "",
+   "bounds": [
+    0,
+    2214,
+    1080,
+    2340
+   ]
+  }
+ ]
+}

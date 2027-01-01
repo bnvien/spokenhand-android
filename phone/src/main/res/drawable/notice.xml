@@ -1,0 +1,4 @@
+<!-- For notifications. Android uses only the shape and gives it its own colour, so the mark's disc would hide the wave. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="36" android:viewportHeight="36">
+    <path android:strokeColor="#FFFFFF" android:strokeWidth="3.8" android:strokeLineCap="round" android:pathData="M4,16v4M11,10v16M18,4v28M25,10v16M32,16v4"/>
+</vector>

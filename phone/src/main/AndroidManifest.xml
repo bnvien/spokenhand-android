@@ -1,0 +1,110 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+    <!-- Live camera. Asked for at the first tap on the camera button, never earlier. -->
+    <uses-permission android:name="android.permission.CAMERA"/>
+    <uses-feature android:name="android.hardware.camera.any" android:required="false"/>
+    <uses-permission android:name="android.permission.READ_CONTACTS"/>
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+    <!-- An open call goes on with the screen off: CallService and a wake lock, for the length of the call only. All
+         three are given at install. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE"/>
+    <uses-permission android:name="android.permission.WAKE_LOCK"/>
+    <!-- Felt when a call is still not connected after three seconds. Android asks nobody for it. -->
+    <uses-permission android:name="android.permission.VIBRATE"/>
+    <!-- "Your answer is ready" for a typed question. Asked for the first time an answer takes long. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <!-- Direct requests and system controls. A direct call needs the owner's grant in Setup; an alarm or timer
+         set without opening Clock needs the install-time alarm permission; resolving the planner's own request to the
+         app that answers it needs to see installed apps. -->
+    <uses-permission android:name="android.permission.CALL_PHONE"/>
+    <uses-permission android:name="com.android.alarm.permission.SET_ALARM"/>
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" tools:ignore="QueryAllPackagesPermission"/>
+    <!-- The screen's brightness by voice without the planner. Works only after the owner allows "modify system settings",
+         a row in Setup, Permissions. -->
+    <uses-permission android:name="android.permission.WRITE_SETTINGS" tools:ignore="ProtectedPermissions"/>
+    <queries>
+        <intent><action android:name="android.intent.action.SENDTO"/><data android:scheme="smsto"/></intent>
+        <package android:name="com.google.android.apps.maps"/>
+        <package android:name="com.google.android.apps.messaging"/>
+        <intent><action android:name="android.speech.RecognitionService"/></intent>
+        <intent><action android:name="android.intent.action.TTS_SERVICE"/></intent>
+        <!-- The general agent opens an installed app by its visible name. -->
+        <intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent>
+        <intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.HOME"/></intent>
+    </queries>
+    <application android:name=".PhoneApp" android:label="@string/app_name" android:icon="@drawable/app_icon"
+        android:allowBackup="false" android:dataExtractionRules="@xml/no_backup"
+        android:usesCleartextTraffic="false" android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        <!-- Samsung's home screen puts a white square behind an icon like this one, unless the app says that it has its own shape. -->
+        <meta-data android:name="com.samsung.android.icon_container.has_icon_container" android:value="true"/>
+        <service android:name=".PhoneService" android:exported="true"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
+            android:label="@string/service">
+            <intent-filter><action android:name="android.accessibilityservice.AccessibilityService"/></intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/phone_control"/>
+        </service>
+        <!-- Optional access to local media sessions only. Exclude all notification types. -->
+        <service android:name=".PlaybackAccess" android:exported="false"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"
+            android:label="@string/media_access">
+            <intent-filter><action android:name="android.service.notification.NotificationListenerService"/></intent-filter>
+            <meta-data android:name="android.service.notification.default_filter_types" android:value=""/>
+            <meta-data android:name="android.service.notification.disabled_filter_types"
+                android:value="conversations|alerting|ongoing|silent"/>
+        </service>
+        <!-- Read notifications: off until the owner turns it on in Setup and grants notification access.
+             No ongoing notifications are delivered; the rest are read on request only and never kept. -->
+        <service android:name=".NoticeReader" android:exported="false"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"
+            android:label="@string/notice_access">
+            <intent-filter><action android:name="android.service.notification.NotificationListenerService"/></intent-filter>
+            <meta-data android:name="android.service.notification.default_filter_types"
+                android:value="conversations|alerting|silent"/>
+        </service>
+        <!-- Only Android can bind these. Airhand requests no assistant permissions. -->
+        <service android:name=".AssistantService" android:exported="true"
+            android:permission="android.permission.BIND_VOICE_INTERACTION">
+            <intent-filter><action android:name="android.service.voice.VoiceInteractionService"/></intent-filter>
+            <meta-data android:name="android.voice_interaction" android:resource="@xml/assistant"/>
+        </service>
+        <service android:name=".AssistantSessions" android:exported="false"
+            android:permission="android.permission.BIND_VOICE_INTERACTION"/>
+        <service android:name=".CallService" android:exported="false" android:foregroundServiceType="microphone"/>
+        <!-- While a typed message is being answered. -->
+        <service android:name=".TypingService" android:exported="false" android:foregroundServiceType="shortService"/>
+        <!-- Reads the files of the chat in a process without any rights: no network, no storage, nothing of the app's. -->
+        <service android:name=".FileReader" android:exported="false" android:isolatedProcess="true" android:process=":files"/>
+        <!-- Lends one photo or file of the chat to the camera app or to an app the owner opens or shares it with. -->
+        <provider android:name=".ChatPictures" android:authorities="${applicationId}.chatpictures" android:exported="false"
+            android:grantUriPermissions="true"/>
+        <activity android:name=".CameraAskActivity" android:exported="false" android:excludeFromRecents="true"
+            android:taskAffinity="${applicationId}.camera" android:theme="@style/AirhandAsk"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|uiMode|fontScale|keyboard|keyboardHidden"/>
+        <activity android:name=".MemoryActivity" android:exported="false"/>
+        <activity android:name=".ConversationsActivity" android:exported="false"/>
+        <activity android:name=".AttachmentsActivity" android:exported="false"/>
+        <activity android:name=".ShortcutsActivity" android:exported="false"/>
+        <activity android:name=".DataActivity" android:exported="false"/>
+        <activity android:name=".SkillsActivity" android:exported="false"/>
+        <activity android:name=".MapAppActivity" android:exported="false"/>
+        <activity android:name=".InstructionsActivity" android:exported="false"/>
+        <service android:name=".ExportCleanup" android:permission="android.permission.BIND_JOB_SERVICE"
+            android:exported="true"/>
+        <activity android:name=".FlagNoteActivity" android:exported="false" android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.Material.Light.Dialog"/>
+        <activity android:name=".SettingsActivity" android:exported="false"
+            android:windowSoftInputMode="adjustResize" android:launchMode="singleTop"/>
+        <activity android:name=".ChatActivity" android:exported="false"
+            android:windowSoftInputMode="adjustResize" android:launchMode="singleTop"/>
+        <!-- The app's icon. It keeps the name it had before the chat, so an icon on the home screen stays where it is. -->
+        <activity-alias android:name=".SetupActivity" android:targetActivity=".ChatActivity" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+            <meta-data android:name="com.samsung.android.icon_container.has_icon_container" android:value="true"/>
+        </activity-alias>
+    </application>
+</manifest>

@@ -1,0 +1,413 @@
+{
+ "synthetic": true,
+ "note": "SYNTHETIC One UI screen, built from Samsung help pages and their screenshots as described. Not a recording.",
+ "source": "Samsung support: Set and edit alarms on your Galaxy phone or tablet (samsung.com/us/support/tip/TIP00080627); Set and manage alarms on your Samsung Galaxy (samsung.com/ca/support/mobile-devices/set-and-manage-alarms-on-your-samsung-galaxy)",
+ "width": 1080,
+ "height": 2340,
+ "windows": [
+  {
+   "kind": "system",
+   "app": "com.android.systemui",
+   "title": "",
+   "bounds": [
+    0,
+    0,
+    1080,
+    80
+   ]
+  },
+  {
+   "kind": "app",
+   "app": "com.sec.android.app.clockpackage",
+   "title": "Clock",
+   "focused": true,
+   "bounds": [
+    0,
+    0,
+    1080,
+    2340
+   ],
+   "root": {
+    "role": "android.widget.FrameLayout",
+    "bounds": [
+     0,
+     0,
+     1080,
+     2340
+    ],
+    "children": [
+     {
+      "role": "android.widget.TextView",
+      "text": "Alarm in 9 hours 12 minutes",
+      "bounds": [
+       70,
+       260,
+       1000,
+       400
+      ]
+     },
+     {
+      "role": "android.widget.ImageButton",
+      "desc": "Add alarm",
+      "clickable": true,
+      "bounds": [
+       780,
+       450,
+       900,
+       560
+      ]
+     },
+     {
+      "role": "android.widget.ImageButton",
+      "desc": "More options",
+      "clickable": true,
+      "bounds": [
+       920,
+       450,
+       1040,
+       560
+      ]
+     },
+     {
+      "role": "androidx.recyclerview.widget.RecyclerView",
+      "id": "com.sec.android.app.clockpackage:id/alarm_list",
+      "scrollActions": [],
+      "scrollable": true,
+      "bounds": [
+       0,
+       580,
+       1080,
+       2060
+      ],
+      "children": [
+       {
+        "role": "android.widget.LinearLayout",
+        "id": "com.sec.android.app.clockpackage:id/alarm_item",
+        "clickable": true,
+        "longClickable": true,
+        "bounds": [
+         30,
+         600,
+         1050,
+         860
+        ],
+        "children": [
+         {
+          "role": "android.widget.TextView",
+          "id": "com.sec.android.app.clockpackage:id/alarm_name",
+          "text": "Work",
+          "bounds": [
+           80,
+           630,
+           600,
+           680
+          ]
+         },
+         {
+          "role": "android.widget.TextView",
+          "id": "com.sec.android.app.clockpackage:id/alarm_ampm",
+          "text": "AM",
+          "bounds": [
+           80,
+           720,
+           170,
+           780
+          ]
+         },
+         {
+          "role": "android.widget.TextView",
+          "id": "com.sec.android.app.clockpackage:id/alarm_time",
+          "text": "7:00",
+          "bounds": [
+           180,
+           680,
+           520,
+           800
+          ]
+         },
+         {
+          "role": "android.widget.TextView",
+          "id": "com.sec.android.app.clockpackage:id/alarm_repeat",
+          "text": "Mon, Tue, Wed, Thu, Fri",
+          "bounds": [
+           560,
+           720,
+           850,
+           780
+          ]
+         },
+         {
+          "role": "android.widget.Switch",
+          "id": "com.sec.android.app.clockpackage:id/alarm_onoff_switch",
+          "clickable": true,
+          "checkable": true,
+          "checked": true,
+          "bounds": [
+           880,
+           700,
+           1010,
+           770
+          ]
+         }
+        ]
+       },
+       {
+        "role": "android.widget.LinearLayout",
+        "id": "com.sec.android.app.clockpackage:id/alarm_item",
+        "clickable": true,
+        "longClickable": true,
+        "bounds": [
+         30,
+         880,
+         1050,
+         1140
+        ],
+        "children": [
+         {
+          "role": "android.widget.TextView",
+          "id": "com.sec.android.app.clockpackage:id/alarm_ampm",
+          "text": "AM",
+          "bounds": [
+           80,
+           1000,
+           170,
+           1060
+          ]
+         },
+         {
+          "role": "android.widget.TextView",
+          "id": "com.sec.android.app.clockpackage:id/alarm_time",
+          "text": "8:30",
+          "bounds": [
+           180,
+           960,
+           520,
+           1080
+          ]
+         },
+         {
+          "role": "android.widget.TextView",
+          "id": "com.sec.android.app.clockpackage:id/alarm_repeat",
+          "text": "Sun, Sat",
+          "bounds": [
+           560,
+           1000,
+           850,
+           1060
+          ]
+         },
+         {
+          "role": "android.widget.Switch",
+          "id": "com.sec.android.app.clockpackage:id/alarm_onoff_switch",
+          "clickable": true,
+          "checkable": true,
+          "checked": false,
+          "bounds": [
+           880,
+           980,
+           1010,
+           1050
+          ]
+         }
+        ]
+       },
+       {
+        "role": "android.widget.LinearLayout",
+        "id": "com.sec.android.app.clockpackage:id/alarm_item",
+        "clickable": true,
+        "longClickable": true,
+        "bounds": [
+         30,
+         1160,
+         1050,
+         1420
+        ],
+        "children": [
+         {
+          "role": "android.widget.TextView",
+          "id": "com.sec.android.app.clockpackage:id/alarm_name",
+          "text": "Pills",
+          "bounds": [
+           80,
+           1190,
+           600,
+           1240
+          ]
+         },
+         {
+          "role": "android.widget.TextView",
+          "id": "com.sec.android.app.clockpackage:id/alarm_ampm",
+          "text": "PM",
+          "bounds": [
+           80,
+           1280,
+           170,
+           1340
+          ]
+         },
+         {
+          "role": "android.widget.TextView",
+          "id": "com.sec.android.app.clockpackage:id/alarm_time",
+          "text": "10:15",
+          "bounds": [
+           180,
+           1240,
+           520,
+           1360
+          ]
+         },
+         {
+          "role": "android.widget.TextView",
+          "id": "com.sec.android.app.clockpackage:id/alarm_repeat",
+          "text": "Every day",
+          "bounds": [
+           560,
+           1280,
+           850,
+           1340
+          ]
+         },
+         {
+          "role": "android.widget.Switch",
+          "id": "com.sec.android.app.clockpackage:id/alarm_onoff_switch",
+          "clickable": true,
+          "checkable": true,
+          "checked": true,
+          "bounds": [
+           880,
+           1260,
+           1010,
+           1330
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "role": "android.widget.LinearLayout",
+      "bounds": [
+       0,
+       2080,
+       1080,
+       2214
+      ],
+      "children": [
+       {
+        "role": "android.widget.LinearLayout",
+        "desc": "Alarm",
+        "clickable": true,
+        "selected": true,
+        "bounds": [
+         0,
+         2080,
+         270,
+         2214
+        ],
+        "children": [
+         {
+          "role": "android.widget.TextView",
+          "text": "Alarm",
+          "selected": true,
+          "bounds": [
+           20,
+           2120,
+           250,
+           2180
+          ]
+         }
+        ]
+       },
+       {
+        "role": "android.widget.LinearLayout",
+        "desc": "World clock",
+        "clickable": true,
+        "selected": false,
+        "bounds": [
+         270,
+         2080,
+         540,
+         2214
+        ],
+        "children": [
+         {
+          "role": "android.widget.TextView",
+          "text": "World clock",
+          "selected": false,
+          "bounds": [
+           290,
+           2120,
+           520,
+           2180
+          ]
+         }
+        ]
+       },
+       {
+        "role": "android.widget.LinearLayout",
+        "desc": "Stopwatch",
+        "clickable": true,
+        "selected": false,
+        "bounds": [
+         540,
+         2080,
+         810,
+         2214
+        ],
+        "children": [
+         {
+          "role": "android.widget.TextView",
+          "text": "Stopwatch",
+          "selected": false,
+          "bounds": [
+           560,
+           2120,
+           790,
+           2180
+          ]
+         }
+        ]
+       },
+       {
+        "role": "android.widget.LinearLayout",
+        "desc": "Timer",
+        "clickable": true,
+        "selected": false,
+        "bounds": [
+         810,
+         2080,
+         1080,
+         2214
+        ],
+        "children": [
+         {
+          "role": "android.widget.TextView",
+          "text": "Timer",
+          "selected": false,
+          "bounds": [
+           830,
+           2120,
+           1060,
+           2180
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "kind": "system",
+   "app": "com.android.systemui",
+   "title": "",
+   "bounds": [
+    0,
+    2214,
+    1080,
+    2340
+   ]
+  }
+ ]
+}

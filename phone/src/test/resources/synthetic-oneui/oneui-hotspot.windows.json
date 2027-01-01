@@ -1,0 +1,169 @@
+{
+ "synthetic": true,
+ "note": "SYNTHETIC One UI screen, built from Samsung help pages and their screenshots as described. Not a recording.",
+ "source": "Samsung support: Use a mobile hotspot on your Galaxy phone or tablet (samsung.com/us/support/answer/ANS10002918)",
+ "width": 1080,
+ "height": 2340,
+ "windows": [
+  {
+   "kind": "system",
+   "app": "com.android.systemui",
+   "title": "",
+   "bounds": [
+    0,
+    0,
+    1080,
+    80
+   ]
+  },
+  {
+   "kind": "app",
+   "app": "com.android.settings",
+   "title": "Mobile Hotspot and Tethering",
+   "focused": true,
+   "bounds": [
+    0,
+    0,
+    1080,
+    2340
+   ],
+   "root": {
+    "role": "android.widget.FrameLayout",
+    "bounds": [
+     0,
+     0,
+     1080,
+     2340
+    ],
+    "children": [
+     {
+      "role": "android.widget.ImageButton",
+      "desc": "Navigate up",
+      "clickable": true,
+      "bounds": [
+       20,
+       90,
+       150,
+       220
+      ]
+     },
+     {
+      "role": "android.widget.TextView",
+      "text": "Mobile Hotspot and Tethering",
+      "heading": true,
+      "bounds": [
+       170,
+       115,
+       1000,
+       195
+      ]
+     },
+     {
+      "role": "android.widget.LinearLayout",
+      "bounds": [
+       0,
+       260,
+       1080,
+       440
+      ],
+      "children": [
+       {
+        "role": "android.widget.LinearLayout",
+        "clickable": true,
+        "bounds": [
+         0,
+         260,
+         880,
+         440
+        ],
+        "children": [
+         {
+          "role": "android.widget.TextView",
+          "id": "android:id/title",
+          "text": "Mobile Hotspot",
+          "bounds": [
+           70,
+           300,
+           860,
+           360
+          ]
+         },
+         {
+          "role": "android.widget.TextView",
+          "id": "android:id/summary",
+          "text": "Off",
+          "bounds": [
+           70,
+           360,
+           860,
+           410
+          ]
+         }
+        ]
+       },
+       {
+        "role": "android.widget.Switch",
+        "id": "android:id/switch_widget",
+        "clickable": true,
+        "checkable": true,
+        "checked": false,
+        "bounds": [
+         900,
+         315,
+         1030,
+         385
+        ]
+       }
+      ]
+     },
+     {
+      "role": "android.widget.LinearLayout",
+      "clickable": true,
+      "bounds": [
+       0,
+       440,
+       1080,
+       620
+      ],
+      "children": [
+       {
+        "role": "android.widget.TextView",
+        "id": "android:id/title",
+        "text": "USB tethering",
+        "bounds": [
+         70,
+         490,
+         860,
+         560
+        ]
+       },
+       {
+        "role": "android.widget.Switch",
+        "id": "android:id/switch_widget",
+        "checkable": true,
+        "checked": false,
+        "bounds": [
+         900,
+         495,
+         1030,
+         565
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "kind": "system",
+   "app": "com.android.systemui",
+   "title": "",
+   "bounds": [
+    0,
+    2214,
+    1080,
+    2340
+   ]
+  }
+ ]
+}

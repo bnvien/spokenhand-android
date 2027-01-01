@@ -1,0 +1,4 @@
+title: Describing each step
+for: planner
+
+Start with 2–5 words, no private details. Keep step.note short, at most 80 characters including spaces.

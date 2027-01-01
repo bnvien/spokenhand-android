@@ -1,0 +1,20 @@
+# Changes
+
+Newest first.
+
+## Unreleased
+
+- Setup now tells you that OpenAI can get saved Memory details before a call.
+- The listener for a spoken "Stop" was trained again, with other voices.
+
+## 4.24.0 — December 31, 2026
+
+The first public version. SpokenHand is a voice assistant that works your Android phone:
+
+- calls in which you ask for one thing after the other, and tasks in your apps, with a spoken warning and time to stop before the steps that the AI takes for final;
+- simple moves such as opening an app or scrolling at once, without the planner;
+- drawing on the screen, web research, shopping advice, the camera, and a chat with pictures and files;
+- memory, skills, app maps, captions, and export and import to another phone;
+- a choice of models from OpenAI, Anthropic and Google, with your own keys or, for the OpenAI planner, researcher and helper, your ChatGPT subscription.
+
+What it can and cannot do: [README](README.md).

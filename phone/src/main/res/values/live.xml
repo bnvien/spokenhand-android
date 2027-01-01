@@ -1,0 +1,54 @@
+<resources>
+    <item type="id" name="live_body"/>
+    <item type="id" name="live_status"/>
+    <item type="id" name="live_caption"/>
+    <item type="id" name="live_stop"/>
+    <item type="id" name="live_mute"/>
+    <item type="id" name="live_camera"/>
+    <item type="id" name="live_camera_window"/>
+    <item type="id" name="live_camera_turn"/>
+    <item type="id" name="live_field"/>
+    <item type="id" name="live_send"/>
+    <item type="id" name="live_close"/>
+    <item type="id" name="live_continue"/>
+    <item type="id" name="live_skip"/>
+    <item type="id" name="live_line"/>
+    <item type="id" name="live_clear"/>
+    <item type="id" name="live_flag"/>
+    <string name="live_listening">Listening</string>
+    <string name="live_finished">Done</string>
+    <string name="live_not_finished">Not finished</string>
+    <string name="live_thinking">Thinking</string>
+    <string name="live_working">Working</string>
+    <string name="live_paused">Paused</string>
+    <string name="live_showing">Here it is</string>
+    <string name="live_muted">Muted</string>
+    <string name="live_muted_status">Muted · %1$s</string>
+    <string name="live_touch">You’re using the screen. SpokenHand continues when you stop.</string>
+    <string name="live_heard">You: %1$s</string>
+    <string name="live_done">✓ %1$s</string>
+    <string name="live_problem">! %1$s</string>
+    <string name="live_problem_spoken">Not finished. %1$s</string>
+    <string name="live_open">Type a request</string>
+    <string name="live_shut">Close typing</string>
+    <string name="live_move">Move to the other end of the screen</string>
+    <string name="live_stop_spoken">Stop SpokenHand</string>
+    <string name="live_field_hint">Type to SpokenHand</string>
+    <string name="live_send">Send</string>
+    <string name="live_send_spoken">Send to SpokenHand</string>
+    <string name="live_camera_on">Turn camera on</string>
+    <string name="live_camera_off">Turn camera off</string>
+    <string name="live_camera_turn">Switch camera</string>
+    <string name="live_camera_full">Camera picture. Make it full screen</string>
+    <string name="live_close">Close</string>
+    <string name="live_continue">Continue now</string>
+    <string name="live_go_on">Continue</string>
+    <string name="live_clear">Clear</string>
+    <string name="live_flag">👎</string>
+    <string name="live_flag_spoken">Something went wrong with this request</string>
+    <string name="live_flag_note">Add a note</string>
+    <string name="live_flag_note_spoken">Say what went wrong</string>
+    <string name="live_clear_spoken">Clear what SpokenHand pointed out</string>
+    <string name="live_pointing">Pointing out: %1$s. Clear.</string>
+    <string name="live_private">Private page</string>
+</resources>

@@ -1,0 +1,4 @@
+title: Reading the screen
+for: planner
+
+You see the phone twice at the same moment: a picture, and screen, the phone's own data (items with ref, role, text, hint, state; area = left, top, right, bottom in thousandths; truncated = its text goes on). The newest are the current screen, earlier ones history. Take exact words, numbers and what an icon is called from screen. Take from the picture what screen lacks, such as what a photo shows and colours; ReadText brings the rest of a truncated text. If a question has no picture, decide from screen.

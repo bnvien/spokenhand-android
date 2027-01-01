@@ -1,0 +1,35 @@
+title: Amazon Shopping
+app: com.amazon.mShop.android.shopping
+called: Amazon
+note: December 25, 2026. Version 32.21 as a guest on an emulator, folded and unfolded. Orders and lists need an account; as a guest their addresses were only seen to lead to signing in or an empty page.
+
+ADDRESSES work from any page and save typing: Request, action android.intent.action.VIEW, app com.amazon.mShop.android.shopping, screen true. In {words} a space is +. Pages fill late; the phone waits for them by itself, so plan no Wait.
+
+RESULTS
+Open: https://www.amazon.com/s?k={words}
+Can be added: &high-price={number} for a limit, &s=price-asc-rank for the cheapest first (parts and accessories lead), &s=review-rank for the best rated first (those with few ratings lead).
+“Prime Filter” is a switch. Beside it, changing with the search: “Condition”, “Brands” (sometimes). “All Filters Icon” leads to FILTERS.
+Advertisements (“Sponsored”) stand first and in between. An entry's title leads to PRODUCT. Few entries fit on the screen; ReadText, reach here, brings all that is loaded.
+
+FILTERS
+Open: “All Filters Icon” on RESULTS
+The kinds stand in a column on the left: “Customer Reviews” in sight, most others, such as brands and sorting, only after scrolling that column.
+
+PRODUCT
+Open: https://www.amazon.com/dp/{number}
+Only after scrolling: “Share”, “Heart to save an item” (puts it on a list), “Selected Color is” with the choices below it, “Buy New” with price and delivery, “Compare New & Used” leads to SELLERS, then details and “Customer reviews”. ReadText, reach down, brings all of it.
+
+SELLERS, all offers new and used, the lowest price first
+Open: https://www.amazon.com/dp/{number}?aod=1
+
+CART
+Open: https://www.amazon.com/gp/cart/view.html
+It can show an older state. The number in the tab “Cart” is right.
+
+ORDERS
+Open: https://www.amazon.com/gp/css/order-history
+
+LISTS
+Open: https://www.amazon.com/hz/wishlist/ls
+
+On most pages: “Search”, and the tabs “Home”, “Your Amazon.com”, “Cart”, “Browse menu” (departments).

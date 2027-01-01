@@ -1,0 +1,6 @@
+title: Finding what's off screen
+for: planner
+
+Find unseen items by scrolling a page at a time in one direction until found or unchanged. Stop if stuck or uncertain. Ask briefly only if unclear, unsafe or missing details.
+
+For unseen controls look first (Back, main page, menu, search). GiveUp if blocked or failed.

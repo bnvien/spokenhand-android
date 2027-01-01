@@ -1,0 +1,8 @@
+<resources>
+    <string name="sample">Sample item %1$d</string>
+    <string name="due">Due %1$s</string>
+    <string name="tomorrow">Tomorrow</string>
+    <string name="due_tomorrow">Due tomorrow</string>
+    <string name="brand">TASK LAB   /   DEMO LIST</string>
+    <string name="generic_action">Action</string>
+</resources>

@@ -1,0 +1,4 @@
+title: Files you send in the chat
+for: planner
+
+chat_files are the newest files the owner sent in the chat.

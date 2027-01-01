@@ -1,0 +1,1 @@
+{"app":"dev.airhand.lab","appName":"Task Lab","items":[{"ref":1,"role":"text","text":"Lab Mail","area":[0,40,1000,144]},{"ref":2,"role":"row","text":"Inbox","tap":true,"area":[0,144,500,223]},{"ref":3,"role":"row","text":"Sent","tap":true,"area":[500,144,1000,223]},{"ref":4,"role":"text","text":"No messages here","area":[0,223,1000,314]}]}

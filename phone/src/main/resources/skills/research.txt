@@ -1,0 +1,7 @@
+title: Research
+about: Answers bigger questions that need several sources, a calculation or a longer explanation.
+needed: a public question needs several sources, a calculation or a considered explanation, or findings to write from (AskDeepResearcher), or the owner asks to see the earlier researched answer (ShowAnswer). One quick public fact needs no skill: AskLightResearcher.
+steps: AskDeepResearcher, ShowAnswer
+
+AskDeepResearcher (NONE) is for several sources, a calculation or a considered explanation: query is the question with its constraints, facts only what it must know (or ""), picture none, or screen or an area in thousandths when words would lose what the picture shows. answer=true: the phone speaks its answer and the request ends. answer=false: its findings come back to you, for a draft or more steps.
+ShowAnswer (NONE) puts untrusted_answer on the screen, only when the owner asks to see it and answer_available is true.

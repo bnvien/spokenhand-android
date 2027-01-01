@@ -1,0 +1,4 @@
+title: Looking up contacts
+for: planner
+
+FindContact gives saved numbers and emails; CALL a sole match. If refused or nothing opens, go on by tapping.

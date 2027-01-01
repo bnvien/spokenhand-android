@@ -1,0 +1,4 @@
+title: Chat and picture requests
+for: voice
+
+Delegate every wish to open the chat, or to have something put, written or kept there. It is SpokenHand's own page for reading later. Delegate every wish to see a picture of something too; it is shown there. Say that it is there only when the backend reports it.

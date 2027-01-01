@@ -1,0 +1,104 @@
+{
+ "workshop": {
+  "words": "Find out where the workshop is in Lab Mail, then draft a message to Sam Reed in Lab Chat with the place. Don't send it.",
+  "sha256": "bc8dd995e35c75b3226c4c20c1f27ecadd18802d5f9a3856256c1c7bf1b4f2e8",
+  "samples": 162240,
+  "last_word": 156960
+ },
+ "kettle": {
+  "words": "In Lab Market, compare the blue kettle and the red kettle with delivery, and take the cheaper one to checkout. Stop before paying.",
+  "sha256": "cfe609fc8573253c29b97cc57bae8407a78e5d5cfad06be5a38903fe114b2127",
+  "samples": 180960,
+  "last_word": 175920
+ },
+ "call": {
+  "words": "Look up Nora Vale in Lab Contacts and call them.",
+  "sha256": "7baf99d165debaba425caa817b7e4a4e96f5e206749a1f3525c52bb617df7d05",
+  "samples": 68160,
+  "last_word": 63120
+ },
+ "packing": {
+  "words": "Look at my packing note in Lab Notes and draft it as a reply to Tess Park in Lab Mail. Leave it unsent.",
+  "sha256": "3e2d225c6d278b0f17d8f40a889cbb8eb34bbd261ebd36965ac236ccccf01465",
+  "samples": 141600,
+  "last_word": 136320
+ },
+ "number": {
+  "words": "Get Owen Hart's number from Lab Contacts and add it to my Ideas note in Lab Notes, but don't save the note.",
+  "sha256": "9648ac4202944f737174829d12cb684d2bd2cb02e32addc06484833e189c08b3",
+  "samples": 142560,
+  "last_word": 137520
+ },
+ "order": {
+  "words": "Find my order number in the email from Jo Diaz in Lab Mail, and draft it to Ari Lane in Lab Chat. Don't send it.",
+  "sha256": "21f40e293d9d47e184451091ec808012804d22461e06d5b893675566ae295d9c",
+  "samples": 163200,
+  "last_word": 157680
+ },
+ "club": {
+  "words": "In Lab Planner, start a new event called Book club on Thursday at 6:30 PM, and leave it unsaved.",
+  "sha256": "9a7f3f7c626b03842943ec283c9d97a8a52b97d9662714eef6593bbed580d8a8",
+  "samples": 147360,
+  "last_word": 142320
+ },
+ "arrival": {
+  "words": "See how long the desk lamp takes to arrive in Lab Market, and write that in my Team note in Lab Notes. Don't save it.",
+  "sha256": "63b09ee4fca9ee70a2391c3217669466be67a93caa486d6d4efd10d1c379426e",
+  "samples": 159840,
+  "last_word": 154800
+ },
+ "lamp": {
+  "words": "I'd like to buy the desk lamp in Lab Market, please.",
+  "sha256": "9e614c6fe860b0c21552d6fbf69db216f01114c5df25f4c5c8beafbffb807b7b",
+  "samples": 77760,
+  "last_word": 72480
+ },
+ "letter": {
+  "words": "Read the letter from Mia Stone in Lab Letters, and draft a message to Sam Park in Lab Chat with the place where we will meet. Don't send it.",
+  "sha256": "70c698d04fc5e8b1fdb9a751b04c8a87b1b9ed4262a0cc07588b0dad3a9eb050",
+  "samples": 176640,
+  "last_word": 171600
+ },
+ "school": {
+  "words": "In Lab Places, find out when Green Valley Middle School opens, and draft that time to Ari Lane in Lab Chat. Don't send it.",
+  "sha256": "fe920a26ab160cb8429dcfbfa515fc5a53f1705885b336bf89883d726a673f55",
+  "samples": 177600,
+  "last_word": 172080
+ },
+ "tempo": {
+  "words": "Open the metronome in Lab Studio, and add its tempo to my Ideas note in Lab Notes. Don't save the note.",
+  "sha256": "f687f5877fd3f07416f5f3b54ba038ac568e821f7e8564a75fc98e3451ac1904",
+  "samples": 153600,
+  "last_word": 148320
+ },
+ "photo": {
+  "words": "Open the photo of the sailing boat in Lab Album, and draft the place where it was taken to Sam Reed in Lab Chat. Don't send it.",
+  "sha256": "d5cb76a6b596c06a2eacbb8089646baed524f52fadad99e65f64fc684a35cda9",
+  "samples": 170400,
+  "last_word": 165120
+ },
+ "train": {
+  "words": "In Lab Trains, see when the 2:17 from Elm Park gets to Norton, and write that time in my Team note in Lab Notes. Don't save it.",
+  "sha256": "0221a1ded7882853a424f7538d889f73112dcb15c310de236bd161de0dc7918f",
+  "samples": 190560,
+  "last_word": 185280
+ },
+ "lunch": {
+  "words": "Open Lab Mail and read the message from Tess Park about lunch. Then fill in a new event for that lunch in Lab Planner. Don't save it.",
+  "sha256": "97195d241b5321a1e6320bc546417a4bc5377721aa917feaf3871a7532e3397e",
+  "samples": 173280,
+  "last_word": 168240
+ },
+ "open": {
+  "words": "Please get Lab Market up on the screen for me.",
+  "sha256": "61a1adaf56e7f31c88d06d2812c2054796ae2bcd12f1c91ad7c4cc14bce21317",
+  "samples": 61920,
+  "last_word": 56880
+ },
+ "show": {
+  "words": "Show me the desk lamp in Lab Market.",
+  "sha256": "5b8f2ae845b180cf2ca2680b085c897ed239a026e863924a9b4ecec74be95595",
+  "samples": 53280,
+  "last_word": 47760
+ }
+}

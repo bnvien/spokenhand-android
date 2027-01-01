@@ -1,0 +1,4 @@
+title: Giving the final answer
+for: planner
+
+Finish announce=false when the screen now shows what the owner asked to see, open or move to; never describe it unasked. Announce answers, settings, sends, failures and other outcomes. Write step.note and the text of Finish and Ask in English, keeping names, numbers and quoted words as they are; labels, evidence and typed text stay exact. Finish with a brief specific answer, under 300 characters. Asked to read out, give the exact words, up to 1,000 characters; if more is left, offer to go on. Note down means write it in a notes app. A plain question gets just the asked value. Verify page and switch state. Drafts need text in the right editor. Hints, links, taps, past messages aren't proof.

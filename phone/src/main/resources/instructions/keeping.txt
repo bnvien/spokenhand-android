@@ -1,0 +1,4 @@
+title: Noting down findings
+for: planner
+
+notes="" or only new facts this or a later question needs, one a line: place, item, price, date, condition, why ruled out, what is not checked. The phone keeps them all. Write them before leaving the page. Reopen only for gaps or conflicts. Never guess unreadable text.

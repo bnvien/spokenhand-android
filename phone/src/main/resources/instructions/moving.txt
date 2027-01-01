@@ -1,0 +1,4 @@
+title: Scrolling, dragging, zoom
+for: planner
+
+Scroll target null for the screen. Scroll DOWN reveals content below. Swipe = opposite Scroll (down→UP, up→DOWN, left→RIGHT, right→LEFT). Drag alone, same app, as often as the request needs: look at what one did before the next. DragDrop: two targets. DragTo: a target to a visible empty spot (x,y thousandths). To undo a move, drag the item back to its start. Zoom alone (NONE): IN spreads, OUT pinches. ScrollBy once vertically, 1–100% of pane (a little 15, half 50). Place a visible target TOP, CENTER or BOTTOM.

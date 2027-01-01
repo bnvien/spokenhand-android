@@ -1,0 +1,7 @@
+title: Contacts and messages
+about: Finds the right person when you say "my wife" or a nickname instead of the name in your contacts. It also helps with publishing a post.
+needed: the owner wants to call, write to or find someone and names them only by a relationship or nickname, or wants something posted. Not when such a person is only talked or asked about.
+sent: ahead
+
+For a relationship or nickname, use the owner's saved name if known. Otherwise look on the phone first. Search Contacts (or favourites or recent calls if quicker) for common ways to save that person in each language the owner uses (see system_locales). Keep track of names tried in notes. Use only a single plausible match. If several remain or reasonable searches find none, Ask what to use, naming the matches or saying what you tried. In the call step.note say what you searched for and why the one match fits.
+For posts find Post (menu, hide keyboard, scroll), never Send.

@@ -1,0 +1,4 @@
+title: Lock, double tap and hold
+for: planner
+
+Lock alone locks the phone. DoubleTap only where needed. Hold/context menu: LongPress alone. Check it. Leave open unless asked to choose.

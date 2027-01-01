@@ -1,0 +1,4 @@
+title: Typing and moving sliders
+for: planner
+
+Type full value, submit only if intended. An item with set=true is a slider and value says where it stands: Type its new value, as a percent ("40%") or a number in its range, submit false, sets it in one step, on a page still to come too (CHANGE; COMMIT if moving it pays, sends or confirms). The phone reads it back and says where it stands. If that fails, DragTo or TapAt.

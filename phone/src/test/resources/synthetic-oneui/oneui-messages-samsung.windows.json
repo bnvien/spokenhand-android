@@ -1,0 +1,237 @@
+{
+ "synthetic": true,
+ "note": "SYNTHETIC One UI screen, built from Samsung help pages and their screenshots as described. Not a recording.",
+ "source": "Samsung Messages conversation layout as shown in Samsung support articles on sending messages; Samsung Keyboard shown",
+ "width": 1080,
+ "height": 2340,
+ "windows": [
+  {
+   "kind": "system",
+   "app": "com.android.systemui",
+   "title": "",
+   "bounds": [
+    0,
+    0,
+    1080,
+    80
+   ]
+  },
+  {
+   "kind": "app",
+   "app": "com.samsung.android.messaging",
+   "title": "Messages",
+   "focused": true,
+   "bounds": [
+    0,
+    0,
+    1080,
+    2340
+   ],
+   "root": {
+    "role": "android.widget.FrameLayout",
+    "bounds": [
+     0,
+     0,
+     1080,
+     2340
+    ],
+    "children": [
+     {
+      "role": "android.widget.ImageButton",
+      "desc": "Navigate up",
+      "clickable": true,
+      "bounds": [
+       20,
+       90,
+       150,
+       220
+      ]
+     },
+     {
+      "role": "android.widget.TextView",
+      "id": "com.samsung.android.messaging:id/toolbar_title",
+      "text": "Sam Carter",
+      "bounds": [
+       170,
+       110,
+       600,
+       200
+      ]
+     },
+     {
+      "role": "android.widget.ImageButton",
+      "desc": "Voice call",
+      "clickable": true,
+      "bounds": [
+       780,
+       90,
+       900,
+       220
+      ]
+     },
+     {
+      "role": "android.widget.ImageButton",
+      "desc": "More options",
+      "clickable": true,
+      "bounds": [
+       920,
+       90,
+       1040,
+       220
+      ]
+     },
+     {
+      "role": "androidx.recyclerview.widget.RecyclerView",
+      "scrollable": true,
+      "bounds": [
+       0,
+       240,
+       1080,
+       1220
+      ],
+      "children": [
+       {
+        "role": "android.widget.TextView",
+        "id": "com.samsung.android.messaging:id/content_text_view",
+        "text": "Are we still on for lunch?",
+        "bounds": [
+         60,
+         900,
+         700,
+         1000
+        ]
+       },
+       {
+        "role": "android.widget.TextView",
+        "text": "10:24 AM",
+        "bounds": [
+         60,
+         1010,
+         300,
+         1060
+        ]
+       }
+      ]
+     },
+     {
+      "role": "android.widget.ImageButton",
+      "desc": "Attach",
+      "clickable": true,
+      "bounds": [
+       20,
+       1240,
+       130,
+       1360
+      ]
+     },
+     {
+      "role": "android.widget.EditText",
+      "id": "com.samsung.android.messaging:id/message_edit_text",
+      "hint": "Enter message",
+      "text": "Enter message",
+      "showingHint": true,
+      "clickable": true,
+      "editable": true,
+      "focused": true,
+      "bounds": [
+       140,
+       1240,
+       860,
+       1360
+      ]
+     },
+     {
+      "role": "android.widget.ImageButton",
+      "desc": "Emoji",
+      "clickable": true,
+      "bounds": [
+       860,
+       1240,
+       950,
+       1360
+      ]
+     },
+     {
+      "role": "android.widget.ImageButton",
+      "id": "com.samsung.android.messaging:id/send_button",
+      "desc": "Send",
+      "clickable": true,
+      "enabled": false,
+      "bounds": [
+       960,
+       1240,
+       1060,
+       1360
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "kind": "keyboard",
+   "app": "com.samsung.android.honeyboard",
+   "title": "Samsung Keyboard",
+   "bounds": [
+    0,
+    1380,
+    1080,
+    2214
+   ],
+   "root": {
+    "role": "android.widget.FrameLayout",
+    "bounds": [
+     0,
+     1380,
+     1080,
+     2214
+    ],
+    "children": [
+     {
+      "role": "android.widget.TextView",
+      "text": "Hi",
+      "clickable": true,
+      "bounds": [
+       40,
+       1390,
+       360,
+       1480
+      ]
+     },
+     {
+      "role": "android.widget.TextView",
+      "text": "Thanks",
+      "clickable": true,
+      "bounds": [
+       380,
+       1390,
+       700,
+       1480
+      ]
+     },
+     {
+      "role": "android.widget.Button",
+      "desc": "Enter",
+      "clickable": true,
+      "bounds": [
+       900,
+       2090,
+       1060,
+       2200
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "kind": "system",
+   "app": "com.android.systemui",
+   "title": "",
+   "bounds": [
+    0,
+    2214,
+    1080,
+    2340
+   ]
+  }
+ ]
+}

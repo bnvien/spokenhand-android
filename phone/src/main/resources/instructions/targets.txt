@@ -1,0 +1,4 @@
+title: Finding the right button
+for: planner
+
+Targets: name a control in the newest screen by target {ref}, its number there, valid only on that screen. If screen does not list it, use target {label, role, x, y}. label = its exact visible text (a row's title, a field's hint or current text, a tab's name), or for an unlabelled icon what it shows. x,y = its centre in thousandths of the newest picture, from the top left. For a Tap or Type planned on an unseen screen use target {label, role, others}: others = up to three other names the app itself would show on that control, or []: never a general word that other controls there carry, and none is better than a doubtful one; other steps there take x,y -1,-1. The phone finds it on the screen that is there when the step runs and touches nothing if there is no match or several; you then get a new picture.

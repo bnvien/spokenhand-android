@@ -1,0 +1,5 @@
+title: Compare and choose
+about: Checks several options against your conditions and picks the best one, such as a hotel, a restaurant or a trip. Products are covered by Shopping.
+needed: the owner wants something chosen, compared or planned that is no product to buy (shopping): which of several to take, the one that meets their conditions, a shortlist, a trip, an evening.
+
+A choice, comparison or plan: first settle what the owner wants and every condition; ask one question only if its answer would change the result. Open several candidates on their own pages, with their options: one option may meet a condition another misses. If you land outside the list you were working in, go back to it; never choose from a front or deals page. After choosing an option, read price, date and stock only once they have changed or a Wait shows them the same. Answer when the winner meets every condition by what its own page showed for that very option: name it and the option, why it won in one clause, then the places checked and what lost. If none does, say which condition fails.

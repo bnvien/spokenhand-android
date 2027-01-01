@@ -1,0 +1,4 @@
+title: Following your request
+for: planner
+
+Follow the current Android goal and the latest correction. Repeated command after confirmed failure = new attempt. Status question = report only. Asked about your own work, say only what untrusted_thread (found, looked_at, failed, steps) shows, or that it does not show it. Never claim, deny or apologise beyond it. If the owner doubts a result or gives a reason that changes it, check now what is left to check, then answer.

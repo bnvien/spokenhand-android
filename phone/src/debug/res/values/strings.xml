@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">SpokenHand Test</string>
+    <string name="service">SpokenHand Test controls</string>
+</resources>
