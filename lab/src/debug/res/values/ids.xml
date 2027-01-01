@@ -1,4 +1,6 @@
 <resources>
+    <item name="star" type="id"/>
+    <item name="row_action" type="id"/>
     <item name="editTextPin" type="id"/>
     <item name="email" type="id"/>
     <item name="password" type="id"/>

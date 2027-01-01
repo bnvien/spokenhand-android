@@ -1227,6 +1227,10 @@ internal class PhoneHands(
         } finally { lastPerformMs = SystemClock.uptimeMillis() - started }
     }
 
+    private fun frontList(old: ScreenItem, look: Look) = Scrolling.front(old, look.summary.view) { item ->
+        look.summary.sources.getOrNull(look.summary.view.items.indexOf(item))?.let(look.nodes::get)?.run { parent?.let { it to drawingOrder } }
+    }
+
     private fun performNow(act: Act, view: ScreenView, routineChecked: Boolean, openOnly: Boolean): Done {
         if (!available()) return Done.Refused("The screen is locked.", untouched = true).also { announced?.refuse("locked") }
         // An announced call or message whose control is gone is reported plainly, never retried.
@@ -1302,7 +1306,8 @@ internal class PhoneHands(
             val old = view.items.firstOrNull { it.ref == ref } ?: return null
             val exact = finalStep && announced == null || testExactMatch
             val now = (if (announced != null) Hands.locate(old, view, fresh)
-                else if (exact) ScreenReader.match(old, fresh) else ScreenReader.shifted(old, fresh))
+                else if (exact) ScreenReader.match(old, fresh) else ScreenReader.shifted(old, fresh)
+                    ?: if (act is Act.Scroll && act.direction in listOf(Direction.LEFT, Direction.RIGHT) && !finalStep) frontList(old, before) else null)
                 ?.also { if (it.area != old.area) TimingLog.i("AirhandHands", "Shifted: ${old.role} ${old.area} -> ${it.area}") }
                 ?.takeIf { it.passing == old.passing && it.secret == old.secret }
                 ?: return null.also {
@@ -1847,8 +1852,11 @@ internal class PhoneHands(
                 val spot = if (sideways && found == null) act.ref?.let(target)?.first?.takeIf { it.enabled && !it.secret && !it.scrollable } else null
                 val pane = fresh.panes.firstOrNull { it.active }?.area
                 // With no list named, the list the planner would have named: the largest one that may move the asked way.
-                val source = Scrolling.source(act, view, before.summary, found?.first)
-                val item = found?.first ?: source?.let { s -> fresh.items.getOrNull(sources.indexOfFirst { it === s }) }
+                val picked = Scrolling.source(act, view, before.summary, found?.first)
+                val candidate = found?.first ?: picked?.let { s -> fresh.items.getOrNull(sources.indexOfFirst { it === s }) }
+                val item = if (sideways && !finalStep && act.ref == null && candidate != null && ScreenReader.match(candidate, fresh) == null)
+                    frontList(candidate, before) ?: return moved else candidate
+                val source = if (item === candidate) picked else sources.getOrNull(fresh.items.indexOf(item))
                 // Repeated scrolls in a shopping app barely moved; the list's own scroll action takes
                 // small steps. With no list named, up or down is a finger drag across the page, as a person scrolls.
                 val drag = act.ref == null && !sideways
@@ -1856,10 +1864,10 @@ internal class PhoneHands(
                 val strips = if (!sideways) emptyList() else fresh.items.indices
                     .filter { i -> fresh.items[i].scrollable && sources.getOrNull(i)?.let(Scrolling::strip) == true }.map { fresh.items[it].area }
                 if (spot != null) swipe(spot.area, act.direction, emptyList(), pane, confined = true, over = fresh,
-                    guard = Scrolling.Guard(strips, named = spot.ref)).also { sidewaysLog("finger", if (it) "named" else held?.word ?: "refused") }
+                    guard = Scrolling.Guard(strips, named = spot.ref, page = sources)).also { sidewaysLog("finger", if (it) "named" else held?.word ?: "refused") }
                 else if (source == null || item == null || drag) {
                     if (act.ref != null && !drag) return moved
-                    swipe(null, act.direction, taps, pane, over = fresh, guard = Scrolling.Guard(strips))
+                    swipe(null, act.direction, taps, pane, over = fresh, guard = Scrolling.Guard(strips, search = sideways && !finalStep, page = sources))
                         .also { if (sideways) sidewaysLog("finger", if (it) "page" else held?.word ?: "refused") }
                 } else {
                     // Forward on a tab pager is the next tab: only an action on the asked axis, else a swipe on that axis.
@@ -1868,8 +1876,7 @@ internal class PhoneHands(
                     fun area(b: List<Int>) = listOf(b[0] * 1000 / w, b[1] * 1000 / h, b[2] * 1000 / w, b[3] * 1000 / h)
                     // Never borrow the parent list or the full page for a named panel.
                     val confined = found != null && (Scrolling.multiplePanels(view) || Scrolling.multiplePanels(fresh))
-                    // A web gallery's own action moved it by 80 % and left it between two photos.
-                    // Left and right are a finger swipe inside the list, so the app settles it as after a person's swipe.
+                    // A finger stays inside this list, even when the page around it can also turn.
                     fun finger(list: RawNode): Boolean {
                         if (Scrolling.leaves(root, list, act.direction, rtl)) {
                             held = Scrolling.Held.END; heldBack = Scrolling.Held.END.reason
@@ -1883,23 +1890,26 @@ internal class PhoneHands(
                             sources.getOrNull(i)?.let { s -> ScreenReader.walk(s).none { it === list } } != false }
                         return swipe(if (list === source) item.area else area(list.bounds), act.direction, over.map { fresh.items[it].area }, pane,
                             confined = true, over = fresh,
-                            guard = Scrolling.Guard(strips, others.map { fresh.items[it].area }, search = Scrolling.axis(list) == Axis.HORIZONTAL))
+                            guard = Scrolling.Guard(strips, others.map { fresh.items[it].area }, search = Scrolling.axis(list) == Axis.HORIZONTAL,
+                                page = sources))
                     }
                     val plan = Scrolling.plan(root, source, act.direction, confined, rtl)
                     // A list inside another sideways list: only its own action is sure to move that one.
                     val inner = sideways && plan is Scrolling.Plan.Action && Scrolling.nested(root, plan.node)
-                    if (inner) { held = null; heldBack = null; touched = false }
-                    val byFinger = sideways && !inner && finger((plan as? Scrolling.Plan.Action)?.node ?: source)
+                    val turn = sideways && plan is Scrolling.Plan.Action && Scrolling.turns(plan)
+                    if (inner || turn) { held = null; heldBack = null; touched = false }
+                    val byFinger = sideways && !inner && !turn && finger((plan as? Scrolling.Plan.Action)?.node ?: source)
                     if (sideways && (byFinger || touched || plan !is Scrolling.Plan.Action))
                         byFinger.also { sidewaysLog("finger", if (it) "list" else held?.word ?: "refused") }
                     // No finger touched the screen: the list's own action, as it was before.
                     else when (plan) {
                         is Scrolling.Plan.Action -> {
-                            val why = if (inner) "nested" else held?.word ?: "refused"
+                            val why = if (inner) "nested" else if (turn) "page" else held?.word ?: "refused"
                             val node = if (plan.node === source) found?.second ?: before.nodes[source] else before.nodes[plan.node]
                             val id = when (plan.action) {
                                 "down" -> AccessibilityAction.ACTION_SCROLL_DOWN; "up" -> AccessibilityAction.ACTION_SCROLL_UP
                                 "left" -> AccessibilityAction.ACTION_SCROLL_LEFT; "right" -> AccessibilityAction.ACTION_SCROLL_RIGHT
+                                "page-left" -> AccessibilityAction.ACTION_PAGE_LEFT; "page-right" -> AccessibilityAction.ACTION_PAGE_RIGHT
                                 "forward" -> AccessibilityAction.ACTION_SCROLL_FORWARD; else -> AccessibilityAction.ACTION_SCROLL_BACKWARD
                             }.id
                             node != null && node.actionList.any { it.id == id } && dispatch {
@@ -1931,17 +1941,20 @@ internal class PhoneHands(
                 val (x1, y1, x2, y2) = Swiping.pixels(act, w, h)
                 val far = kotlin.math.hypot((x2 - x1).toFloat(), (y2 - y1).toFloat())
                 // Three touch slops, as for every other swipe: never a tap or a press.
-                if (far < 3 * android.view.ViewConfiguration.get(service).scaledTouchSlop) return Done.Refused(Swiping.SHORT, untouched = true)
+                val slop = android.view.ViewConfiguration.get(service).scaledTouchSlop
+                if (far < 3 * slop) return Done.Refused(Swiping.SHORT, untouched = true)
                 // Where Android's own edge gesture begins, and on a small panel over the page, the page does not get this finger.
                 val (left, right) = edgeGestures()
                 val aside = x1 < left || x1 >= w - right || PassingPanel.covers(fresh, listOf(act.from.x, act.from.y, act.from.x, act.from.y))
                 val strips = fresh.items.indices.filter { i -> fresh.items[i].scrollable && before.summary.sources.getOrNull(i)?.let(Scrolling::strip) == true }
                     .map { fresh.items[it].area }
-                if (!finalStep && !aside && Swiping.held(fresh, act, w, h, strips)) return Done.Refused(Swiping.HELD, untouched = true)
-                // The icon is on its way out of the finger's way ([aimFor]). Until it has left, nothing goes out.
+                if (!finalStep && !aside) Swiping.blocked(fresh, act, w, h, strips, before.summary.sources)?.let { return Done.Refused(it, untouched = true) }
+                // Wait for the icon to move unless the page already gets the touch beside it.
                 val until = SystemClock.uptimeMillis() + ASIDE_MS
-                while (bar()?.contains(Box(x1, y1, x1, y1)) == true) {
-                    if (SystemClock.uptimeMillis() >= until || !available() || !mayDispatch()) return Done.Refused(Swiping.OWN, untouched = true)
+                val sideways = !finalStep && 2 * kotlin.math.abs(x2 - x1) > kotlin.math.abs(y2 - y1)
+                while (bar()?.contains(Box(x1, y1, x1, y1)) == true && !(sideways && Scrolling.beside(buttons(), x1, y1, slop))) {
+                    if (SystemClock.uptimeMillis() >= until || !available() || !mayDispatch())
+                        return Done.Refused(if (sideways) Swiping.ICON else Swiping.OWN, untouched = true)
                     SystemClock.sleep(20)
                 }
                 touched = false
@@ -2776,20 +2789,25 @@ internal class PhoneHands(
         val safe = listOf(maxOf(pane[0], edge), maxOf(pane[1], (h * 6 + 99) / 100),
             minOf(pane[2], if (sideways) w - edge else w * 96 / 100), minOf(pane[3], h * 92 / 100))
         fun refuse(why: Scrolling.Held): Boolean { held = why; heldBack = why.reason; return false }
-        fun block(x: Int, y: Int): Scrolling.Held? = when {
+        fun block(x: Int, y: Int, rows: Boolean = false): Scrolling.Held? = when {
             !sideways -> null
             over == null -> if (finalStep) null else Scrolling.Held.ROW
-            else -> guard.held(over, x * 1000 / w, y * 1000 / h, finalStep)
+            else -> guard.held(over, x * 1000 / w, y * 1000 / h, finalStep, x, y, slop, rows)
         }
         val own = bar()?.let { listOf(it.left, it.top, it.right, it.bottom) }
+        val beside = if (sideways && guard.page != null && guard.named == null && !finalStep) buttons() else null
         fun stroke(bad: (Int, Int) -> Boolean) = Scrolling.stroke(area?.let(::px) ?: pane, pane, direction, 3 * slop,
-            taps.map(::px), slop, safe, distance, confined, own) { x, y ->
+            taps.map(::px), slop, safe, distance, confined, own, beside) { x, y ->
                 // A finger that starts on a passing panel would move the panel, not the page.
                 panels.map(::px).any { x in it[0]..it[2] && y in it[1]..it[3] } || bad(x, y) }
         val first = stroke { _, _ -> false } ?: return refuse(Scrolling.Held.ROOM)
         val blocked = block(first[0], first[1])
         val (x1, y1, x2, y2) = if (blocked == null) first
-            else (if (guard.search) stroke { x, y -> block(x, y) != null } else null) ?: return refuse(blocked)
+            else (if (guard.search) stroke { x, y -> block(x, y) != null } else null)
+                ?: if (blocked == Scrolling.Held.ROW) {
+                    block(first[0], first[1], rows = true)?.let { return refuse(it) }
+                    first
+                } else return refuse(blocked)
         // A finger that stops dead before it leaves turns no page in a viewer that waits for a flick; a fast one can pass a
         // page. So sideways the last stretch is slow, not still.
         val drift = if (!sideways) 0 else minOf((DRIFT_DP * service.resources.displayMetrics.density).toInt(), kotlin.math.abs(x2 - x1) / 3)

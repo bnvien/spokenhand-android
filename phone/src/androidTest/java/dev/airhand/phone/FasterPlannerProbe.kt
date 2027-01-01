@@ -1031,6 +1031,7 @@ internal class FasterPlannerProbe(private val host: Instrumentation, private val
         swipes = true
         wishes("photos and once more", ".GalleryActivity --es scene pager", listOf(Wish("swipe to the left please", "scroll_right", "Scroll:RIGHT", true, "Scrolled"),
             Wish("do that one more time please", "repeat", "Scroll:RIGHT", true, "Scrolled")))
+        wishes("swipe beside links", ".SwipeActivity --es scene drawer", listOf(Wish("swipe to the left please", "scroll_right", "Scroll:RIGHT", true, "Scrolled")))
         swipes = false
         wishes("the flashlight and the lock", null, listOf(Wish("switch on the flashlight please", "flash_on", "Control:on", false, "flashlight"), Wish("flashlight off again", "flash_off", "Control:off", false, "flashlight"),
             Wish("lock my phone please", "lock", "Lock:null", false, "locked")))
@@ -2161,7 +2162,11 @@ internal class FasterPlannerProbe(private val host: Instrumentation, private val
         swiping("a row, not marked final", listOf(row("NONE"), answer(giveUp())), ".SwipeActivity --es scene mail") {
             say("Archive the mail from Jo Diaz"); ended()
             expect("no finger came and the row stayed", lab("LabSwipe").isEmpty() && hands().none { "sent=true" in it }, lab("LabSwipe"))
-            expect("with the reason", "row, slider, switch or final button" in words(1), words(1).takeLast(700))
+            expect("the reason leaves out action labels", Scrolling.Held.ACTIONS.reason in words(1) && "Add star" !in words(1), words(1).takeLast(700))
+        }
+        swiping("a row without actions", listOf(answer(swipe(800, 330, 100, 330)), answer(finish("Done"))), ".SwipeActivity --es scene mail-quiet") {
+            say("Swipe left about a third of the way down"); ended()
+            expect("one swipe without a warning", lab("LabSwipe").count { "archived" in it } == 1 && warned().isEmpty(), lab("LabSwipe"))
         }
         swiping("a row at the very edge", listOf(answer(swipe(1000, 330, 300, 330)), answer(giveUp())), ".SwipeActivity --es scene mail") {
             say("Open the side tools"); ended()
@@ -2584,6 +2589,23 @@ internal class FasterPlannerProbe(private val host: Instrumentation, private val
             say("Show the next photo and go back"); ended()
             val page = shell("logcat -d -v brief -s LabSwipe").lines().filter { "photo " in it }.map { it.substringAfter("photo ").trim() }
             expect("the page moved and came back", page == listOf("2", "1"), page)
+        }
+        scene("sideways beside links", listOf(answer(swipe("RIGHT", null)), answer(finish("Posts"))), start = ".SwipeActivity --es scene drawer") {
+            say("Return to my posts with a swipe"); ended()
+            val events = shell("logcat -d -v raw -s LabSwipe")
+            expect("only the menu moved", "closed" in events && "row moved" !in events, events)
+        }
+        val across = answer(swipe("RIGHT", null))
+        scene("sideways on rows with actions", listOf(across, across, answer(giveUp())), start = ".SwipeActivity --es scene feed") {
+            say("Move one page through the posts"); ended()
+            val events = shell("logcat -d -v raw -s LabSwipe")
+            expect("no retry touches a post", acts().size == 2 && "down" !in events && warned().isEmpty(), acts() to events)
+            expect("a different way to the same page", far.questions.getOrNull(1)?.let { Scrolling.Held.ACTIONS.reason in far.words(it) } == true)
+        }
+        scene("sideways shortcut on rows with actions", listOf(answer(giveUp())), start = ".SwipeActivity --es scene feed") {
+            say("Swipe left"); ended()
+            expect("the planner heard why the shortcut stopped", far.questions.any { Scrolling.Held.ACTIONS.reason in far.words(it) }, acts())
+            expect("no row moved", "down" !in shell("logcat -d -v raw -s LabSwipe"))
         }
         scene("a row swipe is final", listOf(answer(swipe("RIGHT", "Sam Park, lab news", "COMMIT")), answer(giveUp())), start = ".SwipeActivity --es scene mail") {
             say("Archive the mail from Sam Park")

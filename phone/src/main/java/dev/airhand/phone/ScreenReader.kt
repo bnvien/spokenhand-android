@@ -36,7 +36,9 @@ internal class RawNode(
     /** The same: a field for somebody's address, number or name, as a page has where one signs in, pays or orders. */
     val asks: Boolean = false,
     /** It shows words of its own that were left out, because it holds a secret or unread part and could repeat it. */
-    val muted: Boolean = false
+    val muted: Boolean = false,
+    /** Dismiss or an app action. Its label stays in the app. */
+    val rowAction: Boolean = false
 ) {
     /** Where text goes in, also while it is switched off or no longer says so. */
     val field = editable || fieldRole.containsMatchIn(role)
@@ -53,7 +55,7 @@ internal class RawNode(
     val filled get() = field && !showingHint && text.isNotBlank() && text != hint
     /** The same with what a reading for its exact text has beside it ([LiveScreen.detailed]). */
     fun with(web: String, called: String, asks: Boolean, children: List<RawNode>) = RawNode(role, id, text, desc, hint, bounds, visible, enabled, clickable, longClickable, editable, scrollable, checkable, checked, selected, focused, password, heading,
-        children, secret, unread, showingHint, key, scrollActions, collection, viewId, value, settable, row, web, place, called, asks, muted)
+        children, secret, unread, showingHint, key, scrollActions, collection, viewId, value, settable, row, web, place, called, asks, muted, rowAction)
 
     companion object {
         val fieldRole = Regex("EditText|TextField|TextInput|AutoComplete")
@@ -185,7 +187,10 @@ internal object ScreenReader {
         for (pair in found) {
             val (item, _) = pair
             // A tab pager and the feed it holds can share role and area: keep both, told apart by the axis.
-            unique.putIfAbsent(listOf(item.role, item.text, item.hint, item.area, item.secret, item.axis).joinToString("|"), pair)
+            val prior = unique.putIfAbsent(listOf(item.role, item.text, item.hint, item.area, item.secret, item.axis).joinToString("|"), pair) ?: continue
+            // Two sibling pagers can be identical. Keep both so a page action can check which one is in front.
+            if (item.scrollable && item.axis == "horizontal" && shown.any { window ->
+                    walk(window.root!!).any { prior.second in it.children && pair.second in it.children } }) unique["pager${unique.size}"] = pair
         }
         var all = unique.values.toList()
         val crowded = all.size > MAX_ITEMS

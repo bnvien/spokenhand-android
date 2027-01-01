@@ -98,7 +98,7 @@ class SidewaysFingerTest {
         assertNull(guard.held(screen, 500, 300, false))
         assertNull(guard.copy(named = 2).held(screen, 500, 500, false))
         assertEquals(Scrolling.Held.CONTROL, guard.copy(others = listOf(listOf(0, 600, 1000, 800))).held(screen, 500, 700, false))
-        // On a row only a final step may start.
+        // With no information about a row's actions only a final step may start.
         val inbox = view(item(1, "list", listOf(0, 0, 1000, 1000), list = true), item(2, "row", listOf(0, 400, 1000, 500)))
         assertEquals(Scrolling.Held.ROW, guard.held(inbox, 500, 450, false))
         assertNull(guard.held(inbox, 500, 450, true))

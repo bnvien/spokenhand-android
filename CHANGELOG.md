@@ -2,6 +2,10 @@
 
 Newest first.
 
+## Unreleased
+
+SpokenHand tries to turn the page or find clear space for a sideways swipe first, but a swipe on a row can still archive or delete a message without warning.
+
 ## 4.27.1 — January 1, 2027
 
 On a ChatGPT subscription, SpokenHand no longer drops the finished answer after a web search.

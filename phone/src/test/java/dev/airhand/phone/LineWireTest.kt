@@ -33,7 +33,7 @@ class LineWireTest {
     @Test fun theRulesAreTheOnesThatWereMeasured() {
         val measured = LineWire.instructions
         val hash = MessageDigest.getInstance("SHA-256").digest(measured.toByteArray()).joinToString("") { "%02x".format(it) }
-        assertEquals("d99b217e34784b0c61543200450487463819e8dd9952b1eb0cbb5d730bd75273", hash)
+        assertEquals("63602a99213886af8e2209fcb7779e8849348c7c024291896bb7fc0f44aa9b35", hash)
     }
 
     @Test fun aQuestionCarriesTheShippedFormOfTheScreenAndIsNeverStored() {

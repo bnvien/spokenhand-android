@@ -152,13 +152,13 @@ class ScreensTest {
             )), focus, right, id = 5)
         val swipe = Act.Swipe(DropSpot(900, 350), DropSpot(540, 350))
         val active = read(mail(true), notes(false, left))
-        check(Swiping.held(active, swipe, w, h))
+        check(Swiping.blocked(active, swipe, w, h) != null)
         val other = read(notes(true, left), mail(false))
         check("Seed list" in other.panes.single { !it.active }.text)
         val allowed = AgentGate.classify(other, emptyList(), Decision(swipe, "Swipe")) == AgentGate.Check.Allow &&
             Swiping.refusal(other, swipe, false) == null &&
             ScreenReader.sameUnder(other, other, 900, 350, pictured = true) &&
-            !Swiping.held(other, swipe, w, h)
+            Swiping.blocked(other, swipe, w, h) == null
         assertFalse("The same non-final swipe passed with Mail in the inactive pane", allowed)
     }
 
@@ -175,7 +175,7 @@ class ScreensTest {
 
     @Test fun aSwipeOnTheActiveSideOrTheDividerGoesOutAsBefore() {
         for ((view, own, other) in listOf(Triple(read(clockWindow(true), chat(false)), 900, 100), Triple(read(clockWindow(true, left), chat(false, right)), 100, 900))) {
-            fun held(x: Int) = Swiping.held(view, Act.Swipe(DropSpot(x, 600), DropSpot(500, 600)), w, h)
+            fun held(x: Int) = Swiping.blocked(view, Act.Swipe(DropSpot(x, 600), DropSpot(500, 600)), w, h) != null
             assertFalse(held(own))
             assertTrue(held(other))
             // The bar between the two belongs to neither, and moving it is Android's.

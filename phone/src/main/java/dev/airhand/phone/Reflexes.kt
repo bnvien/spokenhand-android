@@ -281,7 +281,7 @@ internal object Reflexes {
             val dir = ShortcutIntent.direction(it.groupValues[1], it.groupValues[2])
             val scroll = view.items.filter { item -> item.scrollable && item.enabled }
             if (!movable(view, dir) || view.partial) return null
-            return action(Act.Scroll(scroll.singleOrNull()?.ref, dir), "Scrolling")
+            return action(Act.Scroll(if (dir == Direction.LEFT || dir == Direction.RIGHT) null else scroll.singleOrNull()?.ref, dir), "Scrolling")
         }
         if (view.partial) return null
         val controls = controls(view)
