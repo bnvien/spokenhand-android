@@ -1,4 +1,4 @@
 title: Looking up contacts
 for: planner
 
-To call one person, no number preference, pair FindContact + Request android.intent.action.CALL tel:contact. If the pair gives only matches, call by number or Ask.
+FindContact gives numbers and emails. To call one person now with no number preference, pair it once with Request android.intent.action.CALL uri tel:contact.

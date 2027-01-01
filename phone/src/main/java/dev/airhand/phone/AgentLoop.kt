@@ -2221,7 +2221,6 @@ internal class AgentLoop(
             val turn = Turn(decision, if (repeat != null && result !is Done.Refused)
                 "The owner said “${repeat.words.joinToString(" ")}”, and the phone made this move once more for it. That is done, do not repeat it. $note"
                 else if (repeated) "Repeat of an earlier step on this screen. $note" else note)
-            history += turn
             // Queue only a filled request. The normal next iteration checks for corrections and runs the final action.
             val match = (result as? Done.Unchanged)?.contact
             val call = contactCall?.act as? Act.Request
@@ -2230,6 +2229,10 @@ internal class AgentLoop(
                 callSpeech = speech
                 planned.addLast(contactCall.copy(act = call.copy(uri = "tel:${match.number}")))
             }
+            // The planner saw both steps in its answer. A lookup result alone can look like a call still in progress.
+            history += if (call != null && planned.isEmpty() && current())
+                turn.copy(result = "${turn.result} No call was started. Call by number or ask.")
+            else turn
             loose = null
             view = after
         }

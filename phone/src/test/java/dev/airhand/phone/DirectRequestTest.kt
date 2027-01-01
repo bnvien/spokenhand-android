@@ -495,7 +495,12 @@ class DirectRequestTest {
                     events += "plan"
                     return if (lookupOnly) answer(findAnna) else answer(findAnna, callContact)
                 }
-                events += if (history.lastOrNull()?.result == report) "matches" else "replan"
+                if (history.lastOrNull()?.decision?.act is Act.Request) assertEquals(report, history.first().result)
+                events += when (history.lastOrNull()?.result) {
+                    report -> "matches"
+                    "$report No call was started. Call by number or ask." -> "call skipped"
+                    else -> "replan"
+                }
                 return Decision(Act.Ask("Which number?"), "Asking")
             }
         }
@@ -510,8 +515,12 @@ class DirectRequestTest {
         assertEquals(expected, contactPlan(numbers = listOf("555-0142", "555 0142")))
     }
 
-    @Test fun anyChoiceOrUncertaintyReturnsTheLookupToThePlanner() {
-        val expected = listOf("plan", "lookup", "matches")
+    @Test fun anOrdinaryLookupReportsOnlyTheMatches() {
+        assertEquals(listOf("plan", "lookup", "matches"), contactPlan(lookupOnly = true))
+    }
+
+    @Test fun whenThePairStopsAtTheLookupThePlannerHearsThatNoCallStarted() {
+        val expected = listOf("plan", "lookup", "call skipped")
         assertEquals(expected, contactPlan(people = 0))
         assertEquals(expected, contactPlan(people = 2))
         assertEquals(expected, contactPlan(people = DirectHands.MOST_PEOPLE + 1))
@@ -519,12 +528,11 @@ class DirectRequestTest {
         assertEquals(expected, contactPlan(numbers = emptyList()))
         assertEquals(expected, contactPlan(saved = "Annabelle Vale"))
         assertEquals(expected, contactPlan(permission = false))
-        assertEquals(expected, contactPlan(lookupOnly = true))
         assertEquals(expected, contactPlan(numbers = listOf("*5550142#")))
     }
 
     @Test fun sharedNumbersAndADifferentSavedNameGoBackToThePlanner() {
-        val expected = listOf("plan", "lookup", "matches")
+        val expected = listOf("plan", "lookup", "call skipped")
         assertEquals(expected, contactPlan(reverse = null))
         assertEquals(expected, contactPlan(reverse = "Ben Slate"))
     }
