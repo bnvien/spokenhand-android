@@ -1916,7 +1916,9 @@ internal class AgentLoop(
             // Hands found an edit the page would discard: the owner saves or closes it, not the model.
             if (act is Act.OpenSettings && result is Done.Refused && result.reason == AgentGate.OPEN_OVER_EDIT)
                 return end(AgentState.COMMIT, result.reason, FeedbackKind.AGENT_HANDOVER)
-            if (oneScroll && !handOver) {
+            val rowBlocked = result is Done.Refused && result.untouched && result.reason == Scrolling.Held.ACTIONS.reason
+            if (rowBlocked) shortcutTried = true
+            if (oneScroll && !handOver && !rowBlocked) {
                 if (!permit.active()) return stopped()
                 fun moved(done: Done, from: ScreenView) = done is Done.Changed && done.view.app == from.app &&
                     done.view.window == from.window && done.view.dialog == from.dialog && !done.view.unreadable &&

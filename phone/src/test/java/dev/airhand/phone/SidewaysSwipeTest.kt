@@ -22,7 +22,7 @@ class SidewaysSwipeTest {
         assertFalse(Scrolling.onRow(view(item(1, "button", listOf(850, 700, 950, 760), "Location")), 820, 500))
     }
 
-    @Test fun aSwipeNeverStartsOnARow() {
+    @Test fun theFirstPassAvoidsEveryRow() {
         val inbox = view(item(1, "list", all, list = true), *rows.toTypedArray())
         for (y in 100..900 step 10) assertTrue("$y", Scrolling.onRow(inbox, 820, y))
         // Above and below the list it is free.
@@ -53,7 +53,147 @@ class SidewaysSwipeTest {
     }
 
     @Test fun theReasonReachesThePlannerWhole() {
-        // The loop passes on at most 160 characters of a refusal.
-        assertTrue("${Scrolling.ON_ROW.length}", Scrolling.ON_ROW.length <= 160)
+        val marked = Scrolling.Held.ACTIONS.reason
+        assertTrue(marked.length < 160 && "actions of their own" in marked && "tab or button" in marked && "Back only" in marked)
+        for (reason in listOf(Scrolling.ON_ROW, Swiping.HELD, Swiping.ICON, Scrolling.Held.ROOM.reason, Scrolling.Held.CONTROL.reason)) {
+            assertTrue(reason, reason.length < 160)
+            assertTrue(reason, "Scroll target null" in reason && "Back only" in reason)
+        }
+    }
+
+    @Test fun onlyTwoFullPageSiblingsWithDistinctDrawingOrdersHaveAClearFront() {
+        val back = item(1, "list", listOf(0, 0, 1000, 1000), "Cards", list = true)
+        val front = back.copy(ref = 2, axis = "horizontal")
+        val both = view(back, front)
+        assertNull(ScreenReader.shifted(back, both))
+        for (page in listOf(both, view(front, back))) {
+            assertEquals(front, Scrolling.front(back, page) { "parent" to it.ref })
+            assertEquals(back, Scrolling.front(front, page) { "parent" to 3 - it.ref })
+            assertNull(Scrolling.front(back, page) { it.ref to it.ref })
+            assertNull(Scrolling.front(back, page) { "parent" to 2 })
+            assertNull(Scrolling.front(back, page) { "parent" to it.ref - 1 })
+            assertNull(Scrolling.front(back, page) { null })
+        }
+        assertNull(Scrolling.front(back, both.copy(partial = true)) { "parent" to it.ref })
+        assertNull(Scrolling.front(back, view(back, front.copy(area = all))) { "parent" to it.ref })
+        val header = back.copy(area = listOf(0, 0, 1000, 160))
+        assertNull(Scrolling.front(header, view(header, header.copy(ref = 2))) { "parent" to it.ref })
+        val inset = back.copy(area = all)
+        val top = front.copy(area = all, more = true)
+        assertEquals(top, Scrolling.front(inset, view(top, inset)) { "parent" to it.ref })
+    }
+
+    @Test fun identicalPagersKeepTheirOwnPlacesOnlyWhenTheyAreSiblings() {
+        fun pager(vararg pages: RawNode) = RawNode("HorizontalScrollView", desc = "Cards", bounds = all,
+            scrollable = true, children = pages.toList(), scrollActions = setOf("right"))
+        fun read(vararg pages: RawNode): Summary {
+            val root = RawNode("FrameLayout", bounds = all, children = pages.toList())
+            val window = RawWindow("app", "lab", "Lab", root, true, all)
+            return checkNotNull(ScreenReader.summarizeWindow(listOf(window), 1000, 1000, emptyMap(), { "Lab" }).first)
+        }
+        val back = pager()
+        val front = pager()
+        val both = read(back, front)
+        assertEquals(listOf(back, front), both.sources)
+        assertEquals(1, read(pager(pager())).sources.size)
+        assertNull(Scrolling.front(both.view.items[0], both.view) { null })
+        assertEquals(both.view.items[1], Scrolling.front(both.view.items[0], both.view) { "parent" to it.ref })
+    }
+
+    @Test fun wholePageFindsSpaceBesideLinksAndBetweenRowsButNotThroughMail() {
+        val page = listOf(0, 0, 1000, 1000)
+        val list = item(1, "list", page, list = true)
+        val full = (0..9).map { i -> item(i + 2, "row", listOf(0, i * 100, 1000, i * 100 + 100), "Note $i") }
+        fun swipe(links: List<ScreenItem>, boxes: List<ScreenItem> = links, dir: Direction = Direction.RIGHT): List<Int>? {
+            val shown = view(list, *links.toTypedArray())
+            val raw = RawNode("ListView", scrollable = true, children = boxes.map { RawNode("View", bounds = it.area, clickable = true) })
+            val guard = Scrolling.Guard(page = listOf(raw))
+            return Scrolling.stroke(page, page, dir, 30, links.map { it.area }, slop = 10, safe = listOf(50, 60, 950, 920), pageButtons = emptyList()) { x, y ->
+                guard.held(shown, x, y, false, pad = 10) != null
+            }
+        }
+        val links = full.map { it.copy(area = it.area.toMutableList().apply { set(2, 915) }) }
+        assertTrue(checkNotNull(swipe(links))[0] in 926..949)
+        val rtl = full.map { it.copy(area = it.area.toMutableList().apply { set(0, 85) }) }
+        assertTrue(checkNotNull(swipe(rtl, dir = Direction.LEFT))[0] in 50..74)
+        val spaced = full.filterNot { it.ref == 7 }
+        assertEquals(550, checkNotNull(swipe(spaced))[1])
+        assertNull(swipe(full))
+        assertNull("short labels inside full mail rows", swipe(links, full))
+        assertNull("a missing label does not prove a gap", swipe(spaced, full))
+        assertEquals(Scrolling.Held.ROW, Scrolling.rowBlock(null, 800, 100, 10, hit = false, allowRow = true))
+        val row = RawNode("View", bounds = listOf(0, 0, 600, 100), clickable = true)
+        assertEquals(Scrolling.Held.ROW, Scrolling.rowBlock(RawNode("ListView", unread = true, children = List(3) { row }), 800, 100, 10, hit = false, allowRow = true))
+    }
+
+    @Test fun noNewStartOnAFinalControl() {
+        val pay = item(1, "button", all, "Pay 12 credits")
+        val guard = Scrolling.Guard(page = emptyList())
+        for (role in listOf("button", "switch", "slider"))
+            assertEquals(Scrolling.Held.CONTROL, guard.held(view(pay.copy(role = role)), 810, 500, false))
+    }
+
+    @Test fun aPlainShortcutLeavesTheStartingPlaceOpen() {
+        val single = view(item(1, "list", all, list = true), *rows.toTypedArray())
+        assertEquals(Act.Scroll(null, Direction.RIGHT), Reflexes.decide("swipe left", single, emptyList())?.act)
+        assertEquals(Act.Scroll(null, Direction.LEFT), Reflexes.decide("swipe right", single, emptyList())?.act)
+    }
+
+    @Test fun anActionOnARowStillCountsWhenTheWholeListFits() {
+        val row = rows[2]
+        val guard = Scrolling.Guard(page = listOf(RawNode("View", bounds = row.area, clickable = true, rowAction = true)))
+        repeat(2) { assertEquals(Scrolling.Held.ACTIONS, guard.held(view(row), 800, 350, false, rows = true)) }
+        assertNull(guard.held(view(row), 800, 350, true))
+    }
+
+    @Test fun onlyAfterFreeSpaceRunsOutCanAnUnmarkedRowTakeASwipe() {
+        val list = item(1, "list", all, list = true)
+        val page = view(list, *rows.toTypedArray())
+        val drag = Act.Swipe(DropSpot(800, 350), DropSpot(150, 350))
+        fun guard(mark: Int = -1, child: Boolean = false, unread: Boolean = false): Scrolling.Guard {
+            val entries = rows.mapIndexed { i, it ->
+                RawNode("View", bounds = it.area.map { n -> n * 2 }, longClickable = true, rowAction = i == mark && !child,
+                    children = if (i == mark && child) listOf(RawNode("TextView", rowAction = true)) else emptyList())
+            }
+            return Scrolling.Guard(page = listOf(RawNode("ListView", scrollable = true, unread = unread, children = entries)))
+        }
+        fun tryRow(g: Scrolling.Guard, v: ScreenView = page) = g.held(v, 800, 350, false, 1600, 700, rows = true)
+        assertEquals(Scrolling.Held.ROW, guard().held(page, 800, 350, false, 1600, 700))
+        assertNull(tryRow(guard()))
+        assertNull("an action on a different row", tryRow(guard(3)))
+        assertEquals(Scrolling.Held.ACTIONS, tryRow(guard(2)))
+        assertEquals(Scrolling.Held.ACTIONS, tryRow(guard(2, child = true)))
+        assertEquals(Scrolling.Held.ROW, tryRow(guard(unread = true)))
+        assertEquals(Scrolling.Held.ROW, tryRow(guard(), page.copy(partial = true)))
+        assertEquals(Scrolling.Held.ROW, tryRow(guard(), page.copy(unreadable = true)))
+        assertEquals(Scrolling.Held.ROW, tryRow(guard(), page.copy(secret = true)))
+        assertEquals(Scrolling.Held.ACTIONS.reason, Swiping.blocked(page, drag, 2000, 2000, sources = guard(2).page))
+        assertNull(Swiping.blocked(page, drag, 2000, 2000, sources = guard().page))
+        for (role in listOf("slider", "switch", "button")) {
+            val control = item(100, role, rows[2].area, "Pay 12 credits")
+            assertEquals(Scrolling.Held.CONTROL, tryRow(guard(), page.copy(items = page.items + control)))
+        }
+    }
+
+    @Test fun pageActionsComeBeforeFingerSwipesAndSideStripsStayOutOfTheWay() {
+        val boxes = listOf(listOf(0, 0, 1000, 400), listOf(0, 400, 1000, 650))
+        val items = boxes.mapIndexed { i, a -> item(i + 1, "list", a, list = true, axis = "horizontal") }
+        val shown = view(*items.toTypedArray())
+        for (d in listOf(Direction.RIGHT, Direction.LEFT)) {
+            val way = d.name.lowercase()
+            val pages = boxes.map { RawNode("View", bounds = it, scrollable = true, scrollActions = setOf("page-$way", way)) }
+            val action = Act.Scroll(null, d)
+            assertSame(pages[1], Scrolling.source(action, shown, Summary(shown, pages), null))
+            assertNull(Scrolling.source(action, shown, Summary(view(items[0]), listOf(pages[0])), null))
+            for (role in listOf("slider", "switch", "button")) {
+                val control = items[1].copy(tappable = true, role = role, text = "Pay 12 credits")
+                assertNull(Scrolling.source(action, shown, Summary(view(control), listOf(pages[1])), null))
+            }
+            val plan = Scrolling.plan(null, pages[1], d, rtl = true) as Scrolling.Plan.Action
+            assertEquals("page-$way", plan.action)
+            assertTrue(Scrolling.turns(plan))
+            val pager = RawNode("ViewPager2", bounds = all, scrollable = true, scrollActions = setOf(way))
+            assertTrue(Scrolling.turns(Scrolling.plan(null, pager, d) as Scrolling.Plan.Action))
+        }
     }
 }

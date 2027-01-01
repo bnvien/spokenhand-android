@@ -42,19 +42,28 @@ internal object Scrolling {
         // A list chosen on the previous screen disappeared or became unusable.
         // Picking a different list here could turn a page in another part of the app.
         if (act.ref != null && planned.items.any { it.ref == act.ref && it.scrollable && it.enabled }) return null
-        return pick(fresh.items.indices.filter { fresh.items[it].scrollable && fresh.items[it].enabled }
+        val side = act.direction == Direction.LEFT || act.direction == Direction.RIGHT
+        val pane = fresh.panes.firstOrNull { it.active }?.area
+        return pick(fresh.items.indices.filter { fresh.items[it].run {
+            scrollable && enabled && (!side || !overlay && !secret && middle(area, pane) && role !in draggable &&
+                !(tappable && AgentGate.looksFinal(fresh, Act.Tap(ref)))) } }
             .mapNotNull { sources.getOrNull(it) }, act.direction)
     }
 
+    private fun middle(area: List<Int>, pane: List<Int>? = null): Boolean = area.size == 4 && (0..1).all { i ->
+        (pane?.let { (it[i] + it[i + 2]) / 2 } ?: 500) in area[i] until area[i + 2] }
+
     /**
      * The list a scroll with no list named goes to: for up or down the largest list not known to move only sideways
-     * (the planner's view decides inside it), for left or right only the largest list seen moving sideways. Null when
-     * nothing qualifies: then a sideways request is a finger swipe on the page, unless it would start on a row ([onRow]).
+     * (the planner's view decides inside it), for left or right a page turn or the largest sideways list.
+     * With neither there, the caller looks for a safe place to swipe.
      */
     fun pick(candidates: List<RawNode>, direction: Direction): RawNode? {
         val usable = candidates.filter { it.scrollable && it.enabled && it.visible && it.bounds.size == 4 }
         fun size(n: RawNode) = (n.bounds[2] - n.bounds[0]).toLong() * (n.bounds[3] - n.bounds[1])
-        return if (direction == Direction.LEFT || direction == Direction.RIGHT) usable.filter { axis(it) == Axis.HORIZONTAL }.maxByOrNull(::size)
+        return if (direction == Direction.LEFT || direction == Direction.RIGHT)
+            usable.filter { "page-${direction.name.lowercase()}" in it.scrollActions.orEmpty() }.maxByOrNull(::size)
+                ?: usable.filter { axis(it) == Axis.HORIZONTAL }.maxByOrNull(::size)
         else usable.filter { knownAxis(it) != Axis.HORIZONTAL }.maxByOrNull(::size) ?: usable.maxByOrNull(::size)
     }
 
@@ -66,7 +75,7 @@ internal object Scrolling {
         if (!n.scrollable) return null
         val actions = n.scrollActions.orEmpty()
         val vertical = "up" in actions || "down" in actions
-        val horizontal = "left" in actions || "right" in actions
+        val horizontal = "left" in actions || "right" in actions || "page-left" in actions || "page-right" in actions
         if (vertical != horizontal) return if (vertical) Axis.VERTICAL else Axis.HORIZONTAL
         if (vertical) return null
         n.collection?.let { (rows, columns) ->
@@ -102,18 +111,23 @@ internal object Scrolling {
         data object None : Plan
     }
 
-    /**
-     * What the planner reads when nothing moved because nothing moves the way it asked. It names the direction asked and
-     * the way the chosen list does move, and never suggests the request just refused.
-     */
-    /** Shown to the planner when a sideways swipe would have started on a row and the step was not marked final. */
-    const val ON_ROW = "$APP_NAME held this swipe back: on a list row it can archive or delete. " +
-        "If the owner asked for that, Scroll with the row's ref as COMMIT."
+    /** Drawing order is comparable only between siblings. */
+    fun front(old: ScreenItem, view: ScreenView, order: (ScreenItem) -> Pair<Any, Int>?): ScreenItem? {
+        if (!old.scrollable || view.partial || !middle(old.area, view.panes.firstOrNull { it.active }?.area)) return null
+        val lists = view.items.filter { it.scrollable && it.copy(ref = old.ref, axis = old.axis, more = old.more) == old }
+        if (lists.size != 2 || lists.any { !it.enabled || it.overlay || it.secret }) return null
+        val (a, b) = lists.map { order(it) ?: return null }
+        if (a.first != b.first || minOf(a.second, b.second) <= 0 || a.second == b.second) return null
+        return if (a.second > b.second) lists.first() else lists.last()
+    }
+
+    const val ON_ROW = "On a row this can archive or delete. " + Swiping.RETRY
     /** Why a sideways step was not a finger swipe where it was asked for. [word] is all the log says, [reason] goes to the planner. */
     enum class Held(val word: String, val reason: String) {
-        ROOM("no_room", "$APP_NAME found no room to swipe there."),
+        ROOM("no_room", "No room to swipe there. " + Swiping.RETRY),
         ROW("row", ON_ROW),
-        CONTROL("control", "$APP_NAME held this swipe back: it would start on a slider, a switch or another list. Name what should move."),
+        ACTIONS("row_actions", "Rows here have actions of their own. Try a tab or button for the same page, or Back only if clearly meant to close what opened."),
+        CONTROL("control", "A control or another list is in the way. " + Swiping.RETRY),
         END("end", "This list is at its end that way. A swipe would move what is around it.")
     }
 
@@ -127,7 +141,7 @@ internal object Scrolling {
      * swipe themselves ([strip]): such a list inside an up and down list is no row of it. One that holds the up and down
      * list, as a tab pager does, or covers the same area changes nothing.
      */
-    fun onRow(view: ScreenView, x: Int, y: Int, strips: List<List<Int>> = emptyList()): Boolean {
+    fun onRow(view: ScreenView, x: Int, y: Int, strips: List<List<Int>> = emptyList(), clear: ((ScreenItem, Boolean) -> Boolean)? = null): Boolean {
         fun List<Int>.has() = size == 4 && x >= this[0] && x < this[2] && y >= this[1] && y < this[3]
         fun ScreenItem.at() = area.has()
         fun within(s: List<Int>, a: List<Int>) = s != a && s[0] >= a[0] && s[1] >= a[1] && s[2] <= a[2] && s[3] <= a[3]
@@ -139,7 +153,8 @@ internal object Scrolling {
                 it.area[0] < list.area[2] && it.area[2] > list.area[0] }
             val here = inside.filter { it.at() }
             // On an entry, its own size decides. Between entries, a list of three or more low ones is a list of rows.
-            if (here.isNotEmpty()) here.none { !it.low() } else inside.filter { it.low() }.distinctBy { it.area[1] }.size >= 3
+            val row = if (here.isNotEmpty()) here.none { !it.low() } else inside.filter { it.low() }.distinctBy { it.area[1] }.size >= 3
+            row && clear?.invoke(list, here.isNotEmpty()) != true
         }
     }
 
@@ -167,6 +182,10 @@ internal object Scrolling {
     fun nested(root: RawNode?, n: RawNode): Boolean =
         root?.let { path(it, n) }.orEmpty().dropLast(1).any { it.scrollable && axis(it) == Axis.HORIZONTAL }
 
+    /** A pager turns a page. In an ordinary web strip the scroll action can stop between two photos. */
+    fun turns(plan: Plan.Action) = plan.action.startsWith("page-") || horizontalRoles.matches(plan.node.role) ||
+        plan.node.collection?.first == 1 && knownAxis(plan.node) == Axis.HORIZONTAL
+
     /**
      * Whether a finger swipe on [n] would move a list around it instead: [n] reports that it can go back the other way
      * but not further this way, and something around it moves sideways as well.
@@ -186,14 +205,22 @@ internal object Scrolling {
     /**
      * Where a sideways finger swipe may not start. [strips]: see [onRow]. [others]: areas of other lists that move
      * sideways inside the one meant. [named]: the control the step named itself. [search]: try other places in the list
-     * before giving up; without it the first place decides, so that the planner hears about the row ([ON_ROW]).
+     * before giving up. [page] has the actual row boxes and their actions on the fresh screen.
      */
     data class Guard(val strips: List<List<Int>> = emptyList(), val others: List<List<Int>> = emptyList(),
-                     val named: Int? = null, val search: Boolean = false) {
-        fun held(view: ScreenView, x: Int, y: Int, final: Boolean): Held? {
+                     val named: Int? = null, val search: Boolean = false, val page: List<RawNode>? = null) {
+        fun held(view: ScreenView, x: Int, y: Int, final: Boolean, px: Int = x, py: Int = y, pad: Int = 0, rows: Boolean = false): Held? {
             fun List<Int>.has() = size == 4 && x >= this[0] && x < this[2] && y >= this[1] && y < this[3]
+            var reason = Held.ROW
             return when {
-                !final && onRow(view, x, y, strips) -> Held.ROW
+                // A short list may fit without scrolling. Its rows can still report actions.
+                !final && page != null && view.items.indices.any { i -> view.items[i].run {
+                    role == "row" && area.has() && page.getOrNull(i)?.let { ScreenReader.walk(it).any { node -> node.rowAction } } == true } } -> Held.ACTIONS
+                !final && onRow(view, x, y, strips) { list, hit ->
+                    !view.partial && !view.secret && !view.unreadable &&
+                        rowBlock(page?.getOrNull(view.items.indexOf(list)), px, py, pad, hit, rows)?.also { reason = it } == null
+                } -> reason
+                !final && page != null && view.items.any { it.tappable && it.area.has() && AgentGate.looksFinal(view, Act.Tap(it.ref)) } -> Held.CONTROL
                 others.any { it.has() } || view.items.any { it.role in draggable && it.ref != named && it.area.has() } -> Held.CONTROL
                 else -> null
             }
@@ -202,9 +229,24 @@ internal object Scrolling {
     /** Controls that a sideways finger changes. */
     private val draggable = setOf("slider", "switch")
 
+    /** Check the actual entry boxes in pixels, including rows whose labels do not fill them. */
+    fun rowBlock(list: RawNode?, x: Int, y: Int, pad: Int, hit: Boolean, allowRow: Boolean): Held? {
+        val children = list?.takeUnless { it.mayHoldSecret }?.children ?: return Held.ROW
+        val rows = (children.singleOrNull()?.takeIf { !it.clickable && !it.longClickable && !it.scrollable && !it.rowAction }?.children ?: children).filter { it.visible }
+        val start = Box(x, y, x, y)
+        fun RawNode.box() = bounds.let { Box(it[0], it[1], it[2], it[3]) }
+        if (rows.any { it.bounds.size != 4 || it.box().empty }) return Held.ROW
+        if (!hit && rows.size >= 3 && rows.all { it.clickable && start !in it.box().grow(pad) }) return null
+        val under = rows.filter { start in it.box() }
+        if (!allowRow || under.isEmpty() || under.any { it.scrollable }) return Held.ROW
+        return Held.ACTIONS.takeIf { under.any { row -> ScreenReader.walk(row).any { it.rowAction } } }
+    }
+
+    fun beside(buttons: List<Box>, x: Int, y: Int, pad: Int) = buttons.any { y in it.top until it.bottom } &&
+        buttons.none { it.grow(pad).contains(Box(x, y, x, y)) }
+
     /**
-     * Left and right are an accessibility action here, or [Plan.None]. The caller swipes with a finger first and uses the
-     * action when it cannot: the action moves many lists by a part of their width and leaves them there. For a list
+     * Left and right are an accessibility action here, or [Plan.None]. The caller uses a page action first. For a list
      * inside another sideways list ([nested]) the action comes first: it goes to that one list, while a finger may move the
      * list around it, as a tab pager took the swipe meant for the clips on its page. The action is the asked direction, or forward or backward on a list known to move sideways, on [target], else
      * the largest list inside it, else (unless [target] itself is seen moving sideways) the nearest list around it.
@@ -236,6 +278,7 @@ internal object Scrolling {
         fun usable(n: RawNode) = n.scrollable && n.enabled && n.visible && n.bounds.size == 4
         fun use(n: RawNode): Plan.Action? = when {
             !usable(n) -> null
+            want == Axis.HORIZONTAL && "page-$named" in n.scrollActions.orEmpty() -> Plan.Action(n, "page-$named")
             n.scrollActions?.contains(named) == true -> Plan.Action(n, named)
             // Right to left, apps disagree on whether forward is to the left: only left and right say it.
             rtl && want == Axis.HORIZONTAL -> null
@@ -335,12 +378,12 @@ internal object Scrolling {
      * on that axis instead, and a page too small refuses (null). Where the target has room, the start avoids [taps].
      * Sideways the drag never leaves the target: 65 % of its own width, more than half of a page and less than a whole
      * one, so a gallery settles on the next page. It starts where [bad] allows it, or not at all.
-     * It never starts under [bar], SpokenHand's own call bar. Up or down with every usual start under it, it starts below
+     * Only whole-page sideways swipes may start in the clear strip beside [pageButtons]. Up or down with every usual start under [bar], it starts below
      * the bar and may be shorter, but not less than a quarter of the way.
      */
     fun stroke(area: List<Int>, page: List<Int>, direction: Direction, minimum: Int, taps: List<List<Int>> = emptyList(),
                slop: Int = 0, safe: List<Int> = page, distance: Int? = null, confined: Boolean = false, bar: List<Int>? = null,
-               bad: (Int, Int) -> Boolean = { _, _ -> false }): List<Int>? {
+               pageButtons: List<Box>? = null, bad: (Int, Int) -> Boolean = { _, _ -> false }): List<Int>? {
         val vertical = direction == Direction.UP || direction == Direction.DOWN
         val (lo, hi) = if (vertical) 1 to 3 else 0 to 2
         val (clo, chi) = if (vertical) 0 to 2 else 1 to 3
@@ -363,13 +406,17 @@ internal object Scrolling {
         val left = maxOf(area[clo], safe[clo])
         val right = minOf(area[chi], safe[chi])
         if (left >= right) return null
-        // Sideways the middle comes first: a bar of the page can cover the top or bottom of a gallery.
+        // Beside a row, never up in the title just because the call bar is there.
+        val levels = pageButtons.orEmpty().map { maxOf(left, it.centerY) }.filter { y -> taps.isEmpty() || taps.any { y in it[1] until it[3] } }
+        val gaps = if (pageButtons == null) emptyList() else taps.sortedBy { it[1] }.zipWithNext().mapNotNull { (a, b) ->
+            if (b[1] - a[3] > 2 * slop) (a[3] + b[1]) / 2 else null }
         val crosses = (if (vertical) listOf(50, 8, 92, 25, 75) else listOf(50, 35, 65, 25, 75, 15, 85)).map { left + (right - left) * it / 100 }
+            .plus((levels + gaps).distinct().filter { it in left until right })
         // Take up touch slop before the intended start. Check the actual down point against tappable rows.
         val starts = if (distance != null || !vertical) {
             // Fit both endpoints inside the viewport, even for a very short correction.
             val room = span - 1 - length
-            listOf(50, 80, 20).map { offset ->
+            (if (pageButtons == null) listOf(50, 80, 20) else listOf(50, 80, 20, 95, 5)).map { offset ->
                 val low = a + room * offset / 100
                 if (towardLow) low + length else low
             }
@@ -378,7 +425,7 @@ internal object Scrolling {
                 (if (towardLow) s < b && s - length >= maxOf(a, safe[lo]) else s >= a && s + length < minOf(b, safe[hi])) }
         fun free(c: Int, s: Int): Boolean {
             val (x, y) = if (vertical) c to s else s to c
-            return (bar == null || x !in bar[0]..bar[2] || y !in bar[1]..bar[3]) && !bad(x, y)
+            return (bar == null || x !in bar[0]..bar[2] || y !in bar[1]..bar[3] || beside(pageButtons.orEmpty(), x, y, slop)) && !bad(x, y)
         }
         fun best(open: List<Pair<Int, Int>>) = open.firstOrNull { (c, s) ->
             val (x, y) = if (vertical) c to s else s to c

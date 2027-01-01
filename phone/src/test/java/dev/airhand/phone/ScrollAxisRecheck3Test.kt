@@ -119,7 +119,7 @@ class ScrollAxisRecheck3Test {
         // The swipe from spot to spot has one caller, behind its own guards.
         assertEquals(1, Regex("(?<!fun )\\bswipeBetween\\(").findAll(src).count())
         val between = src.substringAfter("is Act.Swipe -> {").substringBefore("swipeBetween(")
-        for (guard in listOf("Swiping.refusal(fresh, act, finalStep)", "Swiping.held(fresh, act, w, h, strips)", "!mayDispatch()")) assertTrue(guard, guard in between)
+        for (guard in listOf("Swiping.refusal(fresh, act, finalStep)", "Swiping.blocked(fresh, act, w, h, strips, before.summary.sources)", "!mayDispatch()")) assertTrue(guard, guard in between)
         val menu = src.substringAfter("is Act.LongPress -> {").substringBefore("is Act.Type ->")
         assertFalse("ACTION_LONG_CLICK" in menu)
         assertTrue("MenuHold.target(fresh, item)" in menu)
@@ -133,13 +133,13 @@ class ScrollAxisRecheck3Test {
         val tap = src.substring(src.indexOf("private fun tap("), src.indexOf("/** A drag on the asked axis"))
         assertFalse("tap moves", "lineTo" in tap)
         val swipe = src.substring(src.indexOf("private fun swipe("))
-        // Sideways is a finger swipe in every app. It is held back only on a list row, before any gesture.
-        // The guard asks onRow for every step that is not final (SidewaysFingerTest), and an unknown screen counts as a row.
+        // A sideways finger always checks the start. An unknown screen stays blocked even on the last pass.
         assertTrue("over == null -> if (finalStep) null else Scrolling.Held.ROW" in swipe)
-        assertTrue("else -> guard.held(over, x * 1000 / w, y * 1000 / h, finalStep)" in swipe)
+        assertTrue("else -> guard.held(over, x * 1000 / w, y * 1000 / h, finalStep, x, y, slop, rows)" in swipe)
+        assertTrue(swipe.indexOf("if (guard.search) stroke") in 1 until swipe.indexOf("block(first[0], first[1], rows = true)"))
         val held = swipe.indexOf("val blocked = block(first[0], first[1])")
         assertTrue(held in 1 until swipe.indexOf("return gesture("))
-        assertTrue("?: return refuse(blocked)" in swipe.substring(held, swipe.indexOf("return gesture(")))
+        assertTrue("else return refuse(blocked)" in swipe.substring(held, swipe.indexOf("return gesture(")))
         // Every engine's scroll is an Act.Scroll, and only this place carries one out.
         assertEquals(listOf(Allowed.GESTURES), AppSource.where("is Act.Scroll -> {"))
         // The floating icon and notices give way to a sideways swipe too.
@@ -179,6 +179,7 @@ class ScrollAxisRecheck3Test {
                     val plan = Scrolling.plan(screen, target, Direction.RIGHT)
                     val want = if ("right" in pa) "right" else "forward"
                     assertEquals("$tag right from ${target.id}", Scrolling.Plan.Action(pager, want), plan)
+                    assertTrue("turn the pager before touching a row", Scrolling.turns(plan as Scrolling.Plan.Action))
                     val left = Scrolling.plan(screen, target, Direction.LEFT)
                     if ("backward" in pa || "left" in pa) assertEquals(Scrolling.Plan.Action(pager, if ("left" in pa) "left" else "backward"), left)
                     else assertEquals("$tag left at first tab", Scrolling.Plan.None, left)

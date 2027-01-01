@@ -7,15 +7,34 @@ import android.util.Log
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction
+import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 
-/** Debug only: pages that answer to a real finger swipe and tell Accessibility nothing about it. "photos" is a viewer
- *  that offers no list; "mail" archives a row swiped sideways. Invented content, no network. */
+/** The same swipe can turn a page or archive mail. Only some rows tell Android about their actions. */
 class SwipeActivity : Activity() {
     private var page = 1
     private fun scene() = runCatching { intent.getStringExtra("scene") }.getOrNull() ?: "photos"
+
+    private fun View.offer(move: AccessibilityAction, star: Boolean = false, use: () -> Unit) {
+        accessibilityDelegate = object : View.AccessibilityDelegate() {
+            override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
+                super.onInitializeAccessibilityNodeInfo(host, info)
+                info.addAction(move)
+                if (star) info.addAction(AccessibilityAction(R.id.star, "Add star"))
+            }
+            override fun performAccessibilityAction(host: View, action: Int, args: Bundle?): Boolean {
+                if (star && action == R.id.star) { host.isSelected = true; return true }
+                if (action != move.id) return super.performAccessibilityAction(host, action, args)
+                use()
+                return true
+            }
+        }
+    }
 
     /** Calls [swiped] with -1 for a finger moving left and 1 for right, past half of the width. */
     private inner class Pad(private val swiped: (Int) -> Unit) : View.OnTouchListener {
@@ -32,14 +51,53 @@ class SwipeActivity : Activity() {
 
     override fun onCreate(saved: Bundle?) {
         super.onCreate(saved)
+        if (scene().startsWith("drawer") || scene() == "feed") return drawer(scene() == "drawer-rtl")
+        if (scene().startsWith("page-")) return setContentView(TextView(this).apply {
+            val left = scene() == "page-left"
+            text = "First page"; textSize = 30f; gravity = android.view.Gravity.CENTER
+            offer(if (left) AccessibilityAction.ACTION_PAGE_LEFT else AccessibilityAction.ACTION_PAGE_RIGHT) {
+                text = "Next page"
+                Log.i("LabSwipe", "turned")
+            }
+            setOnTouchListener(Pad { Log.i("LabSwipe", "finger") })
+        })
+        if (scene().startsWith("twins")) return setContentView(FrameLayout(this).apply {
+            val metrics = resources.displayMetrics
+            if (scene() == "twins-wide") addView(HorizontalScrollView(context).apply {
+                contentDescription = "Cards"
+                addView(View(context).apply { minimumWidth = metrics.widthPixels * 2 })
+                setOnScrollChangeListener { _, _, _, _, _ -> Log.i("LabSwipe", "back moved") }
+            }) else addView(ScrollView(context).apply {
+                contentDescription = "Cards"
+                addView(View(context).apply { minimumHeight = metrics.heightPixels * 2 })
+                setOnTouchListener(Pad { Log.i("LabSwipe", "back moved") })
+            })
+            addView(HorizontalScrollView(context).apply {
+                contentDescription = "Cards"
+                addView(LinearLayout(context).apply {
+                    for (name in listOf("First card", "Next card")) addView(TextView(context).apply {
+                        text = name; textSize = 28f; gravity = android.view.Gravity.CENTER
+                    }, metrics.widthPixels, -1)
+                })
+                setOnScrollChangeListener { _, x, _, _, _ -> if (x == width) Log.i("LabSwipe", "front moved") }
+                setOnTouchListener(Pad { Log.i("LabSwipe", "finger") })
+            })
+        })
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 160, 0, 60) }
-        root.addView(TextView(this).apply { text = if (scene() == "mail") "Inbox" else "Photos"; textSize = 24f; setPadding(40, 20, 40, 20) })
-        if (scene() == "mail") {
+        val mail = scene().startsWith("mail")
+        root.addView(TextView(this).apply { text = if (mail) "Inbox" else "Photos"; textSize = 24f; setPadding(40, 20, 40, 20) })
+        if (mail) {
             val rows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             listOf("Ari Lane", "Jo Diaz", "Sam Park", "Sam Reed", "Lab Desk", "Kit Moss", "Uma Bell", "Lee Ford").forEach { name ->
                 rows.addView(TextView(this).apply {
                     text = "$name, lab news"; textSize = 20f; setPadding(40, 60, 40, 60); isClickable = true
-                    setOnTouchListener(Pad { rows.removeView(this); Log.i("LabSwipe", "archived $name") })
+                    fun archive() { rows.removeView(this); Log.i("LabSwipe", "archived $name") }
+                    when (scene()) {
+                        "mail" -> offer(AccessibilityAction(R.id.row_action, "Delete"), star = true, use = ::archive)
+                        "mail-dismiss" -> offer(AccessibilityAction.ACTION_DISMISS, use = ::archive)
+                        "mail-quiet" -> isLongClickable = true
+                    }
+                    setOnTouchListener(Pad { archive() })
                 }, ViewGroup.LayoutParams(-1, -2))
             }
             root.addView(ScrollView(this).apply { addView(rows) }, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -56,5 +114,44 @@ class SwipeActivity : Activity() {
             root.addView(count); root.addView(photo, LinearLayout.LayoutParams(-1, 0, 1f))
         }
         setContentView(root)
+    }
+
+    /** A narrow column of links over a feed. The links take the finger, the gaps close the menu. */
+    private fun drawer(rtl: Boolean) {
+        val stack = FrameLayout(this)
+        stack.layoutDirection = if (rtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+        fun page(menu: Boolean) = ScrollView(this).apply {
+            setBackgroundColor(if (menu) Color.rgb(39, 53, 78) else Color.WHITE)
+            val links = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+            repeat(24) { i ->
+                links.addView(TextView(context).apply {
+                    text = if (menu) "Collection ${i + 1}" else "Post ${i + 1}"
+                    setBackgroundColor(if (menu) Color.rgb(238, 245, 255) else Color.WHITE)
+                    setTextColor(Color.DKGRAY)
+                    textSize = 20f
+                    gravity = android.view.Gravity.CENTER
+                    isClickable = true
+                    if (!menu) offer(AccessibilityAction(R.id.row_action, if (rtl) "Bookmark" else "Like")) { isSelected = !isSelected }
+                    setOnTouchListener(Pad { Log.i("LabSwipe", "row moved") })
+                }, LinearLayout.LayoutParams(-1, (resources.displayMetrics.density * 72).toInt()).apply {
+                    val inset = if (menu) resources.displayMetrics.widthPixels / 4 else 0
+                    if (rtl) leftMargin = inset else rightMargin = inset
+                })
+            }
+            addView(links)
+            if (menu) setOnTouchListener(Pad { way ->
+                if (way == (if (rtl) 1 else -1)) {
+                    stack.removeView(this)
+                    stack.getChildAt(0).visibility = View.VISIBLE
+                    Log.i("LabSwipe", "closed")
+                }
+            })
+        }
+        stack.addView(page(false))
+        if (scene() != "feed") {
+            stack.getChildAt(0).visibility = View.INVISIBLE
+            stack.addView(page(true))
+        }
+        setContentView(stack)
     }
 }

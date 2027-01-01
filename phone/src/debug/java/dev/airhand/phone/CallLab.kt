@@ -27,13 +27,24 @@ class CallLab : BroadcastReceiver() {
         intent.getStringExtra("do")?.takeIf { it.startsWith("plan-") }?.let { return PlanLab.run(phone, it, words) }
         intent.getStringExtra("do")?.takeIf { it.startsWith("head-") }?.let { return HeadLab.run(phone, it, words) }
         when (intent.getStringExtra("do")) {
-            "zoom-lab" -> kotlin.concurrent.thread {
+            "zoom-lab", "left-lab", "right-lab", "twins-lab" -> kotlin.concurrent.thread {
                 val hands = PhoneHands(checkNotNull(PhoneService.active), { true })
                 val before = checkNotNull(hands.observe())
                 if (before.app != "dev.airhand.lab") return@thread
-                val result = hands.perform(Act.Zoom(ZoomDirection.OUT), before)
+                val mode = intent.getStringExtra("do")
+                val result = hands.perform(when (mode) {
+                    "left-lab" -> Act.Scroll(null, Direction.RIGHT)
+                    "right-lab" -> Act.Scroll(null, Direction.LEFT)
+                    "twins-lab" -> {
+                        val lists = before.items.filter { it.scrollable }
+                        if (lists.size != 2 || lists[0].text != lists[1].text || lists[0].area != lists[1].area)
+                            return@thread log("$mode $words no matching pair")
+                        Act.Scroll(lists.first().ref, Direction.RIGHT)
+                    }
+                    else -> Act.Zoom(ZoomDirection.OUT)
+                }, before)
                 val after = (result as? Done.Changed)?.view
-                log("zoom-lab $words ${result.javaClass.simpleName} same=${after != null && ScreenReader.signature(before) == ScreenReader.signature(after)}")
+                log("$mode $words ${result.javaClass.simpleName} same=${after != null && ScreenReader.signature(before) == ScreenReader.signature(after)}")
             }
             "arm" -> arm(phone)
             // After "|": what Live tells the owner as it hands the request over.

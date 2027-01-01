@@ -11,7 +11,7 @@ class SwipeTest {
     private val note = ScreenView("notes", "Notes", listOf(ScreenItem(1, "text", "Harbor notes", area = listOf(40, 60, 900, 120))), window = "notes#1")
     private val edge = Act.Swipe(DropSpot(1000, 200), DropSpot(600, 200))
     private val across = Act.Swipe(DropSpot(800, 350), DropSpot(100, 350))
-    private fun held(view: ScreenView, act: Act.Swipe) = Swiping.held(view, act, 1000, 2000)
+    private fun held(view: ScreenView, act: Act.Swipe) = Swiping.blocked(view, act, 1000, 2000) != null
     private fun wire(vararg spots: Pair<String, Any>, effect: String = "NONE") =
         mapOf("note" to "Swiping", "effect" to effect, "act" to mapOf("op" to "Swipe", *spots))
 

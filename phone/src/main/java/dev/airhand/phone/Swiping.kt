@@ -7,9 +7,11 @@ package dev.airhand.phone
  */
 internal object Swiping {
     const val PRIVATE = "This page is private or protected, so nothing is swiped on it. If the swipe is not about this page, go Home first."
-    const val HELD = "It would start on a row, slider, switch or final button, where a swipe can delete, pay or answer, or in the other app of a split screen, whose controls are not listed: OpenApp that app first. Nothing was touched. If that is meant: COMMIT."
+    const val RETRY = "Try Scroll target null. Back only if clearly meant to close what the last swipe opened."
+    const val HELD = "Blocked on a row, slider, switch or final button or in another app. $RETRY"
     const val COVERED = "Another window lies over the page, so no final swipe is made there. Nothing was touched. Use a button of the page."
     const val OWN = "$APP_NAME’s own icon or window is at that spot. Nothing was touched."
+    const val ICON = "$APP_NAME’s own icon or window is at that spot. $RETRY"
     const val SHORT = "Too short for a swipe. Nothing was touched."
     const val CUT = "The swipe was cut short by a touch or by Android. Look at the screen."
 
@@ -37,16 +39,18 @@ internal object Swiping {
      * screen are not known, so there it would start on one of them. [strips]: see [Scrolling.Guard]. The caller leaves this out where the
      * page does not get the finger, as at Android's own edge.
      */
-    fun held(view: ScreenView, act: Act.Swipe, width: Int, height: Int, strips: List<List<Int>> = emptyList()): Boolean {
+    fun blocked(view: ScreenView, act: Act.Swipe, width: Int, height: Int, strips: List<List<Int>> = emptyList(), sources: List<RawNode>? = null): String? {
         // The last thousandth belongs to the row that ends there.
         val x = act.from.x.coerceAtMost(999)
         val y = act.from.y.coerceAtMost(999)
-        if (view.panes.any { !it.active && x in it.area[0]..it.area[2] && y in it.area[1]..it.area[3] }) return true
+        if (view.panes.any { !it.active && x in it.area[0]..it.area[2] && y in it.area[1]..it.area[3] }) return HELD
         val (x1, y1, x2, y2) = pixels(act, width, height)
         val sideways = 2 * kotlin.math.abs(x2 - x1) > kotlin.math.abs(y2 - y1)
-        if (Scrolling.Guard(strips).held(view, x, y, final = !sideways) != null) return true
+        Scrolling.Guard(strips, page = sources).held(view, x, y, !sideways, x1, y1, rows = true)?.let {
+            return if (it == Scrolling.Held.ACTIONS) it.reason else HELD
+        }
         val under = view.items.filter { it.tappable && it.area.size == 4 && x in it.area[0]..it.area[2] && y in it.area[1]..it.area[3] }
-            .minByOrNull { (it.area[2] - it.area[0]) * (it.area[3] - it.area[1]) } ?: return false
-        return AgentGate.looksFinal(view, Act.Tap(under.ref))
+            .minByOrNull { (it.area[2] - it.area[0]) * (it.area[3] - it.area[1]) } ?: return null
+        return HELD.takeIf { AgentGate.looksFinal(view, Act.Tap(under.ref)) }
     }
 }

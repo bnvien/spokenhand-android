@@ -2,6 +2,10 @@
 
 Newest first.
 
+## Unreleased
+
+Sideways swipes work in more places: SpokenHand turns the page directly or looks for clear space first. If only a row is left and its app doesn't say what a swipe does there, a swipe you ask for can still archive or delete that row.
+
 ## 4.27.1 — January 1, 2027
 
 On a ChatGPT subscription, SpokenHand no longer drops the finished answer after a web search.

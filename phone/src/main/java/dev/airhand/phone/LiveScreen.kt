@@ -223,6 +223,8 @@ internal class LiveScreen(private val ownPackage: String, private val privateInp
         AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_BACKWARD.id to "backward",
         AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_UP.id to "up",
         AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_DOWN.id to "down",
+        AccessibilityNodeInfo.AccessibilityAction.ACTION_PAGE_LEFT.id to "page-left",
+        AccessibilityNodeInfo.AccessibilityAction.ACTION_PAGE_RIGHT.id to "page-right",
         AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_LEFT.id to "left",
         AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_RIGHT.id to "right")
 
@@ -247,6 +249,8 @@ internal class LiveScreen(private val ownPackage: String, private val privateInp
         val silent = secret || unread || children.any { it.silent }
         val web = if (detail) n.extras?.getCharSequence(WEB_ROLE)?.toString().orEmpty() else ""
         fun kept(words: CharSequence?) = words?.toString().orEmpty().takeIf { !silent || BlockedScreens.screen(it) }.orEmpty()
+        val actions = n.actionList
+        val scrollable = n.isScrollable || actions.any { scrollNames[it.id]?.startsWith("page-") == true }
         return RawNode(
             role = n.className?.toString()?.substringAfterLast('.').orEmpty(),
             id = n.viewIdResourceName?.substringAfterLast('/').orEmpty(),
@@ -259,10 +263,12 @@ internal class LiveScreen(private val ownPackage: String, private val privateInp
             hint = if (secret) "" else kept(n.hintText),
             bounds = listOf(r.left, r.top, r.right, r.bottom), visible = n.isVisibleToUser, enabled = n.isEnabled,
             clickable = n.isClickable, longClickable = n.isLongClickable, editable = n.isEditable,
-            scrollable = n.isScrollable, checkable = n.isCheckable, checked = n.isChecked, selected = n.isSelected,
+            scrollable = scrollable, checkable = n.isCheckable, checked = n.isChecked, selected = n.isSelected,
             focused = n.isFocused, password = n.isPassword, heading = n.isHeading, children = children,
             secret = secret, unread = unread, showingHint = n.isShowingHintText, key = n,
-            scrollActions = if (!n.isScrollable) null else scrollNames.filterKeys { id -> n.actionList.any { it.id == id } }.values.toSet(),
+            scrollActions = if (scrollable) actions.mapNotNull { scrollNames[it.id] }.toSet() else null,
+            // Standard actions use old bit flags or Android's resource package (1). Apps use their own resource ids.
+            rowAction = actions.any { it.id == AccessibilityNodeInfo.ACTION_DISMISS || it.id ushr 24 > 1 },
             collection = if (!n.isScrollable) null else n.collectionInfo?.let { it.rowCount to it.columnCount },
             value = if (secret) "" else n.rangeInfo?.let { level(it.type, it.min, it.max, it.current) }.orEmpty(),
             settable = !secret && settable(n),

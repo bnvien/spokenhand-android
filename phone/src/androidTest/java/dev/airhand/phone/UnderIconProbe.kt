@@ -214,6 +214,28 @@ internal class UnderIconProbe(private val host: Instrumentation, private val ui:
     private fun under(only: Set<String>?) {
         val far = Rect(200, 1300, 600, 1440)
         open()
+        if (only == null || "beside" in only) Tally("swipe beside the icon").run {
+            val bar = checkNotNull(live.barAt)
+            val x = bar.right - bar.width / 8
+            val at = Rect(x - 30, icon.top, x + 30, icon.bottom)
+            page("Near:button" to at, "Far:button" to far)
+            val s = spot(at)
+            repeat(times) {
+                check(live.barAt?.contains(Box(x, at.centerY(), x, at.centerY())) == true)
+                one(at, "down") { hands.perform(Act.Swipe(s, DropSpot(s.x - 250, s.y)), look(), false) }
+            }
+            tell()
+        }
+        if (only == null || "beside" in only) Tally("whole page beside the icon before a row").run {
+            val bar = checkNotNull(live.barAt)
+            val strip = Rect(bar.left, icon.top, bar.right, icon.bottom)
+            page("Delete:button" to Rect(strip.right - 1, strip.top, screen.width(), strip.bottom),
+                "Rows:list" to Rect(0, strip.bottom, screen.width(), screen.height()))
+            repeat(times) {
+                one(strip, "down") { hands.perform(Act.Scroll(null, Direction.RIGHT), look(), false) }
+            }
+            tell()
+        }
         for ((place, name) in listOf("icon" to "under the icon", "words" to "under its words")) {
             if (only != null && place !in only) continue
             open()

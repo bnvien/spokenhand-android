@@ -3,7 +3,7 @@ package dev.airhand.phone
 import org.junit.Assert.*
 import org.junit.Test
 
-/** A swipe never starts on the call bar, and the end of a page is named. Pixels as on a folded phone, all content invented. */
+/** A swipe avoids the call controls, and the end of a page is named. Pixels as on a folded phone, all content invented. */
 class ScrollStartTest {
     private val page = listOf(0, 0, 1080, 2520)
     private val safe = listOf(44, 152, 1036, 2318)
@@ -14,9 +14,26 @@ class ScrollStartTest {
 
     private fun stroke(direction: Direction, bar: List<Int>? = null, taps: List<List<Int>> = controls, area: List<Int> = page, pane: List<Int> = page,
                        distance: Int? = null, confined: Boolean = false, bad: (Int, Int) -> Boolean = { _, _ -> false }) =
-        Scrolling.stroke(area, pane, direction, 3 * slop, taps, slop, listOf(safe[0], maxOf(pane[1], safe[1]), safe[2], minOf(pane[3], safe[3])), distance, confined, bar, bad)
+        Scrolling.stroke(area, pane, direction, 3 * slop, taps, slop, listOf(safe[0], maxOf(pane[1], safe[1]), safe[2], minOf(pane[3], safe[3])), distance, confined, bar, bad = bad)
     private fun List<Int>.on(b: List<Int>) = this[0] in b[0]..b[2] && this[1] in b[1]..b[3]
     private fun far(s: List<Int>) = kotlin.math.abs(s[3] - s[1])
+
+    @Test fun aWholePageSwipeCanStartBesideTheIconButNeverOnItsButtons() {
+        val icon = Box(440, 155, 620, 295)
+        for (direction in listOf(Direction.LEFT, Direction.RIGHT)) {
+            fun room(buttons: List<Box>) = Scrolling.stroke(page, page, direction, 3 * slop, slop = slop, safe = safe,
+                bar = bar, pageButtons = buttons) { _, y -> y > 300 }
+            assertNull(room(emptyList()))
+            assertNull(room(listOf(icon, Box(0, 155, 1080, 295))))
+            val (x, y, end) = checkNotNull(room(listOf(icon)))
+            assertEquals(icon.centerY, y)
+            assertTrue(x in safe[0] until safe[2] && end in safe[0] until safe[2])
+            assertFalse(icon.grow(slop).contains(Box(x, y, x, y)))
+            val mail = (0..9).map { listOf(0, 330 + 200 * it, 1080, 530 + 200 * it) }
+            assertNull("the icon above the list does not make the heading a gap", Scrolling.stroke(page, page, direction,
+                3 * slop, mail, slop, safe, bar = bar, pageButtons = listOf(icon)) { _, down -> down >= 330 })
+        }
+    }
 
     @Test fun aSwipeUpDoesNotStartOnTheBar() {
         val before = checkNotNull(stroke(Direction.UP))
@@ -107,11 +124,12 @@ class ScrollStartTest {
         assertTrue("A bar with a level is content", ended(Direction.DOWN, list("up", inside = listOf(RawNode("ProgressBar", value = "40%", bounds = wheel.bounds)))))
     }
 
-    private inner class Run(val done: (ScreenView) -> Done) : Hands, Brain {
+    private inner class Run(framed: Boolean = false, val done: (ScreenView) -> Done) : Hands, Brain {
         val acts = mutableListOf<Act>()
         val told = mutableListOf<String>()
         override val info = EngineInfo(Part.BRAIN, "fake", "Test", Runs.PHONE)
-        private val screen = ScreenView("reader", "Reader", listOf(ScreenItem(1, "list", "Letters", scrollable = true, area = listOf(0, 0, 900, 900))))
+        private val screen = ScreenView("reader", "Reader", listOf(ScreenItem(1, "list", "Letters", scrollable = true, area = listOf(0, 0, 900, 900))),
+            frame = if (framed) FrameStamp(1, intArrayOf()) else null)
         override fun apps() = emptyList<String>()
         override fun observe() = screen
         override fun perform(act: Act, view: ScreenView): Done { acts += act; return done(view) }
@@ -134,6 +152,15 @@ class ScrollStartTest {
         val unsure = Run { Done.Unchanged(it) }.start("Scroll down")
         assertEquals(AgentState.UNVERIFIED to "I couldn’t confirm the screen moved.", unsure.state to unsure.summary)
         assertEquals("I couldn’t scroll here.", Run { Done.Refused("No.", untouched = true) }.start("Scroll down").summary)
+    }
+
+    @Test fun aShortcutThatMeetsRowActionsHandsOverWithoutAnotherSwipe() {
+        for (words in listOf("Swipe left", "Scroll right")) {
+            val run = Run(framed = true) { Done.Refused(Scrolling.Held.ACTIONS.reason, untouched = true) }
+            run.start(words)
+            assertEquals(words, listOf(Act.Scroll(null, Direction.RIGHT)), run.acts)
+            assertTrue(words, run.told.single().contains(Scrolling.Held.ACTIONS.reason))
+        }
     }
 
     @Test fun thePlannerIsToldTheSameAsBefore() {

@@ -4409,6 +4409,7 @@ def main():
     parser.add_argument("--repairs", action="store_true", help="only what comes in between: a fold while sending, a second tap, a long chat, lent photos, a deleted message, a call, a text too long")
     parser.add_argument("--voice", action="store_true", help="only speaking up while the voice talks")
     parser.add_argument("--zoom", action="store_true", help="pinch a drawing with and without a panel")
+    parser.add_argument("--sideways", action="store_true", help="swipe beside links in both directions and leave full rows alone")
     parser.add_argument("--early", action="store_true", help="only an app that is opened while the owner is still speaking")
     parser.add_argument("--web", action="store_true", help="only pictures from the web")
     parser.add_argument("--files", action="store_true", help="only files on a message")
@@ -4438,7 +4439,7 @@ def main():
                        env=dict(os.environ, AIRHAND_CHAT_HEADERS=recordings))
         return
     # Without a part, everything runs. Parts can run on several labs at the same time.
-    only = [name for name in ("main", "page", "search", "typed", "lookup", "repairs", "voice", "zoom", "early", "web", "files", "setup", "models", "first", "name", "lists", "shop", "skills", "instructions", "map", "maps", "press", "stay", "several", "owner", "in_step", "goodbye") if getattr(args, name) not in (None, False)]
+    only = [name for name in ("main", "page", "search", "typed", "lookup", "repairs", "voice", "zoom", "sideways", "early", "web", "files", "setup", "models", "first", "name", "lists", "shop", "skills", "instructions", "map", "maps", "press", "stay", "several", "owner", "in_step", "goodbye") if getattr(args, name) not in (None, False)]
     PICTURES = args.pictures
     if PICTURES:
         PICTURES.mkdir(parents=True, exist_ok=True)
@@ -4462,6 +4463,30 @@ def main():
         # The lab counts as a phone with a keyboard of its own. The one on the screen has to come all the same.
         shell(f"pm grant {APP} android.permission.RECORD_AUDIO; settings put secure show_ime_with_hard_keyboard 1")
         service()
+        if args.sideways:
+            for part, move in (("drawer", "left-lab"), ("drawer-rtl", "right-lab"), ("mail", "left-lab"),
+                               ("mail-dismiss", "left-lab"), ("mail-quiet", "left-lab"), ("twins", "twins-lab"),
+                               ("twins-wide", "left-lab"), ("page-right", "left-lab"), ("page-left", "right-lab")):
+                adb("logcat", "-c")
+                shell(f"am start -W -S -n dev.airhand.lab/.SwipeActivity --es scene {part}")
+                wait(lambda: "SwipeActivity" in focus() and "Splash Screen" not in shell("dumpsys window windows"))
+                picture(f"{part}-before")
+                result = answer(move, move)
+                picture(f"{part}-after")
+                events = adb("logcat", "-d", "-v", "raw", "-s", "LabSwipe")
+                if part == "mail-quiet":
+                    check("the unmarked row takes one swipe", events.count("archived") == 1, (result, events))
+                elif part.startswith("mail"):
+                    check(f"{part} stays untouched", result.startswith("Refused") and "down" not in events, (result, events))
+                elif part.startswith("twins"):
+                    check(f"{part} front list moves without a finger",
+                          "front moved" in events and "back moved" not in events and "down" not in events, (result, events))
+                elif part.startswith("page-"):
+                    check(f"{part} without a finger", "turned" in events and "down" not in events, (result, events))
+                else:
+                    check(f"{part} closes", "closed" in events and "row moved" not in events, (result, events))
+                    feed = answer(move, move) if "closed" in events else ""
+                    check(f"{part} feed stays untouched", feed.startswith("Refused"), feed)
         if args.zoom:
             for part, extra in (("plain", ""), ("panel", "--ez panel true")):
                 adb("logcat", "-c")

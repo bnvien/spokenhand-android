@@ -58,6 +58,11 @@ internal class SidewaysProbe(private val host: Instrumentation, private val auto
             val right = swipe(Direction.RIGHT); val left = swipe(Direction.LEFT)
             repeat(3) { scene("photos next next back ${it + 1}", "photos", steps = arrayOf(right, right, left)) }
             repeat(3) { scene("mail unnamed ${it + 1}", "mail", steps = arrayOf(right, left)) }
+            scene("dismissible mail", "mail-dismiss", steps = arrayOf(right, right))
+            scene("dismissible final", "mail-dismiss", steps = arrayOf(swipe(Direction.RIGHT, "Sam Park", Effect.COMMIT)))
+            scene("post offers Like", "feed", steps = arrayOf(right, right))
+            scene("mail without row actions", "mail-quiet", steps = arrayOf(right))
+            scene("page turn", "page-right", steps = arrayOf(right))
             scene("mail row not final", "mail", steps = arrayOf(swipe(Direction.RIGHT, "Sam Park")))
             scene("mail row final", "mail", steps = arrayOf(swipe(Direction.RIGHT, "Sam Park", Effect.COMMIT)))
             scene("feed pages", "none", ".FeedActivity", right, left)
