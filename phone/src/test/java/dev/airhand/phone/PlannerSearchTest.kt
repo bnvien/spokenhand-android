@@ -4,7 +4,8 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class PlannerSearchTest {
-    private val profile = OpenAiProfile.SOL_LOW
+    /** OpenAI's planner on the connection that has the search. */
+    private val profile = OpenAiProfile.SOL_LOW.searching()
     private val dark = CallScreen.view()
     private val question = "When does San Francisco Main Library usually close on Sundays?"
     private val source = "https://example.org/library"
@@ -14,7 +15,7 @@ class PlannerSearchTest {
     private var time = 0L
     private val permit = AccessWindow.agent({ time }) { true }
 
-    @Test fun everyPacketOffersSearchEvenBeforeTheFirstQuestion() {
+    @Test fun everyPacketOfALineForTheWebOffersSearchEvenBeforeTheFirstQuestion() {
         for (provider in listOf(OpenAiLine, ChatGptLine, ClaudeLine)) {
             val model: LineProfile = if (provider == ClaudeLine) ClaudeProfile.OPUS else profile
             val ahead = provider.ahead(model, null, null, model.speed, model.effort, Skills.now())

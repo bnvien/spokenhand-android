@@ -760,7 +760,7 @@ internal class PlannerLine(
     private class Refused(val busy: Boolean, val gone: Boolean = false) : java.io.IOException("Refused")
 
     /** For the timing log: one of two lines is the one for the web. */
-    private val which = if (profile.searches && provider.slot == KeySlot.CHATGPT) " line=search" else ""
+    private val which = if (profile is SearchingProfile) " line=search" else ""
 
     private fun note(event: Event, ms: Long = 0, bytes: Int = 0, first: Long = -1, reason: LineWire.Reason? = null,
                      speed: ServiceTier? = null, asked: ServiceTier? = null, life: Long = -1) {

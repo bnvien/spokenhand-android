@@ -2207,7 +2207,7 @@ internal class FasterPlannerProbe(private val host: Instrumentation, private val
         }
     }
 
-    /** The planner on a subscription: steps on one connection, the web on another. Nothing real is asked. */
+    /** OpenAI's planner, with a key and on a subscription: steps on one connection, the web on another. Nothing real is asked. */
     private fun twoLineScenes() = with(LineAnswers) {
         val price = "Price 34 credits"
         val search = answer(step(op("SearchWeb"), note = "Looking it up"))
@@ -2216,14 +2216,14 @@ internal class FasterPlannerProbe(private val host: Instrumentation, private val
         val closes = told("It closes at 5 PM.")
         val goal = "When does the Lab Museum close?"
         /** What the decision model says about the web: sure from 0 to 1, or nothing in time. */
-        fun lines(name: String, answers: List<String>, web: Double?, faults: Map<Int, PreparedLine.Fault> = emptyMap(), session: Boolean = true, work: () -> Unit) {
-            ChatGpt.on = true
-            try { scene("lines: $name", answers, faults, session = session) {
+        fun lines(name: String, answers: List<String>, web: Double?, faults: Map<Int, PreparedLine.Fault> = emptyMap(), session: Boolean = true, work: () -> Unit) = listOf(false, true).forEach { plan ->
+            ChatGpt.on = plan
+            try { scene("lines: $name${if (plan) ", on a subscription" else ""}", answers, faults, session = session) {
                 far.searches = true
                 PhoneService.testQuick = QuickChoice(emptyList(), { emptyList() }, false, web = true) { _, permit ->
                     if (web == null) { while (permit.active()) Thread.sleep(20); error("late") }
                     mapOf("answers" to listOf(mapOf("type" to "predicate", "name" to "web", "probability" to web))) }
-                if (session) expect("both opened with their rules", until(3_000) { far.ahead == 2 } && far.open == 2, "${far.ahead} ${far.open}")
+                if (session) expect("both opened with their rules", until(3_000) { far.ahead == 1 && far.searching.size == 1 } && far.open == 2, "${far.ahead} ${far.open}")
                 work()
             } } finally { ChatGpt.on = false }
         }
@@ -2233,7 +2233,7 @@ internal class FasterPlannerProbe(private val host: Instrumentation, private val
             say(goal); ended()
             expect("asked on the search line alone", asked() == "W" && state() == "FINISH" && "5 PM" in quiet.result!!.summary, "${asked()} ${quiet.result?.summary}")
             expect("why is in the log", chosen() == listOf("search why=quick", "steps why=found"), chosen())
-            expect("no other line was opened", far.lines.size == 2, far.lines.size)
+            expect("no other line was opened", far.open == 2 && far.lines.size == 1, far.open)
         }
         lines("the web, then steps", listOf(finding(answer(app("Lab Market")), "The red kettle is the best one."), answer(tap("Red kettle"), finish(price))), 0.9) {
             say("Find the best kettle and open it in Lab Market"); ended()
@@ -2262,12 +2262,12 @@ internal class FasterPlannerProbe(private val host: Instrumentation, private val
         }
         lines("the search line is lost", listOf(closes), 0.9, mapOf(0 to PreparedLine.Fault.DROP)) {
             say(goal); ended()
-            expect("asked again on a new one", asked() == "WW" && far.lines.size == 3 && "5 PM" in quiet.result?.summary.orEmpty(), "${asked()} ${far.lines.size}")
+            expect("asked again on a new one", asked() == "WW" && far.searching.size == 2 && far.lines.size == 1 && "5 PM" in quiet.result?.summary.orEmpty(), "${asked()} ${far.searching.size}")
         }
         lines("typed", listOf(closes), 0.9, session = false) {
             onUi { phone.lastAgent = null; service.beginAgent(goal, Engines.brain(planner, phone)) }
             until(45_000) { phone.lastAgent != null && !service.busy }
-            expect("only the line it needed", asked() == "W" && far.lines.size == 1 && "5 PM" in phone.lastAgent?.summary.orEmpty(), "${asked()} ${far.lines.size} ${phone.lastAgent?.summary}")
+            expect("only the line it needed", asked() == "W" && far.lines.isEmpty() && "5 PM" in phone.lastAgent?.summary.orEmpty(), "${asked()} ${far.lines.size} ${phone.lastAgent?.summary}")
         }
         lines("typed in the chat", listOf(closes, search, closes), 0.9) {
             fun ask(words: String): String {
@@ -2330,7 +2330,7 @@ internal class FasterPlannerProbe(private val host: Instrumentation, private val
             until(3_000) { far.ahead == 1 }
             onUi { phone.shareScreen = false; quiet.host.spoken() }
             Thread.sleep(1_500)
-            expect("nothing more went ahead", far.sent.size == 1, far.sent.size)
+            expect("nothing more went ahead", far.ahead == 1 && far.sent.none { "input_image" in it.toString() }, far.sent.size)
             expect("no request", !say("Open the red kettle in Lab Market") && far.questions.isEmpty())
         }
         scene("Share screen off from the start", listOf(red)) {
@@ -3153,7 +3153,7 @@ internal class FasterPlannerProbe(private val host: Instrumentation, private val
         }
         if (options.getString("rest") == "yes") scene("the line rests", listOf(red)) {
             say("Open the red kettle in Lab Market"); ended()
-            expect("open just after", far.open == 1)
+            expect("open just after", far.open == if (checkNotNull(LineProfile.find(planner)).searching() == null) 1 else 2)
             expect("closed after a minute", until(63_000) { far.open == 0 })
             expect("no thread left", until(8_000) { threads() == 0 }, threads())
         }

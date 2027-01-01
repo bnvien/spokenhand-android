@@ -250,7 +250,7 @@ internal class LabBrain(private val asked: String) : Brain {
     override fun next(goal: String, view: ScreenView, history: List<Turn>, apps: List<String>, permit: AccessWindow, run: String, progress: BrainProgress): Decision {
         if (asked.startsWith("atlas ")) {
             CallLab.log("planner #1 dark=${view.dark}")
-            return PlannerLine(OpenAiProfile.SOL_LOW) { Atlas(Goodbye.mentioned(asked), view.chat) }.use {
+            return PlannerLine(OpenAiProfile.SOL_LOW.searching()) { Atlas(Goodbye.mentioned(asked), view.chat) }.use {
                 it.Request().next(goal, view, history, apps, permit, run, progress)
             }
         }
