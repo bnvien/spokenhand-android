@@ -434,7 +434,7 @@ class SkillsTest {
         assertTrue(contacts.ahead && contacts.steps.isEmpty())
         for (rule in listOf("For a relationship or nickname, use the owner's saved name if known.", "Use only a single plausible match.", "For posts find Post (menu, hide keyboard, scroll), never Send."))
             assertTrue(rule, rule in contacts.text && rule !in basics)
-        for (rule in listOf("Delete the identified open item or open the sole list match.", "FindContact then Request android.intent.action.CALL uri tel:contact together (one person, one number).", "Copy requested text verbatim: type only the words the owner said for the message"))
+        for (rule in listOf("Delete the identified open item or open the sole list match.", "To call one person, no number preference, pair FindContact + Request android.intent.action.CALL tel:contact. If the pair gives only matches, call by number or Ask.", "Copy requested text verbatim: type only the words the owner said for the message"))
             assertTrue(rule, rule in basics && rule !in contacts.text)
     }
 
