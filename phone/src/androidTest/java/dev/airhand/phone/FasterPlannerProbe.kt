@@ -1057,8 +1057,8 @@ internal class FasterPlannerProbe(private val host: Instrumentation, private val
             expect("the planner's", acts().isEmpty() && far.questions.isNotEmpty() && page().size == before, "${acts()} ${far.questions.size}")
         }
         // In between the choice of the move and its first step, at different moments of it. The early way and the one beside the planner.
-        for (takes in listOf(60L, 1_500L)) for ((name, comes) in listOf("a touch" to "input tap 300 900", "another app" to "am start -a android.settings.SETTINGS",
-            "a dialog" to "am start --activity-single-top -n dev.airhand.lab/.LongActivity")) far("before the first step: $name, ${if (takes < 1_000) "early" else "beside the planner"}", "--es kind web --ei screens 80", takes) {
+        for (takes in listOf(60L, 1_500L)) for ((name, comes) in listOf("a touch" to "input tap 300 900", "another app" to "am start -W -a android.settings.SETTINGS",
+            "a dialog" to "am start -W --activity-single-top -n dev.airhand.lab/.LongActivity")) far("before the first step: $name, ${if (takes < 1_000) "early" else "beside the planner"}", "--es kind web --ei screens 80", takes) {
             val watched = PhoneHands.testAllow
             val before = page().size
             PhoneHands.testAllow = { act, view -> watched?.invoke(act, view) != false && true.also { shell(comes) } }
@@ -1081,7 +1081,7 @@ internal class FasterPlannerProbe(private val host: Instrumentation, private val
             PhoneHands.testAllow = watched
             val jumped = hands().lastOrNull()?.contains("steps=0") == false
             lines += "  ${hands().lastOrNull()}, ${place()}, ${quiet.result?.summary}"
-            expect("no jump after the touch", jumped || place() == null && quiet.result?.summary == "I stopped before scrolling.", "${place()} ${quiet.result?.summary}")
+            expect("no jump after the touch", jumped && after > 120 || place() == null && quiet.result?.summary == "I stopped before scrolling.", "${place()} ${quiet.result?.summary}")
             expect("never the planner", far.questions.isEmpty(), far.questions.size)
         }
         // Each while it is on its way through a page far longer than the time allows.
