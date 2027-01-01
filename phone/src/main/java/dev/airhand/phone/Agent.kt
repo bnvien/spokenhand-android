@@ -361,7 +361,8 @@ internal data class Cite(val fact: String, val textMessage: Boolean)
 /** What actually happened, observed after the action. */
 internal sealed interface Done {
     /** [report]: what a direct request or system control did, in the phone's words, for the planner. */
-    data class Changed(val view: ScreenView, val report: String = "", val ended: Boolean = false) : Done
+    /** [turned]: a sideways move brought another picture, though all that can be read is the same. */
+    data class Changed(val view: ScreenView, val report: String = "", val ended: Boolean = false, val turned: Boolean = false) : Done
     /** [ended]: the page was to move up or down, and its list says that it goes no further that way. Never told to the planner. */
     data class Unchanged(val view: ScreenView, val report: String = "", val ended: Boolean = false,
                          val contact: ContactDetails.Match? = null) : Done
