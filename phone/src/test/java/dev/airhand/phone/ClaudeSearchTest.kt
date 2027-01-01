@@ -172,6 +172,15 @@ class ClaudeSearchTest {
         assertTrue("Consulted links only" in answer!!.quote && "https://lamps.example/pebble" in answer.quote)
     }
 
+    @Test fun anUncitedAnswerKeepsThePageForLater() {
+        begin(); finds("s1", "https://lamp.example/"); says("Two kilos.\nIt weighs two kilos."); ends("end_turn")
+        val live = DeepResearcher.Stream(engine(true))
+        val reader = ClaudeSearch.Reader(live)
+        read(reader)
+        val draft = checkNotNull(live.parse(whole(reader))?.draft)
+        assertEquals(DeepResearcherDraft("Two kilos.", "It weighs two kilos.", false, listOf(URI("https://lamp.example/"))), draft)
+    }
+
     @Test fun aRefusalIsNoAnswerAndAFullLengthIsAPart() {
         fun deep(stop: String): WebEvidence? {
             kettles(); says("The Alba is quieter.\nIt measured 61 dB in a"); ends(stop)

@@ -682,9 +682,21 @@ class FasterPlannerLoopTest {
             assertEquals(fact.links.keys.toList(), saved.card?.citations)
             val follow = Planner(answer(finish("In metres.", "x")))
             val (next, _) = researched(follow, PhoneResearch(saved), goal = "Which units?")
-            assertEquals(full, LineWire.research(follow.asked.single())?.get("untrusted_answer"))
+            val context = LineWire.research(follow.asked.single())
+            assertEquals(full, context?.get("untrusted_answer"))
+            assertEquals(fact.links.keys.map { it.toString() }, context?.get("untrusted_links"))
             val (_, shown) = researched(Planner(answer(step("""{"op":"ShowAnswer"}"""))), PhoneResearch(next.releasedResearch), goal = "Show it")
             assertSame(saved.card, shown.detail)
+        }
+    }
+
+    @Test fun aQuickAnswerNeedsNeitherACitationNorAnAddress() {
+        for (links in listOf(fact.links, emptyMap())) {
+            val planner = Planner(lookup(ResearchKind.QUICK, true))
+            val (loop, result) = researched(planner, PhoneResearch(search = { _, _, _ -> fact.copy(links = links, inline = false) }))
+            assertEquals(fact.text, result.spoken)
+            assertEquals(1, planner.asked.size)
+            assertEquals(links.keys.toList(), loop.releasedResearch?.card?.citations)
         }
     }
 
@@ -721,7 +733,7 @@ class FasterPlannerLoopTest {
     @Test fun everyKindReturnsFailuresAndUnusableSearchesToThePlanner() {
         for (kind in ResearchKind.entries) for (direct in listOf(true, false)) {
             val draft = if (kind == ResearchKind.QUICK) null else DeepResearcherDraft(fact.text, fact.text, false)
-            for (problem in listOf("failure", "nothing", "empty", "unsupported", "no source", "no citation", "no summary")) {
+            for (problem in listOf("failure", "nothing", "empty", "unsupported", "no summary")) {
                 val planner = Planner(lookup(kind, direct), answer(finish("I can check another way.", "x")))
                 val (_, result) = researched(planner, PhoneResearch(search = { _, _, _ ->
                     when (problem) {
@@ -729,8 +741,6 @@ class FasterPlannerLoopTest {
                         "nothing" -> null
                         "empty" -> fact.copy(text = " ", draft = draft)
                         "unsupported" -> fact.copy(text = "?", draft = draft)
-                        "no source" -> fact.copy(links = emptyMap(), draft = draft)
-                        "no citation" -> fact.copy(inline = false, draft = draft)
                         else -> if (draft == null) fact.copy(text = "https://example.org/tower")
                             else fact.copy(draft = DeepResearcherDraft(" ", fact.text, false))
                     }
@@ -838,7 +848,7 @@ class FasterPlannerLoopTest {
                 val heard = mutableListOf<String>()
                 val partial = "partial" in end
                 val missing = "uncited" in end
-                val prefix = (if (partial) "Partial answer. " else "") + (if (missing) "No web citations. " else "")
+                val prefix = if (partial) "Partial answer. " else ""
                 val book = PhoneResearch(search = { _, _, _ ->
                     line = checkNotNull(task.directAnswer)
                     line.offer("First.") { sent && heard.add(it) }
@@ -860,7 +870,7 @@ class FasterPlannerLoopTest {
                 line.offer("Too late.", heard::add)
                 assertEquals(case, if (sent) listOf("First.") else emptyList(), heard)
                 val failed = end == "failed" || end == "empty" || end == "lost picture"
-                val again = end == "new" || !sent && (missing || failed)
+                val again = end == "new" || !sent && failed
                 assertEquals(case, if (again) 2 else 1, planner.asked.size)
                 when {
                     end == "stop" -> assertEquals(case, AgentState.STOPPED, result.state)

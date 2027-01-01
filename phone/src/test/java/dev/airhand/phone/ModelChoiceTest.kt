@@ -74,8 +74,9 @@ class ModelChoiceTest {
                     assertTrue("2026-12-25T10:00:00-08:00" in body)
                     val sent = checkNotNull(EngineJson.read(body))
                     val rules = (sent["instructions"] ?: sent["system"]) as String
+                    assertFalse("Name the source" in rules || "Name sources" in rules || "cite each" in rules)
                     if (limit == 1) {
-                        assertTrue("Search once" in rules && "spoken English" in rules && "Name the source" in rules)
+                        assertTrue("Search once" in rules && "spoken English" in rules && "Prefer primary sources" in rules)
                         assertEquals(1, (sent["tools"] as List<*>).size)
                     } else {
                         assertTrue("at most $limit " in rules)

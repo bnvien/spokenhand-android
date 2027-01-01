@@ -69,12 +69,12 @@ class LightResearcherTest {
 
     @Test fun anAddressOrACitationAloneIsNotAnAnswer() {
         for (text in listOf("https://example.org/a", "([example.org](https://example.org/a))", "a".repeat(401)))
-            assertNull(LightResearcher.answer(ChatText.of(text)))
+            assertNull(LightResearcher.answer(text))
     }
 
     @Test fun speakSourceNamesWithoutReadingOutTheAddressOfACitation() {
         val fact = "It lasts eight hours, says [Ash](https://example.org/a)."
-        val draft = LightResearcher.answer(ChatText.of("$fact ([example.org](https://www.example.org/b))"))
+        val draft = LightResearcher.answer("$fact ([Ash page](https://www.example.org/b))")
         assertEquals("It lasts eight hours, says Ash.", draft?.summary)
     }
 
@@ -98,15 +98,19 @@ class LightResearcherTest {
         assertEquals(answer.summary, answer.spoken)
     }
 
-    /** An answer of a search that ran is used without a link too, and the planner knows that it has no source. */
-    @Test fun anAnswerWithoutLinksIsUsedAndSaysSo() {
+    @Test fun anAnswerWithoutLinksIsUsedLikeAnyOther() {
         val loop = session { WebEvidence("8 hours.", emptyMap(), inline = false) }
         val answer = loop.start(goal, "trial")
         assertEquals(AgentState.FINISH, answer.state)
         assertEquals(answer.summary, answer.spoken)
-        assertTrue("no source" in feedback!!)
-        assertEquals("Research | 8 hours. | No source given.", observed?.get("untrusted_web"))
+        assertEquals("Findings saved. See research.untrusted_web.", feedback)
+        assertEquals("Research | 8 hours.", observed?.get("untrusted_web"))
         assertNull("No links, no card", loop.releasedResearch!!.card)
+    }
+
+    @Test fun aQuickFactStillNeedsASearch() {
+        session { source.copy(searched = false) }.start(goal, "trial")
+        assertNull(observed?.get("untrusted_web"))
     }
 
     @Test fun failedLookupIsReportedAndResearchCanContinue() {

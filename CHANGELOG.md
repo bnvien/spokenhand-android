@@ -4,7 +4,8 @@ Newest first.
 
 ## Unreleased
 
-- When you ask for a quick fact, SpokenHand can now say the answer as soon as it finds a source.
+- SpokenHand can now answer a quick question as soon as it finds the fact.
+- Research answers leave out citations, and you can ask for a link afterward.
 - During a call, the voice can start giving you Sol’s summary while the rest of the answer is still coming in.
 
 ## 4.25.0 — December 31, 2026

@@ -444,7 +444,7 @@ internal class LiveVoiceAgent(
         if (notLives(id)) return decision("Live outcome unsaid reason=no_hand_off")
         val early = earlySummary
         if (early != null && outcome.fullAnswer != null && outcome.text.endsWith(early)) {
-            // The provider can report missing citations or a partial answer only at the end.
+            // The provider can report a partial answer only at the end.
             val caveat = outcome.text.removePrefix(VoiceOutcome.DONE).removeSuffix(early).trim()
             if (caveat.isNotEmpty()) {
                 beginAnswer(opening)

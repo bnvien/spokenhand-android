@@ -8,7 +8,7 @@ To **OpenAI**, to **Anthropic** if you chose a Claude planner or researcher, to 
 - **what it looks up for you:** matching contacts with their numbers and email addresses, and notifications with who wrote them and what;
 - **about the phone:** model, Android version, languages and local time;
 - **to recognize simple requests** and what a request needs: your words, in a call also while you are still speaking, the name of the open app and the names of your apps go to the company of the decision model, whichever model plans: OpenAI, or **Google** if you chose Gemini Decision 2;
-- **for a question to the web:** the question and, for a deep one, the conversation around it and sometimes a picture of the screen (the researcher's company);
+- **for a question to the web:** the question and, for a deep one, the conversation around it and sometimes a picture of the screen (the researcher's company). For follow-ups the planner can receive the last research answer and up to two web addresses kept with it;
 - **in the chat:** what you type, and the photos and files you send. After a failed send, [a file name can still reach the planner](development.md#known-problems) even if you remove the file;
 - **to the helper**, which is always OpenAI's, also beside Claude: messages you add while an answer is on its way, and the older part of a long conversation for a summary, private requests included;
 - **when it maps an app:** the names of its buttons and pictures of its pages;

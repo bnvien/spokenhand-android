@@ -44,12 +44,6 @@ internal object AnswerLayout {
     fun captionRows(view: LiveView, modelOnly: Boolean, folded: Boolean, scale: Float) =
         if (modelOnly && view.detail != null && !folded && view.mode != LiveView.Mode.PAUSED)
             CaptionWindow.linesAt(scale) + 1 else 0
-
-    // Consulted links are appended last. Use their ranges, never the wording of the answer.
-    fun footerStart(display: AnswerCard.Display, consulted: Int): Int? {
-        val first = display.links.getOrNull(display.links.size - consulted) ?: return null
-        return display.body.lastIndexOf("\n\n", first.start).takeIf { it >= 0 }?.plus(2)
-    }
 }
 
 /** What a saved photo leaves of the card's height for the answer and the date, until it is tapped. */
@@ -828,7 +822,6 @@ internal class LivePill(context: Context, private val act: Actions, private val 
             shownAnswer = view.detail
             pages.scrollTo(0, 0)
             answer.text = ""
-            answer.movementMethod = null
             val saved = view.detail?.photo
             shot.setImageBitmap(saved?.let { runCatching { android.graphics.BitmapFactory.decodeByteArray(it.bytes, 0, it.bytes.size) }.getOrNull() })
             shot.isSelected = false
@@ -837,20 +830,9 @@ internal class LivePill(context: Context, private val act: Actions, private val 
             taken.text = saved?.let { MemoryDate.words(it.at) }.orEmpty()
             view.detail?.let { detail ->
                 answer.accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_NONE
-                val display = detail.display()
-                val body = android.text.SpannableStringBuilder(display.body)
-                display.form.style(body, answer)
-                for (link in display.links) {
-                    body.setSpan(android.text.style.URLSpan(link.uri.toString()), link.start, link.end,
-                        android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                }
-                AnswerLayout.footerStart(display, detail.consulted.size)?.let { start ->
-                    val flags = android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
-                    body.setSpan(android.text.style.RelativeSizeSpan(.875f), start, body.length, flags)
-                    body.setSpan(android.text.style.ForegroundColorSpan(LiveLook.alpha(LiveLook.SOFT, .8f)),
-                        start, body.length, flags)
-                }
-                answer.movementMethod = android.text.method.LinkMovementMethod.getInstance()
+                val form = ChatText.of(detail.text)
+                val body = android.text.SpannableStringBuilder(form.text)
+                form.style(body, answer)
                 answer.text = body
             }
         }

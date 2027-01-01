@@ -3621,7 +3621,7 @@ internal class LiveVoiceAgentTest : VoiceAudio, PlaybackPosition, VoiceAgentHost
 
     @Test fun earlyLineLeavesTheUsualFailureOrALateCaveatAudible() {
         for (result in listOf(VoiceOutcome("Not done or not sure. Search failed."),
-                VoiceOutcome("Done: Partial answer. No web citations. Blue.", fullAnswer = "Partial answer. The test."))) {
+                VoiceOutcome("Done: Partial answer. Blue.", fullAnswer = "Partial answer. The test."))) {
             LiveVoiceAgentTest().apply {
                 startTask()
                 agent.firstLine("Blue.")
@@ -3631,7 +3631,7 @@ internal class LiveVoiceAgentTest : VoiceAudio, PlaybackPosition, VoiceAgentHost
                 done(result)
                 val texts = commentary().map { it["content"] as String }
                 assertEquals(1, texts.count { "Blue." in it })
-                assertEquals(if (result.fullAnswer == null) result.text else "Partial answer. No web citations.", texts.last())
+                assertEquals(if (result.fullAnswer == null) result.text else "Partial answer.", texts.last())
             }
         }
     }

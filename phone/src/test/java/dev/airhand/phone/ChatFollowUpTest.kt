@@ -90,7 +90,7 @@ class ChatFollowUpTest {
         assertTrue(ChatScreen.view(b.copy(photo = ""), earlier = listOf(a)).items.last().text.endsWith("It is attached."))
     }
 
-    @Test fun aTypedFactHasItsLinkAndNeedsNoSecondQuestion() {
+    @Test fun aTypedFactKeepsItsLinkOnlyForFollowUps() {
         val brain = Script(listOf(Decision(Act.Research("Height", kind = ResearchKind.QUICK), "Looking",
             research = PhoneResearch.Selection("collect", "", emptyList()))))
         val link = java.net.URI("https://example.org/tower")
@@ -99,8 +99,8 @@ class ChatFollowUpTest {
         assertEquals(1, brain.goals.size)
         assertEquals("330 metres, says Tower Facts.", result.fullAnswer)
         val card = checkNotNull(research.released?.card)
-        assertEquals(listOf(link.toString()), ChatText.of(card.forChat()).links.map { it.second })
-        assertEquals(1, ChatText.of(AnswerCard(card.forChat(), listOf(link)).forChat()).links.size)
+        assertEquals(result.fullAnswer, card.text)
+        assertEquals(listOf(link.toString()), PhoneResearch(research.released).context()["untrusted_links"])
     }
 
     @Test fun aSearchTellsItsNoteBeforeItBegins() {

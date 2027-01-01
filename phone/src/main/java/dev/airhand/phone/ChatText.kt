@@ -16,10 +16,31 @@ internal object ChatText {
     // Consume code and named links as units. Never search past the next opening bracket for a missing label end.
     private val token = Regex("""(?<![*_])\b(?:https?://|www\.)[^\s<>`]++|(?<!`)`([^`]++)`(?!`)|\[([^\[\]]++)]\((https?://[^\s()]++(?:\([^\s()]*+\)[^\s()]*+)*+)\)|(?<!\*)\*{1,3}(?!\*)|(?<!_)_(?!_)|[\[`]""")
 
-    /** A plain copy keeps list markers and link destinations. The answer card names trusted sources by host. */
+    /** Only for new researcher text. Keep words in the sentence and any formatting around them. */
+    fun withoutCitations(text: String): String {
+        if ("](" !in text) return text
+        val words = StringBuilder(text)
+        for (match in token.findAll(text).toList().asReversed()) {
+            val url = match.groups[3]?.value ?: continue
+            val host = HostedSearch.link(url)?.host
+            val label = match.groupValues[2]
+            var start = match.range.first
+            var end = match.range.last + 1
+            if (text.getOrNull(start - 1) == '(' && text.getOrNull(end) == ')') { start--; end++ }
+            else if (!label.removePrefix("www.").equals(host?.removePrefix("www."), true) && !label.all(Char::isDigit)) {
+                words.replace(start, end, if (host == null) url else label)
+                continue
+            }
+            if (text.getOrNull(start - 1) == ' ') start--
+            words.delete(start, end)
+        }
+        return words.toString().trim()
+    }
+
+    /** A plain copy keeps list markers and link destinations. */
     fun plain(written: String, typed: Boolean = false) = if (typed) written else of(written, plain = true).text
 
-    fun of(written: String, plain: Boolean = false, hosts: Map<String, String>? = null, pending: Boolean = false): Shown {
+    fun of(written: String, plain: Boolean = false, pending: Boolean = false): Shown {
         val out = StringBuilder()
         val bold = mutableListOf<IntRange>()
         val italic = mutableListOf<IntRange>()
@@ -63,7 +84,7 @@ internal object ChatText {
                     part[i] == '`' -> { out.append(m.groupValues[1]); code += at until out.length }
                     part[i] == '[' -> {
                         val url = m.groupValues[3]
-                        out.append(hosts?.get(url) ?: m.groupValues[2])
+                        out.append(m.groupValues[2])
                         links += (at until out.length) to url
                         if (plain) out.append(" ($url)")
                     }

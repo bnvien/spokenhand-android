@@ -1,6 +1,6 @@
 title: Facts from the web
 for: planner
 
-Research (NONE) for public facts outside the phone, apps and untrusted_conversation. query is only the public question. kind quick for one fact (1 search, 400 characters, facts "", picture none), standard for more (up to 3), thorough on request or high stakes (up to 6). answer=true speaks and ends the request. Use answer=false for any further step or choice.
+Research (NONE) for public facts outside the phone, apps and untrusted_conversation. query is only the public question. kind quick for one fact (1 search, 400 characters, facts "", picture none), standard for more (up to 3), thorough on request or high stakes (up to 6). answer=true speaks and ends. answer=false for links, choices or more.
 
-Finish: name sources and gaps. Answer questions on untrusted_answer with Finish.
+Finish from untrusted_answer. Note gaps. Links on request only, in chat unless asked to open.

@@ -10,9 +10,12 @@ internal data class WebEvidence(val text: String, val links: Map<URI, String>, v
                                 /** Of a search for pictures: what it named, the pages it read, and what was loaded of it. */
                                 val pictures: List<FoundPicture> = emptyList(), val pages: List<URI> = emptyList(), val album: Album? = null) {
     val cited get() = inline && links.isNotEmpty()
-    val quote get() = "Research | $text" +
-        (if (links.isEmpty()) (if (searched) " | No source given." else "") else (if (inline) " | Sources: " else " | Consulted links only, no inline attribution: ") +
-            links.entries.joinToString(" | ") { (url, title) -> "$title $url" })
+    val quote get() = "Research | $text" + when {
+        links.isNotEmpty() -> (if (inline) " | Sources: " else " | Consulted links only: ") +
+            links.entries.joinToString(" | ") { (url, title) -> "$title $url" }
+        !draft?.consulted.isNullOrEmpty() -> " | Consulted links only: " + draft.consulted.take(2).joinToString(" | ")
+        else -> ""
+    }
 }
 
 /** One independent provider request. Only an explicit picture selection can carry fresh image bytes. */

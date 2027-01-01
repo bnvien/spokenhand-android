@@ -190,7 +190,7 @@ internal class ChatDesk(private val phone: PhoneApp) : ChatTurns.Host {
         val private = context.privateRequest || files.isNotEmpty() || apart.isNotEmpty()
         return when (result.state) {
             AgentState.FINISH -> if (result.pictures.isNotEmpty()) shown(run, result, private) else {
-                val text = result.fullAnswer?.let { report?.card?.forChat() ?: it } ?: result.detail?.forChat() ?: result.summary
+                val text = result.fullAnswer ?: result.detail?.text ?: result.summary
                 ChatTurns.Outcome(ChatItem.Kind.ANSWER, text, result.spoken, result.fullAnswer != null, private)
             }
             AgentState.ASK -> ChatTurns.Outcome(ChatItem.Kind.ANSWER, result.summary, private = private)

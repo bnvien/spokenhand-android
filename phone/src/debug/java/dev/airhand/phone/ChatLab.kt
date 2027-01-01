@@ -343,6 +343,7 @@ internal object ChatLab {
                 following = listOf(Decision(Act.Finish("I’d take the Harlow Arc 5 from Nordlicht, 49 credits with delivery.", ""), "Answering")))
             "put" -> Decision(Act.PutInChat(NAMES), "Writing", following = listOf(stored))
             "whole" -> Decision(Act.PutInChat("", whole = true), "Writing", following = listOf(stored))
+            "atlas-link" -> say((view.research?.get("untrusted_links") as? List<*>)?.singleOrNull().toString())
             "redisplay" -> LineWire.decode("""{"steps":[{"note":"Showing the answer","effect":"NONE","act":{"op":"ShowAnswer"}}],"notes":""}""", view)
             "atlas" -> {
                 val end = Goodbye.mentioned(asked)

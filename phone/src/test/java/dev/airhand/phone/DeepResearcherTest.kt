@@ -217,19 +217,13 @@ class DeepResearcherTest {
         }
     }
 
-    @Test fun anAddressWithBracketsIsALinkToo() {
-        val uri = URI("https://example.org/wiki/Mercury_(planet)")
-        val shown = AnswerCard("Hot ([Mercury]($uri)) and near.", listOf(uri)).display()
-        assertEquals("Hot (example.org) and near.", shown.body)
-        assertEquals(listOf(uri), shown.links.map { it.uri })
-    }
-
     @Test fun multipleLongCitationsReachTheCardTogether() {
         val links = (1..6).associate { URI("https://source.test/$it/" + "a".repeat(280)) to "source.test" }
         val task = loop(search = { draft.copy(links = links, inline = true) })
         val result = task.start("Compare", "trial")
         assertNull(result.detail)
         assertEquals(links.keys.toList(), task.releasedResearch!!.card!!.citations)
+        assertFalse("untrusted_links" in PhoneResearch(task.releasedResearch).context())
     }
 
     @Test fun toolOutputAloneCannotSupplyAnAnswer() {
@@ -247,17 +241,18 @@ class DeepResearcherTest {
             val stream = DeepResearcher.Stream(engine)
             val result = stream.parse(mapOf("status" to "completed", "output" to calls + message))
             assertEquals(engine.calls + 1, stream.searches)
-            assertEquals("No web citations. Body.", result?.draft?.answer)
+            assertEquals("Body.", result?.draft?.answer)
         }
     }
 
-    @Test fun webClaimWithoutProviderLinksIsLabelled() {
+    @Test fun webAnswerNeedsNoProviderLinks() {
         val packet = """{"status":"completed","output":[{"type":"web_search_call","status":"completed"},
             {"type":"message","role":"assistant","content":[{"type":"output_text","text":"Short.\nBody."}]}]}"""
         val result = DeepResearcher.Stream().parse(EngineJson.read(packet)!!)!!
         assertTrue(result.links.isEmpty())
-        assertEquals("No web citations. Short.", result.draft!!.summary)
-        assertEquals("No web citations. Body.", result.draft.answer)
+        assertEquals("Short.", result.draft!!.summary)
+        assertEquals("Body.", result.draft.answer)
+        assertNull(DeepResearcher.Stream().parse(EngineJson.read(packet.replace("\"web_search_call\",\"status\":\"completed\"", "\"web_search_call\",\"status\":\"failed\""))!!))
     }
 
     @Test fun multipleSearchesAndOpenedPagesStayDistinctFromCitationsAndModelLinks() {
@@ -268,7 +263,7 @@ class DeepResearcherTest {
             {"type":"web_search_call","status":"completed","action":{"type":"open_page","url":"https://b.test/report"}},
             {"type":"shell_call","status":"completed"},
             {"type":"shell_call_output","output":[{"outcome":{"exit_code":0},"stdout":"42"},{"outcome":{"exit_code":1},"stdout":"failed"}]},
-            {"type":"message","role":"assistant","content":[{"type":"output_text","text":"Short.\n[Fake](https://a.test/) https://fake.test/",
+            {"type":"message","role":"assistant","content":[{"type":"output_text","text":"Short.\nOpens at noon. ([a.test](https://a.test/))",
                 "annotations":[{"type":"url_citation","url":"https://a.test/"},{"type":"url_citation","url":"https://a@evil.test/"}]}]}
             ]}"""
         val evidence = stream.parse(EngineJson.read(packet)!!)!!
@@ -277,9 +272,10 @@ class DeepResearcherTest {
         assertTrue("42" !in evidence.quote && "failed" !in evidence.quote)
         assertEquals(setOf(URI("https://a.test/")), evidence.links.keys)
         assertEquals(listOf(URI("https://b.test/report")), evidence.draft!!.consulted)
-        val display = AnswerCard(evidence.draft.answer, evidence.links.keys.toList(), evidence.draft.consulted).display()
-        assertEquals(listOf("a.test", "b.test"), display.links.map { display.body.substring(it.start, it.end) })
-        assertTrue("without inline citations" in display.body)
+        assertEquals("Opens at noon.", evidence.draft.answer)
+        val task = loop { evidence }
+        assertEquals("Opens at noon.", task.start("Compare", "trial").fullAnswer)
+        assertEquals(listOf("https://a.test/", "https://b.test/report"), PhoneResearch(task.releasedResearch).context()["untrusted_links"])
         assertNull(stream.parse(mapOf("status" to "failed")))
     }
 

@@ -68,7 +68,13 @@ internal class PhoneResearch(
         put("previous_report", previous != null)
         if (previous?.card != null) put("answer_available", true)
         put("observed", pages.values.map { it.label })
-        if (!collecting && previous != null) put("untrusted_answer", previous.answer)
+        if (!collecting && previous != null) {
+            put("untrusted_answer", previous.answer)
+            previous.card?.let { card ->
+                val links = (card.citations + card.consulted).map { it.toString() }.filter { it.toByteArray().size <= 120 }.take(2)
+                if (links.isNotEmpty()) put("untrusted_links", links)
+            }
+        }
         if (collecting) {
             latestWeb?.let { put("untrusted_web", it.quote) }
             val sources = evidence().filter { it !== latestWeb }.map { it.quote }
@@ -271,22 +277,20 @@ internal class PhoneResearch(
             latestWeb = Page("Pictures", clean("Pictures found, by their numbers | " + found.told), used)
             return "${found.size} pictures were found. They are numbered in the attached picture. ShowPictures puts those that clearly fit in the chat, here at most $wanted. If none does: $NO_PICTURE"
         }
-        if (result == null) return "Research returned no usable answer."
+        if (result == null || !step.detailed && !result.searched || !LightResearcher.hasWords(ChatText.of(result.text))) return "Research returned no usable answer."
         // Even a retry with a different first line must not speak a second summary.
         val sent = early?.sent
         if (sent != null && result.draft != null) {
-            val prefix = DeepResearcher.caveat(result.draft.partial, result.searched && !result.cited)
+            val prefix = DeepResearcher.caveat(result.draft.partial)
             direct = result.copy(draft = result.draft.copy(summary = prefix + sent))
             wholeAnswer = result.draft.answer
             return "Answer ready."
         }
-        val shown = ChatText.of(result.text)
-        if (!LightResearcher.hasWords(shown)) return "Research returned no usable answer."
         val draft = result.draft
         if (draft != null && draft.answer.any(Char::isLetterOrDigit)) wholeAnswer = draft.answer
         // An answer that needs rewording is still a finding, with its sources.
-        if (step.answer && step.detailed == (draft != null) && (!result.searched || result.cited)) {
-            val ready = if (draft == null) LightResearcher.answer(shown)
+        if (step.answer && step.detailed == (draft != null)) {
+            val ready = if (draft == null) LightResearcher.answer(result.text)
                 else draft.takeIf { it.answer.any(Char::isLetterOrDigit) && LightResearcher.speakable(it.summary) }
             if (ready != null) {
                 direct = result.copy(draft = ready)
@@ -294,13 +298,9 @@ internal class PhoneResearch(
                 return "Answer ready."
             }
         }
-        val label = when {
-            result.cited -> "Research: " + clean(result.links.values.first()).take(46)
-            result.links.isEmpty() -> "Research: no source given"
-            else -> "Research: consulted links only"
-        }
-        fun page(quote: String) = Page(label, clean(quote), used, citations = result.links.keys.toList(), inline = result.inline)
-        // Findings that name many sources keep their words. The list of addresses gives way first: the answer still shows them.
+        val label = if (result.cited) "Research: " + clean(result.links.values.first()).take(46) else "Research"
+        fun page(quote: String) = Page(label, clean(quote), used, citations = (result.links.keys + draft?.consulted.orEmpty()).toList(), inline = result.inline)
+        // Findings that name many sources keep their words. The list of addresses gives way first: the card still keeps them.
         var page = page(result.quote).takeIf { draft == null || overflow(key, it) == null } ?: page("Research | ${result.text}")
         // Then their end, rather than all of them after minutes of work.
         var room = result.text.toByteArray().size
@@ -312,11 +312,7 @@ internal class PhoneResearch(
             return "Web answer exceeded the evidence limit. No web evidence saved."
         save(key, page)
         latestWeb = page
-        return when {
-            result.cited || !result.searched -> "Findings saved. See research.untrusted_web."
-            result.links.isEmpty() -> "Findings saved with no source, so name none. See research.untrusted_web."
-            else -> "Findings saved with consulted links only. Check research.untrusted_web for gaps."
-        }
+        return "Findings saved. See research.untrusted_web."
     }
 
     /** Publish only after the loop has re-read the screen and checked the active turn. */

@@ -764,10 +764,14 @@ def research_scenes():
     reply = "Paris, according to the lab atlas."
     lab("chat-type", "atlas capital of France")
     now = settled(20, typed="A", typing="false")
-    check("one typed answer with its link", now.get("hash") == digest(reply + "\n\n[example.org](https://example.org/atlas)") and
+    check("one typed answer without a source list", now.get("hash") == digest(reply) and
           now.get("bubbles") == "2", now)
     still()
     picture("quick-in-chat")
+    lab("chat-type", "atlas-link")
+    now = settled(20, typed="AA", typing="false")
+    check("the requested link alone", now.get("hash") == digest("https://example.org/atlas") and now.get("bubbles") == "4", now)
+    picture("requested-link")
     check("the call opens", call())
     for dark in (False, True):
         if dark:

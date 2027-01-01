@@ -34,12 +34,12 @@ class HostedSearchTest {
         for ((old, replacement) in listOf("completed" to "incomplete", "web_search_call" to "other",
                 "Eight hours." to " ")) assertNull(read(snippet.replace(old, replacement)))
         assertNull("A search that never completed", read(snippet.replace("\"web_search_call\",\"status\":\"completed\"", "\"web_search_call\",\"status\":\"failed\"")))
-        // No link, or none that can be shown: the answer stays and says that it has no source.
+        // No link, or none that can be shown: the answer stays.
         for ((old, replacement) in listOf("url_citation" to "other", "https://" to "file://", "https://" to "https://user@")) {
             val status = mutableListOf<HostedSearch.Result>()
             val answer = checkNotNull(LightResearcher.evidence(checkNotNull(EngineJson.read(snippet.replace(old, replacement)))) { status += it })
             assertEquals("Eight hours." to emptyMap<java.net.URI, String>(), answer.text to answer.links)
-            assertEquals("Research | Eight hours. | No source given.", answer.quote)
+            assertEquals("Research | Eight hours.", answer.quote)
             assertEquals(listOf(HostedSearch.Result.NO_LINKS), status)
         }
     }
@@ -96,7 +96,7 @@ class HostedSearchTest {
         val part = """{"type":"output_text","text":"Unknown. https://fake.example"}"""
         val answer = checkNotNull(LightResearcher.evidence(response(part)))
         assertFalse(answer.inline)
-        assertTrue("no inline attribution" in answer.quote)
+        assertTrue("Consulted links only" in answer.quote)
         assertEquals(listOf("consulted.example"), answer.links.keys.map { it.host })
         assertNull(LightResearcher.evidence(response(part, "searching")))
         assertNull(LightResearcher.evidence(response(part.replace("Unknown.", "x".repeat(1600)))))

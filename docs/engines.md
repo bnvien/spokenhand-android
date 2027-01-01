@@ -14,7 +14,9 @@ The planner comes from OpenAI or Anthropic; hearing is Android's own on-device r
 
 ## How long a lookup can take
 
-The planner chooses a search budget and who should use the result in one `Research` step. With `answer=true`, a supported answer goes straight to the voice or chat. With `answer=false`, the findings come back to the planner for another step, a choice or a final goodbye. A failed search, an empty answer or a web result without citations also goes back while there is time. A calculation can stand on its own. Once the voice has started a summary, it gives only any remaining warning about a partial answer, missing sources or a failure. The planner does not answer again.
+The planner chooses a search budget and who should use the result in one `Research` step. With `answer=true`, a supported answer goes straight to the voice or chat. With `answer=false`, the findings come back to the planner for another step, a choice or a final goodbye. A failed search or an empty answer goes back while there is time. A calculation can stand on its own. A web answer needs no citations. Once the voice has started a summary, it reports only a partial answer or a failure. The planner does not answer again.
+
+The chat and answer card leave out citations. The planner gets up to two short web addresses alongside the last answer for follow-ups. In a call it can put a requested link in the chat or open it with Android. In a typed conversation it can reply with the link. If it lacks the address, it can search again.
 
 The planner asks for one search for a quick fact, up to three for standard research and up to six for thorough research. It chooses thorough research when asked or when a mistake could be costly. The researcher gets the limit in words. A key also sends the provider’s tool limit. A ChatGPT subscription leaves that parameter out, so the model can go over the limit. A usable answer still counts.
 

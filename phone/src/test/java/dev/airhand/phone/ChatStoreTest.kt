@@ -135,6 +135,14 @@ class ChatStoreTest {
         assertTrue(mark.key in forgotten)
     }
 
+    @Test fun aSavedResearchAnswerKeepsItsOriginalLinks() {
+        val old = item("Noon.\n\n[example.org](https://example.org/hours)", ChatItem.Kind.ANSWER)
+        assertTrue(chat.add(old))
+        val saved = checkNotNull(process().second.item(old.key))
+        assertEquals(old.text, saved.text)
+        assertEquals("https://example.org/hours", ChatText.of(saved.text).links.single().second)
+    }
+
     @Test fun anAnswerRemembersTheMessagesItTookIn() {
         val answer = item("Both", ChatItem.Kind.ANSWER, to = ChatItem.fresh()).copy(also = listOf(ChatItem.fresh(), ChatItem.fresh()))
         assertEquals(answer, ChatItem.read(answer.write()))

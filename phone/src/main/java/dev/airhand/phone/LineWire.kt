@@ -124,7 +124,7 @@ internal object LineWire {
 
     /** What the researchers found, and whether an earlier researched answer is there. Null when there is nothing. */
     fun research(view: ScreenView): Map<String, Any?>? = view.research?.filterKeys { it in RESEARCH }?.takeIf { it.isNotEmpty() }
-    private val RESEARCH = setOf("untrusted_web", "untrusted_sources", "untrusted_answer", "answer_available")
+    private val RESEARCH = setOf("untrusted_web", "untrusted_sources", "untrusted_answer", "untrusted_links", "answer_available")
 
     /** How many steps before the newest a new conversation is told about. */
     const val OLDER = 40

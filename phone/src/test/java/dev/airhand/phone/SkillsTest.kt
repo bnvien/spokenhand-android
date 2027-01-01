@@ -126,7 +126,7 @@ class SkillsTest {
      * beside the version before it, on Claude Sonnet 5.6 alone. Not tried: the words for all skills ahead. */
     @Test fun theTextsAreTheOnesThatWereTried() {
         val all = Skills.all.joinToString("\n") { "${it.needed}\n${it.text}" } + Skills.Way.entries.joinToString("\n") { Skills.way = it; Skills.now().menu }
-        assertEquals("030a4f4f2e21e093ebac1afb1230e1ff185d29615a804054c24ebcab83c0b4b0", MessageDigest.getInstance("SHA-256").digest(all.toByteArray()).joinToString("") { "%02x".format(it) })
+        assertEquals("717aadda1f57cf93e67b1debba64858462680ee0d7dafce978b53d61eb40192b", MessageDigest.getInstance("SHA-256").digest(all.toByteArray()).joinToString("") { "%02x".format(it) })
     }
 
     // ---- On the line

@@ -1477,7 +1477,7 @@ internal class FasterPlannerProbe(private val host: Instrumentation, private val
         shop("the research fails and the store is still tried", listOf(ask("Desk lamps for reading"), answer(store("Looking in the store")), answer(told("Only the store was looked at."))),
             search = { step, _, _ -> asks += step.query; throw java.io.IOException("lost") }) {
             say("Find me a good desk lamp for reading in Lab Bazaar"); ended(60_000)
-            expect("it was told", "couldn" in words(1), words(1).take(300))
+            expect("it was told", "Research failed." in words(1), words(1).take(300))
             expect("and went on", state() == "FINISH" && acts().any { it.startsWith("OpenApp") }, "${state()} ${acts()}")
         }
         shop("the list with its filters, one page", listOf(answer(store("Opening the store")), answer(search("fan")), answer(tap("Filters")),
