@@ -2,6 +2,10 @@
 
 Newest first.
 
+## Unreleased
+
+- When updating several apps at once, SpokenHand announces the number of apps without reading every name.
+
 ## 4.24.3 — December 31, 2026
 
 When announcing who will receive a message, SpokenHand leaves out old messages that have scrolled behind the chat title.
