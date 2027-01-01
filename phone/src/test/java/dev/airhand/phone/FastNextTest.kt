@@ -20,6 +20,9 @@ class FastNextTest {
         var photo = 1
         var window = "shop#1"
         var between = false
+        /** All photos carry the same words. What tells them apart is the picture, or nothing at the last one. */
+        var alike = false
+        var turns = true
         var id = 0L
         val acts = java.util.concurrent.CopyOnWriteArrayList<Act>()
         var during: () -> Unit = {}
@@ -27,6 +30,7 @@ class FastNextTest {
         override fun apps() = listOf("Shop", "Clock")
         override fun observe(): ScreenView { looking(); return view() }
         fun view(): ScreenView {
+            val photo = if (alike) 0 else photo
             val photos = if (between) listOf(ScreenItem(2, "Button", "Photo $photo", tappable = true, area = listOf(0, 200, 400, 600)),
                 ScreenItem(3, "Button", "Photo ${photo + 1}", tappable = true, area = listOf(400, 200, 1000, 600)))
                 else listOf(ScreenItem(2, "Button", "Photo $photo", tappable = true, area = listOf(0, 200, 1000, 600)))
@@ -42,7 +46,7 @@ class FastNextTest {
                 is Act.Tap -> window = "shop#2"
                 else -> Unit
             }
-            return Done.Changed(view())
+            return if (!alike) Done.Changed(view()) else if (turns) Done.Changed(view(), turned = true) else Done.Unchanged(view())
         }
         val swipes get() = acts.count { it is Act.Scroll }
     }
@@ -90,6 +94,24 @@ class FastNextTest {
         assertEquals(AgentState.FINISH, result.state)
         assertTrue(result.quiet)
         assertEquals(1 to 1, asked.get() to hands.swipes)
+    }
+
+    @Test fun aPhotoWithTheSameWordsCountsAndIsRepeated() {
+        hands.alike = true
+        assertEquals(AgentState.FINISH, first().state)
+        for (n in 2..4) assertEquals(AgentState.FINISH, loop(planner { _, permit -> hang(permit) }, fresh(), router { _, _ -> Intent.REPEAT }).run("Next", "run $n").state)
+        assertEquals("The planner was asked for the first one alone", 4, hands.swipes)
+        // At the last photo it is the planner's again, which is told that nothing came.
+        hands.turns = false
+        val end = loop(planner { _, _ -> Decision(Act.GiveUp("The last one"), "Done") }, fresh(), router { _, _ -> Intent.REPEAT }).run("Next", "last")
+        assertEquals(AgentState.GIVEUP, end.state)
+    }
+
+    @Test fun thePlannerHearsThatSuchAPhotoCame() {
+        hands.alike = true
+        loop(planner { n, _ -> if (n < 4) swipe else told }, router = router { _, _ -> Intent.UNCLEAR }).run("Show me the fifth photo", "one")
+        assertEquals(4, notes.size)
+        for (note in notes) assertTrue(note, "changed" in note && "same" !in note && "Screen seen" !in note)
     }
 
     @Test fun aPhotoBetweenTwoIsNotAccepted() {

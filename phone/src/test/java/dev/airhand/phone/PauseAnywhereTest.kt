@@ -100,6 +100,27 @@ class PauseAnywhereTest {
         assertTrue(run.pasts.single(), LocalMoves.PLAYS in run.pasts.single())
     }
 
+    @Test fun whatThePlannerSaysAfterAPauseComesOnlyWhenThePlayerConfirmedIt() {
+        for (confirmed in listOf(true, false)) {
+            val results = mutableListOf<List<String>>()
+            val phone = object : Hands, Brain {
+                override val info = EngineInfo(Part.BRAIN, "fake", "Fake", runs = Runs.PHONE)
+                override fun apps() = listOf("Clock", "Tunes")
+                override fun observe() = home
+                override fun perform(act: Act, view: ScreenView) =
+                    if (confirmed) Done.Unchanged(view, ForegroundPlayer.PAUSED) else Done.Refused(ForegroundPlayer.UNSURE)
+                override fun next(goal: String, view: ScreenView, history: List<Turn>, apps: List<String>, permit: AccessWindow, run: String): Decision {
+                    results += history.map { it.result }
+                    return if (results.size == 1) Decision(key, "Pausing", Effect.CHANGE, following = listOf(Decision(Act.Finish("The harbor film rests.", ""), "Done")))
+                        else Decision(Act.Finish("I could not tell.", ""), "Done")
+                }
+            }
+            val result = AgentLoop(phone, phone, AccessWindow.agent({ 1L }) { true }).start("Let the harbor film rest and tell me", "one")
+            assertEquals(if (confirmed) "The harbor film rests." else "I could not tell.", result.summary)
+            if (!confirmed) assertTrue(results.last().toString(), ForegroundPlayer.UNSURE in results.last().single())
+        }
+    }
+
     @Test fun noKeyWithoutSoundAndNoneForPlay() {
         // Such as a running stopwatch. "Paused." would be untrue.
         for (words in listOf("Pause it", "Pause the music")) Run(sounds = false).let { run ->

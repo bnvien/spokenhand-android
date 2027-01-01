@@ -98,7 +98,7 @@ class LogPrivacyTest {
             // Which conditions of [LaunchCheck.miss] or [LaunchCheck.home] a read failed: eleven fixed words, pinned in LaunchCheckTest.reasonsAreFixedWords.
             "why", "SystemClock.uptimeMillis() - started|aborted",
             // Direct requests and controls: the control's fixed name, refusal codes, counts and yes/no only.
-            "act.control.wire|ok", "refusal.code|check|act.extras.size|act.screen", "refused.refusal.code|refused.check|request.extras.size|request.screen", "read.access.ordinal|read.notices.size", "done", "act.extras.size|act.screen|prepared.chooser|prepared.missing.isNotEmpty()",
+            "act.control.wire|ok", "act.control.wire|ok", "refusal.code|check|act.extras.size|act.screen", "refused.refusal.code|refused.check|request.extras.size|request.screen", "read.access.ordinal|read.notices.size", "done", "act.extras.size|act.screen|prepared.chooser|prepared.missing.isNotEmpty()",
             "!aborted|elapsed", "now - started|remaining", "SystemClock.uptimeMillis() - started|!aborted",
             // Whether a chosen option's other values came, and the wait.
             "it != null|SystemClock.uptimeMillis() - start",

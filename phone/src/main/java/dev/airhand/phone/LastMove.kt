@@ -28,6 +28,8 @@ internal class LastMove {
     private val repeats = mutableSetOf<String>()
 
     @Synchronized fun get() = kept?.move
+    /** The colour grid of the page after it, for [ZoomGesture.changed]. */
+    val shown: FrameStamp? @Synchronized get() = kept?.page?.frame
 
     /** Before anything else is done on the screen. */
     @Synchronized fun starting() { kept?.let { earlier = it }; kept = null }
@@ -43,7 +45,7 @@ internal class LastMove {
         val same = last != null && last.move.act.unnumbered() == act.unnumbered() && together(last.page, after) &&
             (last.list == null) == (list == null) && (list == null || sameList(checkNotNull(last.list), list))
         if (!same) repeats.clear()
-        kept = Made(Kept(act, if (again && last != null) last.move.words else words, run, quiet), list, after.copy(image = null, frame = null))
+        kept = Made(Kept(act, if (again && last != null) last.move.words else words, run, quiet), list, after.copy(image = null))
     }
 
     /** The request of [run] ended. [quiet]: without anything to say. [again]: what the planner said would ask for it once more. */

@@ -1098,6 +1098,8 @@ internal class PhoneHands(
 
     /** When an app last said that something of it scrolled. */
     @Volatile private var scrolledAt = 0L
+    /** The last scroll was a sideways one by the list's own action. */
+    private var paged = false
 
     internal fun event(now: Long, window: Boolean = false, type: Int = 0) {
         if (type == AccessibilityEvent.TYPE_VIEW_SCROLLED) scrolledAt = now
@@ -1847,6 +1849,7 @@ internal class PhoneHands(
             }
             is Act.Scroll -> {
                 began = null
+                paged = false
                 if (act.far) return toEnd(act, view, before)
                 val found = act.ref?.let(target)?.takeIf { it.first.scrollable && it.first.enabled }
                 val sources = before.summary.sources
@@ -1986,6 +1989,15 @@ internal class PhoneHands(
             is Act.Control -> {
                 var report = ""
                 var made = false
+                if (act.control == SystemControl.MEDIA && PlaybackAccess.enabled(service)) ForegroundPlayer.step(act, fresh.app,
+                    { PlaybackAccess.sessions(service, fresh.app) },
+                    { send -> dispatch { service.rootInActiveWindow?.packageName?.toString() == fresh.app && send() } },
+                    { available() && !pause.paused && requestCurrent() }, SystemClock::sleep)?.let { told ->
+                    val ok = told != ForegroundPlayer.UNSURE
+                    TimingLog.i("AirhandHands", "Control ${act.control.wire} ok=$ok")
+                    // Refused: what was planned after it, such as saying that it is paused, does not follow.
+                    return if (ok) Done.Unchanged(fresh, told) else Done.Refused(told)
+                }
                 val ok = dispatch { direct.control(act).let { report = it.words; made = it.made; it.done } }
                 if (report.isEmpty()) return Done.Refused(DirectRequest.refused(DirectRequest.Refusal.STOPPED), untouched = true)
                 TimingLog.i("AirhandHands", "Control ${act.control.wire} ok=$ok")
@@ -2059,6 +2071,13 @@ internal class PhoneHands(
                 frames.await(target, earliest, SystemClock.uptimeMillis() + TaskFrames.WAIT_LIMIT)
                     ?.takeIf { it.local() != null && it.stamp.at > lastEvent }?.stamp
             }) return Done.Changed(result.view, "Zoomed ${act.direction.name.lowercase()}. The picture changed and settled. Do not repeat to verify it.")
+        // The next photo can carry the same words. The list's own page action turned it, its app said that it scrolled, which a video or a wheel
+        // does not, and the picture that came with the page at rest is another one. Nothing more is waited for. A finger can leave two photos side by side.
+        if (act is Act.Scroll && paged && scrolledAt >= actStarted) when (result) {
+            is Done.Changed -> result.view
+            is Done.Unchanged -> result.view
+            is Done.Refused -> null
+        }?.takeIf { ZoomGesture.changed(view, it, null) }?.let { return Done.Changed(it, turned = true) }
         return result
     }
 
@@ -2179,7 +2198,8 @@ internal class PhoneHands(
         if (Pictures.allowed) {
             frames.afterInput(actedAt)
             // So the look after it can tell a window still closing from a screen that did not react ([settledLook]).
-            beforeAction = ScreenReader.signature(before.summary.view)
+            // A page that said that it turned did react.
+            beforeAction = if (act is Act.Scroll && paged && scrolledAt >= actStarted) null else ScreenReader.signature(before.summary.view)
             launchedFrom = before.summary.view.app.takeIf { act is Act.OpenApp || act is Act.OpenSettings }
         } else {
             beforeAction = last?.summary?.view?.let(ScreenReader::signature)
@@ -2813,6 +2833,7 @@ internal class PhoneHands(
 
     /** How a sideways step was carried out: fixed words, a length and a time only. */
     private fun sidewaysLog(method: String, why: String) {
+        paged = method == "action"
         val finger = method == "finger" && touched
         val used = if (method == "finger" && !touched) "none" else method
         TimingLog.i("AirhandHands", "Sideways method=$used why=$why length=${if (finger) strokeLength else 0} ms=${if (finger) strokeMs else 0}")

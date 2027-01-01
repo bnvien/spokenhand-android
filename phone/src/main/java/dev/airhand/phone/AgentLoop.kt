@@ -928,12 +928,16 @@ internal class AgentLoop(
     /** [act] as the first step would only open that app once more, which could throw away the page it shows. */
     private fun stands(active: Request, act: Act, view: ScreenView) = !acted && act is Act.OpenApp && ahead(active, act.name, view)
 
+    /** The last step turned the page to one with the same words ([Done.Changed.turned]). */
+    private var turned = false
+
     /**
      * The screen after [act], which ran on [view], once the phone itself can tell that the step did what it was meant to. Null when
      * it cannot. Only these steps qualify: what a tap, Back, a typed text or an opened page should lead to only the planner knows.
      * [words]: what the planner said of the step.
      */
     private fun proved(active: Request, act: Act, view: ScreenView, words: List<String>): ScreenView? = when {
+        act is Act.Scroll && turned -> look(quick = true)
         act is Act.Scroll || act is Act.ScrollBy -> look(quick = true)?.let { standing(active, act, view, it, words) }
         act == Act.Home || act is Act.OpenApp -> arrived(active, act)
         else -> null
@@ -1219,6 +1223,8 @@ internal class AgentLoop(
             val repeat = repeating
             repeating = null
             val again = repeat?.let { actions.moves.on(view) }
+            // A quick look has no picture. The one after the last move shows what this one starts from.
+            if (again is Act.Scroll && view.frame == null) actions.moves.shown?.let { view = view.copy(frame = it) }
             if (repeat != null && again == null) {
                 // Not surely the same page any more: the planner decides, with the words.
                 onEvent("repeat=planner")
@@ -1932,7 +1938,7 @@ internal class AgentLoop(
                 if (!permit.active()) return stopped()
                 fun moved(done: Done, from: ScreenView) = done is Done.Changed && done.view.app == from.app &&
                     done.view.window == from.window && done.view.dialog == from.dialog && !done.view.unreadable &&
-                    done.view.items != from.items
+                    (done.turned || done.view.items != from.items)
                 val scrolled = "Scrolled ${act.direction.name.lowercase()}."
                 if (moved(result, view)) {
                     if (!closing(active)) continue
@@ -1962,7 +1968,7 @@ internal class AgentLoop(
             }
             if (repeat != null && result !is Done.Refused) {
                 if (!permit.active()) return stopped()
-                val stands = result is Done.Changed && (act is Act.Zoom || standing(active, act, view, result.view, repeat.move?.words.orEmpty()) != null)
+                val stands = result is Done.Changed && (act is Act.Zoom || result.turned || standing(active, act, view, result.view, repeat.move?.words.orEmpty()) != null)
                 if (!permit.active()) return stopped()
                 onEvent("repeat=made whole=$stands")
                 if (repeat.ends && stands) {
@@ -1977,6 +1983,8 @@ internal class AgentLoop(
             }
             if (act is Act.Scroll || act is Act.ScrollBy || act is Act.Place) swiped = true
             ran = act to view
+            turned = result is Done.Changed && result.turned
+            if (turned) visits.remove(key)
             led = result !is Done.Refused && leads(act)
             // The last step before the ending is checked with it. One before that is checked now, while its screen is there.
             if (result !is Done.Refused && !unproved && (planned.lastOrNull()?.act as? Act.Finish)?.evidence?.isBlank() == true)
@@ -2022,7 +2030,7 @@ internal class AgentLoop(
             val levelled = act is Act.Tap && act.level != null
             val unchangedTap = act is Act.Tap && !levelled && decision.effect != Effect.COMMIT &&
                 (result is Done.Unchanged || result is Done.Changed && !TapDispatch.changedNear(act.ref, view, after))
-            val changed = !unchangedTap && after.key() != key
+            val changed = turned || !unchangedTap && after.key() != key
             // A trailing Finish gets its own settled observation. Only further actions depend on
             // the previous layout staying put. A named step finds its target on the new screen.
             if (planned.isNotEmpty() && (result is Done.Refused ||
