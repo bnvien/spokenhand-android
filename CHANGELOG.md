@@ -2,7 +2,7 @@
 
 Newest first.
 
-## Unreleased
+## 4.28.1 — January 1, 2027
 
 - "Scroll all the way up" goes on until the top, also on a very long page. Before, it gave up after ten seconds. It is faster too, and if something stops it earlier, SpokenHand says plainly that it has stopped.
 - Scrolling up or down works at once in apps that report a page and its feed as two lists of the same size.
