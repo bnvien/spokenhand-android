@@ -688,6 +688,36 @@ class FasterPlannerLoopTest {
         }
     }
 
+    @Test fun findingsThatNeedRewordingKeepTheirSource() {
+        val words = "Tower height is 330 metres."
+        for (kind in ResearchKind.entries) {
+            val quick = kind == ResearchKind.QUICK
+            val examples = if (quick) listOf(words.padEnd(401, 'x'), "$words https://example.org/tower",
+                "$words [Tower](https://bad_host/tower)", "$words \u202eTower", "$words [Tower](other:page)")
+            else listOf(null, " ", "?", "See https://example.org/tower")
+            for (example in examples) {
+                val planner = Planner(lookup(kind, true), answer(finish("Reworded.", "x")))
+                val (loop, result) = researched(planner, PhoneResearch(search = { _, _, _ ->
+                    if (quick) fact.copy(text = checkNotNull(example))
+                    else fact.copy(text = words, draft = example?.let { DeepResearcherDraft(it, words, false) })
+                }))
+                assertEquals("$kind $example", "Reworded.", result.spoken)
+                val finding = LineWire.research(planner.asked.last())?.get("untrusted_web").toString()
+                assertTrue(finding, words in finding && "https://example.org/tower" in finding)
+                assertEquals(fact.links.keys.toList(), loop.releasedResearch?.card?.citations)
+            }
+        }
+    }
+
+    @Test fun anEmptyReplyOrCitationAloneOffersNoFindings() {
+        for (text in listOf(" ", "?", "([Tower](https://example.org/tower))", "https://example.org/tower")) {
+            val planner = Planner(lookup(ResearchKind.QUICK, true), answer(finish("Try again.", "x")))
+            val (_, result) = researched(planner, PhoneResearch(search = { _, _, _ -> fact.copy(text = text) }))
+            assertEquals("Try again.", result.spoken)
+            assertNull(LineWire.research(planner.asked.last())?.get("untrusted_web"))
+        }
+    }
+
     @Test fun everyKindReturnsFailuresAndUnusableSearchesToThePlanner() {
         for (kind in ResearchKind.entries) for (direct in listOf(true, false)) {
             val draft = if (kind == ResearchKind.QUICK) null else DeepResearcherDraft(fact.text, fact.text, false)

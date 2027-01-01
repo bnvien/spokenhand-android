@@ -257,19 +257,20 @@ internal class PhoneResearch(
             latestWeb = Page("Pictures", clean("Pictures found, by their numbers | " + found.told), used)
             return "${found.size} pictures were found. They are numbered in the attached picture. ShowPictures puts those that clearly fit in the chat, here at most $wanted. If none does: $NO_PICTURE"
         }
-        if (result == null || result.text.none(Char::isLetterOrDigit) || step.detailed != (result.draft != null))
-            return "Research returned no usable answer."
+        if (result == null) return "Research returned no usable answer."
+        val shown = ChatText.of(result.text)
+        if (!LightResearcher.hasWords(shown)) return "Research returned no usable answer."
         val draft = result.draft
-        if (draft != null) {
-            if (draft.summary.none(Char::isLetterOrDigit) || draft.answer.none(Char::isLetterOrDigit)) return "Research returned no usable answer."
-            wholeAnswer = draft.answer
-        }
-        // Only a supported answer can end the request. Keep other findings for the planner.
-        if (step.answer && (!result.searched || result.cited)) {
-            val ready = draft ?: LightResearcher.answer(result.text) ?: return "Research returned no usable answer."
-            direct = result.copy(draft = ready)
-            wholeAnswer = ready.answer
-            return "Answer ready."
+        if (draft != null && draft.answer.any(Char::isLetterOrDigit)) wholeAnswer = draft.answer
+        // An answer that needs rewording is still a finding, with its sources.
+        if (step.answer && step.detailed == (draft != null) && (!result.searched || result.cited)) {
+            val ready = if (draft == null) LightResearcher.answer(shown)
+                else draft.takeIf { it.answer.any(Char::isLetterOrDigit) && LightResearcher.speakable(it.summary) }
+            if (ready != null) {
+                direct = result.copy(draft = ready)
+                wholeAnswer = ready.answer
+                return "Answer ready."
+            }
         }
         val label = when {
             result.cited -> "Research: " + clean(result.links.values.first()).take(46)

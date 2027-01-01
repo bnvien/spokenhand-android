@@ -11,11 +11,19 @@ Answer first in one or two plain spoken English sentences under 400 characters, 
 Name the source and cite it inline. No lists or web addresses. Say briefly what is uncertain.
 If no answer is supported, return only a question mark. Never take actions, sign in or submit personal details."""
 
-    /** Keep the names in inline links. Only the provider's citations go on the card. */
-    fun answer(text: String): DeepResearcherDraft? {
-        val shown = ChatText.of(text)
-        // A citation alone has no answer. Drop address labels, but keep a source named in a sentence.
-        if (shown.text.indices.none { i -> shown.text[i].isLetterOrDigit() && shown.links.none { i in it.first } }) return null
+    /** A bare address or citation is not a finding. */
+    fun hasWords(shown: ChatText.Shown): Boolean {
+        val text = StringBuilder(shown.text)
+        for ((range, _) in shown.links.asReversed()) text.delete(range.first, range.last + 1)
+        return address.replace(text, "").any(Char::isLetterOrDigit)
+    }
+
+    private val address = Regex("""(?i)(?:https?://|www\.)\S+""")
+    fun speakable(text: String) = text.any(Char::isLetterOrDigit) && text.none(LocalDraft::unsafeCharacter) &&
+        "://" !in text && "www." !in text.lowercase() && "](" !in text
+
+    /** Drop address labels, but keep a source named in a sentence. */
+    fun answer(shown: ChatText.Shown): DeepResearcherDraft? {
         val words = StringBuilder(shown.text)
         for ((range, url) in shown.links.asReversed()) {
             val host = HostedSearch.link(url)?.host ?: return null
@@ -23,7 +31,7 @@ If no answer is supported, return only a question mark. Never take actions, sign
                 words.delete(range.first, range.last + 1)
         }
         val spoken = AgentWire.display(words.toString().replace("()", ""))
-        if (spoken.any(LocalDraft::unsafeCharacter) || "://" in spoken || "www." in spoken || spoken.length > 400) return null
+        if (!speakable(spoken) || spoken.length > 400) return null
         return DeepResearcherDraft(spoken, spoken, false)
     }
 

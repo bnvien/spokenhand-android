@@ -69,12 +69,12 @@ class LightResearcherTest {
 
     @Test fun anAddressOrACitationAloneIsNotAnAnswer() {
         for (text in listOf("https://example.org/a", "([example.org](https://example.org/a))", "a".repeat(401)))
-            assertNull(LightResearcher.answer(text))
+            assertNull(LightResearcher.answer(ChatText.of(text)))
     }
 
     @Test fun speakSourceNamesWithoutReadingOutTheAddressOfACitation() {
         val fact = "It lasts eight hours, says [Ash](https://example.org/a)."
-        val draft = LightResearcher.answer("$fact ([example.org](https://www.example.org/b))")
+        val draft = LightResearcher.answer(ChatText.of("$fact ([example.org](https://www.example.org/b))"))
         assertEquals("It lasts eight hours, says Ash.", draft?.summary)
     }
 
