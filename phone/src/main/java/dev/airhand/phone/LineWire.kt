@@ -223,6 +223,23 @@ internal object LineWire {
         return known && (fresh.all(set::stands) || step["effect"] == "NONE" && op in Skills.ALONG)
     }
 
+    /** Reserve the address for exactly one lookup and its call. The ordinary parser rejects it, even in a streamed first step.
+     * Check the call with the address empty. Only the result of this lookup can supply it. */
+    private fun contactCall(given: List<Map<*, *>>, shown: ScreenView): Decision? {
+        val index = given.indexOfFirst {
+            val uri = (it["act"] as? Map<*, *>)?.get("uri") as? String
+            uri?.trim().equals(DirectRequest.CONTACT, ignoreCase = true)
+        }
+        if (index < 0) return null
+        ensure(index == 1 && given.size == 2 && (given.first()["act"] as? Map<*, *>)?.get("op") == "FindContact", Reason.BATCH)
+        val call = given.last()
+        val fields = call["act"] as Map<*, *>
+        val decision = step(call + ("act" to fields + ("uri" to "")), shown).plainDecision()
+        val request = decision.act as? Act.Request ?: throw Unusable(Reason.FORM)
+        ensure(DirectRequest.isCall(request) && request.extras.isEmpty() && request.mime.isEmpty(), Reason.FORM)
+        return decision
+    }
+
     private fun read(text: String, shown: ScreenView, pictured: Boolean, final: Boolean, open: Set<Skill>, left: Int, set: SkillSet): Answer {
         val answer = runCatching { EngineJson.read(text, strict = true) }.getOrNull() ?: throw Unusable(Reason.JSON)
         require(answer.keys - "skills" == setOf("steps", "notes"))
@@ -232,10 +249,12 @@ internal object LineWire {
         val raw = given.takeWhile { allowed(it, open, opens, set) }.toMutableList()
         val lacks = given.getOrNull(raw.size)?.let { Skills.of((it["act"] as? Map<*, *>)?.get("op")) }?.takeIf { it !in open && it !in opens && !set.stands(it) }
         val notes = requireNotNull(answer["notes"] as? String).take(1_000)
+        val call = contactCall(given, shown)?.takeIf { raw.size == 2 }
         if (raw.isEmpty()) {
             if (opens.isEmpty() && lacks == null) throw Unusable(Reason.STEPS)
             return Answer(null, opens, lacks, notes)
         }
+        if (call != null) raw.removeAt(1)
         fun checked(i: Int, whole: Map<*, *>): DescribedStep {
             silent(whole, shown, final).also { raw[i] = it }.let { part -> (part["act"] as? Map<*, *>)?.let { act ->
             // A step the phone checks itself and its ending in one answer, so no text is named ([AgentLoop.proved]). An ending to be
@@ -280,7 +299,8 @@ internal object LineWire {
                 if (i == 0) bind(step, shown) else if (step.op == "Finish") step.plainDecision() else later(step.copy(app = expected))
             }
         }
-        return Answer(bound.first().copy(following = bound.drop(1), notes = notes), opens, lacks, notes, steps.mapNotNull { Skills.of(it.op) }, flaw?.reason)
+        val following = if (call != null) listOf(call) else bound.drop(1)
+        return Answer(bound.first().copy(following = following, notes = notes), opens, lacks, notes, steps.mapNotNull { Skills.of(it.op) }, flaw?.reason)
     }
 
     /** The first complete step of an answer still arriving, matched on [shown]. [names]: the skills that stood before it. Null when it cannot be

@@ -8,6 +8,24 @@ internal object ContactDetails {
     /** A saved entry: what it is called ("mobile", "work") and the number or address. */
     data class Entry(val kind: String, val value: String)
 
+    /** The uncut lookup must identify just one person and one plain number. Never infer either from the report. */
+    class Match(val name: String, val number: String)
+
+    private val WORD = Regex("""[\p{L}\p{M}\p{N}]+""")
+    private fun words(name: String) = WORD.findAll(java.text.Normalizer.normalize(name, java.text.Normalizer.Form.NFC).lowercase())
+        .map { it.value }.toSet()
+
+    fun match(query: String, count: Int, name: String, numbers: List<Entry>): Match? {
+        if (count != 1 || name.any(LocalDraft::unsafeCharacter)) return null
+        val sought = words(query)
+        if (sought.isEmpty() || !words(name).containsAll(sought)) return null
+        // Compare against the fullest spelling. Two different country codes can both match the same local digits.
+        val value = numbers.maxByOrNull { it.value.count(Char::isDigit) }?.value ?: return null
+        if (!PLAIN.matches(value) || numbers.any { !same(value, it.value) }) return null
+        val digits = value.filter { it.isDigit() || it == '+' }
+        return Match(name.trim(), digits).takeIf { digits.count(Char::isDigit) in 2..20 }
+    }
+
     /** Without doubles, as a contact kept in several accounts has them. The first entry keeps its name. */
     fun distinct(entries: List<Entry>): List<Entry> = entries.fold(emptyList()) { kept, entry ->
         if (kept.any { same(it.value, entry.value) }) kept else kept + entry }

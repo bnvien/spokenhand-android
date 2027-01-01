@@ -1,4 +1,4 @@
 title: Direct links into apps
 for: planner
 
-Request sends one Android intent you write (action, uri, app name or package or "", mime, typed extras, screen=true if a screen should open); prefer it to taps whenever it does the job, such as a web address, call, prefilled message, route or alarm.
+Prefer Request to taps for links, calls, prefilled messages, routes, alarms and more. Write one Android intent (action, uri, app name or package or "", mime, typed extras, screen=true if a screen should open).

@@ -38,7 +38,7 @@ class AssistantNameTest {
         val stop = "Words that stop or cancel the work, also with your name, are never a goodbye: stay in the call. "
         assertEquals(1, Regex(stop).findAll(voice()).count())
         assertEquals("6d653fc257fbe361640860a29cd573bbe1e30bbf0b8c95c66a75bae2bc296163", hash(voice().replace(stop, "")))
-        assertEquals("0742125257b126c21bc0a6c10f4f70a9439d841d36b139496f506695bca66ac0", hash(LineWire.instructions))
+        assertEquals("7df08a3301b6e1954eef1fdf5c00102237aaa51adb38e2be738d881271b8e220", hash(LineWire.instructions))
         assertEquals("", OwnName.line)
     }
 

@@ -2,6 +2,10 @@
 
 Newest first.
 
+## Unreleased
+
+Calls to a single matching contact with one number can start sooner, with the same spoken warning and time to stop.
+
 ## 4.24.1 — December 31, 2026
 
 - Setup now tells you that OpenAI can get saved Memory details before a call.

@@ -84,7 +84,7 @@ class DirectRequestTest {
         assertTrue("OpenApp" in ((((option("FindContact")["properties"] as Map<*, *>)["op"] as Map<*, *>)["enum"]) as List<*>))
         // The prompt names the capability once, not any app, package or link.
         val instructions = template["instructions"] as String
-        assertEquals(1, instructions.split("Request sends one Android intent you write").size - 1)
+        assertEquals(1, instructions.split("Write one Android intent").size - 1)
     }
 
     // ---- Final by form, whatever the planner marked
@@ -413,6 +413,135 @@ class DirectRequestTest {
     }
 
     // ---- A contact lookup followed by a direct call.
+
+    private val findAnna = step(mapOf("op" to "FindContact", "text" to "Anna"), note = "Looking up Anna")
+    private val callContact = step(request(call, "tel:contact"), "COMMIT", "Calling a guessed name")
+    private fun answer(vararg steps: Map<String, Any?>) =
+        LineWire.decode(EngineJson.write(mapOf("steps" to steps.toList(), "notes" to "")), home)
+
+    @Test fun onlyTheLookupCanSupplyTheNumberForAnImmediateCall() {
+        val plan = answer(findAnna, callContact)
+        assertEquals(Act.FindContact("Anna"), plan.act)
+        assertEquals(Effect.COMMIT, plan.following.single().effect)
+        assertFalse("tel:contact" in SessionRecorder.target(plan.following.single().act, home).orEmpty())
+        // No final action on a guessed number, or with an unrelated step.
+        assertTrue(answer(findAnna, step(request(call, "tel:5550142"), "COMMIT")).following.isEmpty())
+        assertThrows(LineWire.Unusable::class.java) { answer(findAnna, step(request(view, "tel:contact"))) }
+        assertThrows(LineWire.Unusable::class.java) { answer(findAnna, callContact, findAnna) }
+        assertThrows(LineWire.Unusable::class.java) {
+            answer(findAnna, step(request(call, "tel:contact", extras = listOf(extra("number", "text", "555-0143")))))
+        }
+        assertEquals(Effect.COMMIT, answer(findAnna, step(request(call, "tel:contact"))).following.single().effect)
+    }
+
+    @Test fun aPlaceholderIsNeverAStandaloneRequestOrAnEarlyStep() {
+        assertThrows(LineWire.Unusable::class.java) { answer(callContact) }
+        assertThrows(LineWire.Unusable::class.java) { answer(step(mapOf("op" to "Home")), callContact) }
+        val opening = EngineJson.write(mapOf("skills" to listOf("shopping"), "steps" to listOf(callContact), "notes" to ""))
+        assertThrows(LineWire.Unusable::class.java) {
+            LineWire.answer(opening, home, false, false, emptySet(), 1, SkillSet.NONE)
+        }
+        assertNull(LineWire.first(EngineJson.write(callContact), home))
+        rejected(request(call, "tel:contact"))
+        rejected(request("android.intent.action.DIAL", "tel:contact"))
+    }
+
+    /** The only place a call can go here is the event list. The second question ends the trial. */
+    private fun contactPlan(people: Int = 1, saved: String = "Anna Vale", numbers: List<String> = listOf("555-0142"),
+                            reverse: String? = saved, permission: Boolean = true, stop: Boolean = false,
+                            correction: Boolean = false, speaking: Boolean = false, lookupOnly: Boolean = false,
+                            locked: Boolean = false, refusal: String? = null): List<String> {
+        val events = mutableListOf<String>()
+        val report = if (!permission) "Contacts unavailable." else "$people found. $saved: ${numbers.joinToString()}."
+        lateinit var loop: AgentLoop
+        var speech = 0L
+        var lit = true
+        val window = ReadbackWindow()
+        var now = 0L
+        val hands = object : Hands {
+            override val spokenFinal = SpokenFinal(window, { now }, { now += it }, { true }, { words, _, _ ->
+                events += words
+                if (stop) window.interrupt()
+                true
+            })
+            override fun contactName(number: String): String? {
+                if (correction) check(loop.update("Never mind"))
+                if (speaking) speech++
+                if (locked) lit = false
+                return reverse
+            }
+            override fun requestRefusal(request: Act.Request) = refusal
+            override fun apps() = listOf("Phone")
+            override fun observe() = home
+            override fun perform(act: Act, view: ScreenView): Done = when (act) {
+                is Act.FindContact -> {
+                    events += "lookup"
+                    val match = if (!permission) null else ContactDetails.match(act.name, people, saved,
+                        numbers.map { ContactDetails.Entry("mobile", it) })
+                    Done.Unchanged(view, report, contact = match)
+                }
+                is Act.Request -> {
+                    events += "${act.uri} at $now"
+                    Done.Changed(view.copy(app = "com.example.dialer"))
+                }
+                else -> error("Unexpected $act")
+            }
+        }
+        val brain = object : Brain {
+            override val info = EngineInfo(Part.BRAIN, "fixture", "Fixture", Runs.PHONE)
+            override fun next(goal: String, view: ScreenView, history: List<Turn>, apps: List<String>,
+                              permit: AccessWindow, run: String): Decision {
+                if (events.isEmpty()) {
+                    events += "plan"
+                    return if (lookupOnly) answer(findAnna) else answer(findAnna, callContact)
+                }
+                events += if (history.lastOrNull()?.result == report) "matches" else "replan"
+                return Decision(Act.Ask("Which number?"), "Asking")
+            }
+        }
+        loop = AgentLoop(brain, CallHands(hands) { lit }, AccessWindow.agent({ 0L }) { true }, speechStarts = { speech })
+        loop.start("Call Anna", "test")
+        return events
+    }
+
+    @Test fun theSavedNameIsAnnouncedAndOneNumberIsCalledAfterTheStopWindow() {
+        val expected = listOf("plan", "lookup", "Calling Anna Vale.", "tel:5550142 at 1500", "replan")
+        assertEquals(expected, contactPlan())
+        assertEquals(expected, contactPlan(numbers = listOf("555-0142", "555 0142")))
+    }
+
+    @Test fun anyChoiceOrUncertaintyReturnsTheLookupToThePlanner() {
+        val expected = listOf("plan", "lookup", "matches")
+        assertEquals(expected, contactPlan(people = 0))
+        assertEquals(expected, contactPlan(people = 2))
+        assertEquals(expected, contactPlan(people = DirectHands.MOST_PEOPLE + 1))
+        assertEquals(expected, contactPlan(numbers = listOf("555-0142", "555-0143")))
+        assertEquals(expected, contactPlan(numbers = emptyList()))
+        assertEquals(expected, contactPlan(saved = "Annabelle Vale"))
+        assertEquals(expected, contactPlan(permission = false))
+        assertEquals(expected, contactPlan(lookupOnly = true))
+        assertEquals(expected, contactPlan(numbers = listOf("*5550142#")))
+    }
+
+    @Test fun sharedNumbersAndADifferentSavedNameGoBackToThePlanner() {
+        val expected = listOf("plan", "lookup", "matches")
+        assertEquals(expected, contactPlan(reverse = null))
+        assertEquals(expected, contactPlan(reverse = "Ben Slate"))
+    }
+
+    @Test fun newWordsOrSpeechBetweenTheLookupAndCallDropThePlan() {
+        assertEquals(listOf("plan", "lookup", "replan"), contactPlan(correction = true))
+        assertEquals(listOf("plan", "lookup", "matches"), contactPlan(speaking = true))
+    }
+
+    @Test fun stopDuringTheContactAnnouncementCancelsTheCall() {
+        assertEquals(listOf("plan", "lookup", "Calling Anna Vale."), contactPlan(stop = true))
+    }
+
+    @Test fun aLockOrPhoneRefusalStillBlocksTheCallBeforeTheWarning() {
+        assertEquals(listOf("plan", "lookup", "replan"), contactPlan(locked = true))
+        assertEquals(listOf("plan", "lookup", "replan"), contactPlan(refusal = "A call is in progress."))
+    }
 
     /** FindContact, then a direct call, through the real loop. [saved] is the phone's Contacts name for the number. */
     private fun lookUpThenCall(saved: String?, uri: String = "tel:5550142"): Pair<List<String>, List<String>> {

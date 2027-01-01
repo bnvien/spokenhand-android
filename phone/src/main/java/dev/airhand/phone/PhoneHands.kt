@@ -1987,7 +1987,7 @@ internal class PhoneHands(
             }
             is Act.FindContact -> {
                 if (!requestCurrent()) return changed
-                return Done.Unchanged(fresh, direct.find(act.name))
+                return direct.find(act.name, fresh)
             }
             // Notifications: read, mark read and dismiss leave the screen alone. A reply is final and goes
             // through AgentExecutor.commitDirect, never here.

@@ -375,7 +375,8 @@ internal sealed interface Done {
     /** [report]: what a direct request or system control did, in the phone's words, for the planner. */
     data class Changed(val view: ScreenView, val report: String = "") : Done
     /** [ended]: a finger swiped up or down, and the list says that it goes no further that way. Never told to the planner. */
-    data class Unchanged(val view: ScreenView, val report: String = "", val ended: Boolean = false) : Done
+    data class Unchanged(val view: ScreenView, val report: String = "", val ended: Boolean = false,
+                         val contact: ContactDetails.Match? = null) : Done
     /** [untouched]: refused before anything was dispatched, so nothing on the screen may have happened. */
     data class Refused(val reason: String, val untouched: Boolean = false,
                        val interruptedFinal: InterruptedFinal? = null) : Done
