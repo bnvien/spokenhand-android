@@ -121,6 +121,34 @@ internal object Scrolling {
         return if (a.second > b.second) lists.first() else lists.last()
     }
 
+    /**
+     * For a sideways step when two lists look like [old]: a pager and the page it holds, one inside the other on the fresh screen. Only the
+     * pager moves sideways, so it is meant, whichever of the two was named. Lists that merely lie over each other are for [front].
+     */
+    fun stacked(old: ScreenItem, now: Summary): ScreenItem? {
+        if (!old.scrollable || now.view.partial || !middle(old.area, now.view.panes.firstOrNull { it.active }?.area)) return null
+        val lists = now.view.items.indices.filter { now.view.items[it].scrollable && ScreenReader.same(old, now.view.items[it]) }
+        if (lists.size != 2 || lists.any { now.view.items[it].run { !enabled || overlay || secret } }) return null
+        val (a, b) = lists.map { now.sources.getOrNull(it) ?: return null }
+        if (ScreenReader.walk(a).none { it === b } && ScreenReader.walk(b).none { it === a }) return null
+        return lists.map { now.view.items[it] }.singleOrNull { it.axis == "horizontal" }
+    }
+
+    /**
+     * The place that several lists like [old] share when neither [front] nor [stacked] can tell them apart, or null. A finger there reaches
+     * the one on top, as a person's does. A list that is gone, or a strip beside the middle of the page, has no such place.
+     */
+    fun shared(old: ScreenItem, view: ScreenView): List<Int>? {
+        if (!old.scrollable || view.partial || !middle(old.area, view.panes.firstOrNull { it.active }?.area)) return null
+        val lists = view.items.filter { it.scrollable && ScreenReader.same(old, it) }
+        return lists.firstOrNull()?.area?.takeIf { lists.size > 1 && lists.none { !it.enabled || it.overlay || it.secret } }
+    }
+
+    /** One list of the page moves sideways, or several in one place, and a step without a name would take it. */
+    fun onlySideways(view: ScreenView): Boolean = view.items.filter { it.scrollable && it.enabled && it.axis == "horizontal" }.let { lists ->
+        lists.isNotEmpty() && lists.all { !it.overlay && !it.secret && ScreenReader.same(lists[0], it) } &&
+            middle(lists[0].area, view.panes.firstOrNull { it.active }?.area) }
+
     const val ON_ROW = "On a row this can archive or delete. " + Swiping.RETRY
     /** Why a sideways step was not a finger swipe where it was asked for. [word] is all the log says, [reason] goes to the planner. */
     enum class Held(val word: String, val reason: String) {

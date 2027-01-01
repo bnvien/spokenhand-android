@@ -1229,7 +1229,7 @@ internal class PhoneHands(
 
     private fun frontList(old: ScreenItem, look: Look) = Scrolling.front(old, look.summary.view) { item ->
         look.summary.sources.getOrNull(look.summary.view.items.indexOf(item))?.let(look.nodes::get)?.run { parent?.let { it to drawingOrder } }
-    }
+    } ?: Scrolling.stacked(old, look.summary)
 
     private fun performNow(act: Act, view: ScreenView, routineChecked: Boolean, openOnly: Boolean): Done {
         if (!available()) return Done.Refused("The screen is locked.", untouched = true).also { announced?.refuse("locked") }
@@ -1312,7 +1312,7 @@ internal class PhoneHands(
                 ?.takeIf { it.passing == old.passing && it.secret == old.secret }
                 ?: return null.also {
                 TimingLog.i("AirhandHands", "Moved: no match for ${old.role} ${old.area} among ${fresh.items.size}; same label at " +
-                    fresh.items.filter { it.role == old.role && it.text == old.text }.take(8).joinToString { it.area.toString() }) }
+                    fresh.items.filter { it.role == old.role && it.text == old.text }.take(8).joinToString { it.area.toString() + it.axis }) }
             if (act is Act.Tap && AgentGate.settingsDestination(view, old) &&
                 !AgentGate.settingsDestination(fresh, now)) return null
             // What was checked is the control on the page the step was chosen on. Here is the one that is pressed.
@@ -1854,8 +1854,12 @@ internal class PhoneHands(
                 // With no list named, the list the planner would have named: the largest one that may move the asked way.
                 val picked = Scrolling.source(act, view, before.summary, found?.first)
                 val candidate = found?.first ?: picked?.let { s -> fresh.items.getOrNull(sources.indexOfFirst { it === s }) }
-                val item = if (sideways && !finalStep && act.ref == null && candidate != null && ScreenReader.match(candidate, fresh) == null)
-                    frontList(candidate, before) ?: return moved else candidate
+                val twin = sideways && !finalStep && act.ref == null && candidate != null && ScreenReader.match(candidate, fresh) == null
+                val item = if (twin) frontList(candidate!!, before) else candidate
+                // Nobody can say which of these lists is on top: the finger finds out.
+                val place = if (sideways && !finalStep && item == null && spot == null)
+                    (candidate ?: view.items.firstOrNull { it.ref == act.ref })?.let { Scrolling.shared(it, fresh) } else null
+                if (twin && item == null && place == null) return moved
                 val source = if (item === candidate) picked else sources.getOrNull(fresh.items.indexOf(item))
                 // Repeated scrolls in a shopping app barely moved; the list's own scroll action takes
                 // small steps. With no list named, up or down is a finger drag across the page, as a person scrolls.
@@ -1866,8 +1870,8 @@ internal class PhoneHands(
                 if (spot != null) swipe(spot.area, act.direction, emptyList(), pane, confined = true, over = fresh,
                     guard = Scrolling.Guard(strips, named = spot.ref, page = sources)).also { sidewaysLog("finger", if (it) "named" else held?.word ?: "refused") }
                 else if (source == null || item == null || drag) {
-                    if (act.ref != null && !drag) return moved
-                    swipe(null, act.direction, taps, pane, over = fresh, guard = Scrolling.Guard(strips, search = sideways && !finalStep, page = sources))
+                    if (act.ref != null && !drag && place == null) return moved
+                    swipe(place, act.direction, taps, pane, confined = place != null, over = fresh, guard = Scrolling.Guard(strips, search = sideways && !finalStep, page = sources))
                         .also { if (sideways) sidewaysLog("finger", if (it) "page" else held?.word ?: "refused") }
                 } else {
                     // Forward on a tab pager is the next tab: only an action on the asked axis, else a swipe on that axis.

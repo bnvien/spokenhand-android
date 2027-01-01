@@ -53,10 +53,12 @@ internal object Reflexes {
     private val HOME = Decision(Act.Home, "Going home")
     private val homeOnly = Regex("""(?:please )?go to the home screen(?: please)?[.!]?""", RegexOption.IGNORE_CASE)
 
-    /** Whether it is clear what moves: the only list, or for up and down the largest that does not move sideways ([Scrolling.pick]). */
+    /** Whether it is clear what moves: the only list, for left and right the only one that moves sideways, or for up and down the
+     * largest that does not ([Scrolling.pick]). */
     internal fun movable(view: ScreenView, direction: Direction): Boolean {
         val lists = view.items.filter { it.scrollable && it.enabled }
-        return lists.size <= 1 || (direction == Direction.UP || direction == Direction.DOWN) && lists.any { it.axis != "horizontal" }
+        return lists.size <= 1 || if (direction == Direction.UP || direction == Direction.DOWN) lists.any { it.axis != "horizontal" }
+            else Scrolling.onlySideways(view)
     }
 
     /** Preserve the literal vertical fast path. A paraphrase that also matches scrollOnly

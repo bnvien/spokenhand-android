@@ -49,6 +49,36 @@ class SwipeActivity : Activity() {
         }
     }
 
+    /** A side menu around a pager: a finger moving right opens it while the pager shows its first page, one moving left closes it. */
+    private inner class Menu : FrameLayout(this) {
+        private val slop = android.view.ViewConfiguration.get(context).scaledTouchSlop
+        private var x = 0f; private var y = 0f
+        private val menu = ScrollView(context).apply {
+            setBackgroundColor(Color.rgb(39, 53, 78)); visibility = GONE
+            addView(LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                repeat(24) { i -> addView(TextView(context).apply { text = "Collection ${i + 1}"; textSize = 20f; setTextColor(Color.WHITE); setPadding(40, 50, 40, 50); isClickable = true }, -1, -2) }
+            })
+        }
+        override fun onAttachedToWindow() { super.onAttachedToWindow(); if (menu.parent == null) post { addView(menu) } }
+        private fun mine(d: Float) = if (menu.visibility == VISIBLE) d < 0 else d > 0 && getChildAt(0).scrollX == 0
+        override fun onInterceptTouchEvent(e: MotionEvent): Boolean {
+            if (e.actionMasked == MotionEvent.ACTION_DOWN) { x = e.x; y = e.y }
+            val d = e.x - x
+            return e.actionMasked == MotionEvent.ACTION_MOVE && Math.abs(d) > slop / 2 && Math.abs(d) > Math.abs(e.y - y) && mine(d)
+        }
+        override fun onTouchEvent(e: MotionEvent): Boolean {
+            val d = e.x - x
+            if (e.actionMasked == MotionEvent.ACTION_UP && Math.abs(d) > width / 3 && mine(d)) {
+                val open = menu.visibility != VISIBLE
+                menu.visibility = if (open) VISIBLE else GONE
+                getChildAt(0).visibility = if (open) INVISIBLE else VISIBLE
+                Log.i("LabSwipe", if (open) "menu open" else "menu closed")
+            }
+            return true
+        }
+    }
+
     override fun onCreate(saved: Bundle?) {
         super.onCreate(saved)
         if (scene().startsWith("drawer") || scene() == "feed") return drawer(scene() == "drawer-rtl")
@@ -60,6 +90,42 @@ class SwipeActivity : Activity() {
                 Log.i("LabSwipe", "turned")
             }
             setOnTouchListener(Pad { Log.i("LabSwipe", "finger") })
+        })
+        // A pager around the feed it shows, both as large as the page. "stack-finger" offers no scroll action of its own.
+        if (scene().startsWith("stack")) return setContentView((if (scene() == "stack-menu") Menu() else FrameLayout(this)).apply { addView(HorizontalScrollView(context).apply {
+            val wide = resources.displayMetrics.widthPixels
+            addView(LinearLayout(context).apply {
+                for (name in listOf("Home story", "Friends story")) addView(ScrollView(context).apply {
+                    addView(LinearLayout(context).apply {
+                        orientation = LinearLayout.VERTICAL
+                        repeat(24) { i -> addView(TextView(context).apply { text = "$name ${i + 1}"; textSize = 22f; setPadding(40, 90, 40, 90); isClickable = true }, -1, -2) }
+                    })
+                }, wide, -1)
+            })
+            var at = 0
+            setOnScrollChangeListener { _, x, _, _, _ -> (if (x > wide / 2) 1 else 0).let { if (it != at) { at = it; Log.i("LabSwipe", "feed ${it + 1}") } } }
+            if (scene() == "stack-finger") accessibilityDelegate = object : View.AccessibilityDelegate() {
+                override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
+                    super.onInitializeAccessibilityNodeInfo(host, info)
+                    for (a in listOf(AccessibilityAction.ACTION_SCROLL_FORWARD, AccessibilityAction.ACTION_SCROLL_BACKWARD, AccessibilityAction.ACTION_SCROLL_LEFT,
+                        AccessibilityAction.ACTION_SCROLL_RIGHT, AccessibilityAction.ACTION_PAGE_LEFT, AccessibilityAction.ACTION_PAGE_RIGHT)) info.removeAction(a)
+                }
+            }
+        }) })
+        // The same place, but no common parent: nothing tells which list is in front.
+        if (scene() == "twins-apart") return setContentView(FrameLayout(this).apply {
+            val wide = resources.displayMetrics.widthPixels
+            addView(FrameLayout(context).apply { addView(ScrollView(context).apply {
+                addView(View(context).apply { minimumHeight = wide * 4 })
+                setOnTouchListener(Pad { Log.i("LabSwipe", "back moved") })
+            }) })
+            addView(FrameLayout(context).apply { addView(HorizontalScrollView(context).apply {
+                addView(LinearLayout(context).apply {
+                    for (name in listOf("First card", "Next card")) addView(TextView(context).apply { text = name; textSize = 28f; gravity = android.view.Gravity.CENTER }, wide, -1)
+                })
+                var at = 0
+                setOnScrollChangeListener { _, x, _, _, _ -> (if (x > wide / 2) 1 else 0).let { if (it != at) { at = it; Log.i("LabSwipe", "feed ${it + 1}") } } }
+            }) })
         })
         if (scene().startsWith("twins")) return setContentView(FrameLayout(this).apply {
             val metrics = resources.displayMetrics
