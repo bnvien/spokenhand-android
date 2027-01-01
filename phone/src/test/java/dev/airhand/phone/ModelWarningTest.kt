@@ -11,11 +11,13 @@ class ModelWarningTest {
     private val window = ReadbackWindow()
     private val playback = PlaybackLog(rate)
     private var muted = false
+    private var connected = true
+    private var loseTailPosition = false
     private val sink = object : PlaybackPosition {
         override val pendingSamples get() = playback.pending
         override val playedSamples get() = playback.played
         override val acceptedSamples get() = playback.accepted
-        override fun playedAt(index: Long) = playback.playedAt(index)
+        override fun playedAt(index: Long) = if (loseTailPosition && index >= rate) null else playback.playedAt(index)
         override val zeroVolume get() = muted
         override val moves get() = playback.moves
     }
@@ -86,7 +88,7 @@ class ModelWarningTest {
                 model(clock)
                 true
             }
-        }, modelVoice = { modelVoice }, timing = { lines += it }, localFallback = fallback)
+        }, available = { connected }, modelVoice = { modelVoice }, timing = { lines += it }, localFallback = fallback)
 
     private val dispatched = mutableListOf<Long>()
     private fun run(gate: SpokenFinal, kind: AgentGate.Kind = AgentGate.Kind.CALL,
@@ -248,15 +250,14 @@ class ModelWarningTest {
         }
     }
 
-    @Test fun aLateTranscriptWaitsOnlyTheRemainingTime() {
+    @Test fun aLateTranscriptWaitsOnlyTheRemainingTimeAfterTheLastSound() {
         val result = run(gate({ start ->
             at(start + 200) { say(Speech.join(callingMom, Speech.voiced(3_000))) }
             // The recogniser closes its segment only at the next pause, long after the phrase played.
             at(start + 4_000) { recognizer.hear("Calling" to 0L, "Mom" to 400L, "and" to 860L) }
         }))
         assertTrue(result is Done.Changed)
-        // The window ran from the phrase, not from recognition: no further 1.5 s.
-        assertTrue(dispatched.single() - (requestedAt + 4_000) in 0..60)
+        assertTrue(dispatched.single() - (requestedAt + 4_050) in 1_500..1_520)
     }
 
     // Lab 5586, a recorded GPT Live message warning: verified 2.7 s after its lead played, then refused because the
@@ -299,10 +300,9 @@ class ModelWarningTest {
         assertEquals(1, recognizer.silences.size)
         assertTrue(lines.any { it.startsWith("phrase_cut ") })
         assertTrue(lines.any { it.startsWith("warning_state outcome=matched") && " armed_ms=" in it && " cut_ms=-1" !in it })
-        // The window counts from the lead-in as played: the tap comes while the body still plays.
-        val leadPlayed = requestedAt + 200 + 1_000
-        assertTrue("${dispatched.single() - leadPlayed}", dispatched.single() - leadPlayed in 1_500..1_560)
-        assertTrue(dispatched.single() < requestedAt + 200 + 1_150 + 4_000)
+        // Recognition still closes early, but the countdown moves up to four seconds.
+        val phraseEnd = requestedAt + 200 + 1_000 + PhraseMatch.END_MARGIN_MS
+        assertTrue(lines.toString(), dispatched.single() - phraseEnd in 5_500..5_520)
         // A Stop heard from here on is too late; the task's answer will say the message was sent.
         assertEquals(AgentGate.Kind.SEND to true, window.dispatchedFinal)
     }
@@ -353,8 +353,9 @@ class ModelWarningTest {
         }), AgentGate.Kind.SEND, message)
         assertTrue(result is Done.Changed)
         assertTrue(recognizer.silences.isEmpty())
-        // Verified only after the body: the countdown had already run out when it started.
-        assertTrue(dispatched.single() - (requestedAt + 200 + 5_800) in 0..60)
+        // Verification came after the body, while the capped countdown was running.
+        val phraseEnd = requestedAt + 200 + 1_000 + PhraseMatch.END_MARGIN_MS
+        assertTrue(lines.toString(), dispatched.single() - phraseEnd in 5_500..5_520)
     }
 
     // The warning for a long message is the lead sentence alone: nothing follows the recipient.
@@ -426,18 +427,118 @@ class ModelWarningTest {
         assertTrue(dispatched.single() - (requestedAt + 200 + 1_500) in 1_500..1_560)
     }
 
-    @Test fun extraSpeechAfterMomDoesNotMoveTheWindow() {
+    @Test fun extraSpeechMovesTheWindowButDoesNotChangeTheVerifiedPhrase() {
         val reply = Speech.join(callingMom, Speech.quiet(40), Speech.voiced(2_500), Speech.quiet(300))
         val result = run(gate({ start ->
             at(start + 200) { say(reply) }
             at(start + 3_500) { recognizer.hear("Calling" to 0L, "Mom" to 400L, "and" to 860L, "it's" to 1_200L) }
         }))
         assertTrue(result is Done.Changed)
-        // Capped by the next word's start plus its margin, not the end of the whole reply (3,390 ms).
-        val playedEstimate = requestedAt + 200 + 860 + PhraseMatch.NEXT_WORD_MARGIN_MS
-        assertTrue(dispatched.single() <= requestedAt + 3_560)
-        assertTrue(dispatched.single() >= playedEstimate + 1_500 || dispatched.single() >= requestedAt + 3_500)
+        assertTrue(dispatched.single() - (requestedAt + 200 + 3_390) in 1_500..1_520)
         assertTrue(lines.any { it.contains("end_offset_ms=1010") })
+    }
+
+    // The name ends at 1050 ms, with a 40 ms verification margin. The next packet
+    // arrives after verification and takes its full duration to play.
+    private fun callWithTail(ms: Int, pause: Int = 0, during: (Long) -> Unit = {}) = run(gate({ start ->
+        at(start + 200) { say(Speech.join(callingMom, Speech.quiet(300))) }
+        at(start + 1_300) { recognizer.hear("Calling" to 0L, "Mom" to 500L) }
+        if (ms > 0) at(start + 1_350 + pause) { say(Speech.join(Speech.voiced(ms), Speech.hush(3_000))) }
+        during(start)
+    }, fallback = true))
+
+    @Test fun stopTimeFollowsPlayedSpeechUpToFourSecondsAfterTheName() {
+        for (ms in listOf(0, 1_000, 3_000, 6_000)) with(ModelWarningTest()) {
+            assertTrue(callWithTail(ms) is Done.Changed)
+            val extra = if (ms == 0) 0 else minOf(4_000, 260 + ms)
+            assertTrue("tail=$ms dispatch=$dispatched", dispatched.single() - 1_090 - extra in 1_500..1_520)
+            assertTrue(lines.toString(), lines.contains("voice_extra ms=$extra limited=${ms > 4_000}"))
+            assertEquals(1, requests.size)
+            assertTrue(local.isEmpty())
+        }
+    }
+
+    @Test fun voiceRestartsInTheLastPartOfTheWindow() {
+        assertTrue(callWithTail(900, pause = 1_100) is Done.Changed)
+        assertTrue(dispatched.single() - 3_350 in 1_500..1_520)
+    }
+
+    @Test fun aPurchaseWithoutARecipientGetsTheSameTimeAfterTheLastSound() {
+        val result = run(gate({ start ->
+            at(start + 200) { say(Speech.join(lead, Speech.voiced(1_000))) }
+            at(start + 1_400) {
+                recognizer.hear("Paying" to 0L, "30" to 200L, "dollars" to 400L, "to" to 600L, "Lab" to 700L, "Shop" to 800L)
+            }
+        }), AgentGate.Kind.BUY, "Paying $30 to Lab Shop.")
+        assertTrue(result is Done.Changed)
+        assertEquals(3_850L, dispatched.single())
+    }
+
+    @Test fun aWordOverTheVoiceLeavesTheRestOfTheAnnouncementAlone() {
+        val result = run(gate({ start ->
+            stream(start, Speech.join(lead, Speech.voiced(3_000)))
+            at(start + 1_400) { recognizer.hear(*leadWords) }
+            at(start + 2_000) { window.newSpeech() }
+        }), AgentGate.Kind.SEND, "Sending a message to Mom.")
+        assertTrue(result is Done.Changed)
+        assertTrue(dispatched.single() - 4_350 in 1_500..1_520)
+    }
+
+    @Test fun queuedSpeechDiscardedBeforeItPlaysDoesNotExtendTheWindow() {
+        val result = run(gate({ start ->
+            at(start + 200) { say(Speech.join(callingMom, Speech.quiet(900), Speech.voiced(3_000))) }
+            at(start + 1_300) { recognizer.hear("Calling" to 0L, "Mom" to 500L) }
+            at(start + 1_500) { playback.flush() }
+        }))
+        assertTrue(result is Done.Changed)
+        assertEquals(2_590L, dispatched.single())
+    }
+
+    @Test fun unknownPlaybackTimeOfTheExtraWordsCannotHoldTheActionIndefinitely() {
+        loseTailPosition = true
+        assertTrue(callWithTail(500) is Done.Changed)
+        assertTrue(dispatched.single() - 1_090 in 5_500..5_520)
+        assertTrue(lines.contains("voice_extra ms=4000 limited=true"))
+    }
+
+    @Test fun interruptionsDuringAndAfterExtraWordsStillPreventDispatch() {
+        for (whenMs in listOf(3_000, 5_500)) for (how in listOf("voice", "cancel", "icon", "hang up", "replacement"))
+            with(ModelWarningTest()) {
+                val result = callWithTail(3_000) { start ->
+                    at(start + whenMs) {
+                        when (how) {
+                            "voice" -> window.voiceStop()
+                            "cancel" -> window.typedStop("Cancel")
+                            "icon" -> window.interrupt()
+                            "hang up" -> connected = false
+                            "replacement" -> window.typedStop("Open my calendar")
+                        }
+                    }
+                }
+                assertTrue("$how at $whenMs", result is Done.Refused && dispatched.isEmpty())
+                assertTrue(local.isEmpty() && requests.size == 1 && !window.active)
+            }
+    }
+
+    @Test fun pendingStopNearTheNewDeadlineGetsTheUsualGrace() {
+        val result = callWithTail(3_000) { start ->
+            at(start + 5_800) { window.currentTicket?.speech(true, clock) }
+            at(start + 6_100) { window.voiceStop() }
+        }
+        assertTrue(result is Done.Refused && dispatched.isEmpty())
+        assertTrue(lines.contains("window_end grace_used=true"))
+    }
+
+    @Test fun secondWarningHasItsOwnPlaybackAndDeadline() {
+        assertTrue(callWithTail(1_000) is Done.Changed)
+        assertTrue(dispatched.single() - 2_350 in 1_500..1_520)
+        val next = clock
+        val queued = playback.pending * 1000L / rate
+        assertTrue(callWithTail(0) is Done.Changed)
+        // The previous packet still has quiet frames ahead of this announcement.
+        assertTrue(dispatched.last() - (next + maxOf(200L, queued) + 890) in 1_500..1_520)
+        assertEquals(2, requests.size)
+        assertTrue(local.isEmpty())
     }
 
     @Test fun stopBeforeThePhraseAndDuringTheCountdownNeverDispatch() {
@@ -636,6 +737,7 @@ class ModelWarningTest {
             at(start + 200) { say(Speech.join(callingMom, Speech.quiet(300))) }
             at(start + 1_300) { recognizer.hear("Calling" to 0L, "Mom" to 400L) }
             // "What time is it?" answered while the call waits.
+            at(start + 1_400) { window.newSpeech() }
             at(start + 1_600) { say(Speech.voiced(2_000)) }
         }))
         assertTrue(result is Done.Changed)

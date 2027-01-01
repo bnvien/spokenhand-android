@@ -2,6 +2,10 @@
 
 Newest first.
 
+## Unreleased
+
+If the voice keeps talking after announcing a message, call or other final action, you now get 1.5 seconds to say “Stop” after it finishes. The countdown starts at most four seconds after the announcement. You can still stop the action while the voice is speaking.
+
 ## 4.28.0 — January 1, 2027
 
 - With OpenAI’s planner, each step of a task is faster: by more than a second on a ChatGPT subscription and by about 0.4 seconds with an API key. Steps now use a connection without web search, and a second connection is ready for questions that need the web. It costs nothing until you ask one. SpokenHand picks the right one by itself, also for messages you type.

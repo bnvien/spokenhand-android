@@ -4665,6 +4665,7 @@ internal class LiveVoiceAgentTest : VoiceAudio, PlaybackPosition, VoiceAgentHost
                 liveSays(start + 200, callingMom)
                 delayed.add(start + 1_300 to { phrase.hear("Calling" to 0L, "Mom" to 400L) })
                 // The owner asks the time; Live answers during the countdown.
+                delayed.add(start + 1_400 to { words("What time is it?", (start + 1_400).toInt()) })
                 liveSays(start + 1_600, Speech.voiced(1_500))
                 if (ownerStops) delayed.add(start + 2_000 to { words("Stop", (start + 2_000).toInt()) })
             })
