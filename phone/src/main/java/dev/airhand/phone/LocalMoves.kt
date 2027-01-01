@@ -49,6 +49,9 @@ internal object LocalMoves {
             Decision(act, note).takeIf { AgentGate.early(view, apps, it) }?.let { Choice(it, "") } ?: no("page")
         fun scroll(direction: Direction) = if (off(Shortcuts.Kind.SCROLL)) no("off") else if (!Reflexes.movable(view, direction)) no("lists")
             else direct(Act.Scroll(null, direction), "Scrolling")
+        /** All the way. Without a list that moves up and down there is no way to go, and of two, such as a sheet over a feed, nobody knows which is meant. */
+        fun end(direction: Direction) = if (view.items.none { it.scrollable && it.enabled && it.axis != "horizontal" } || Scrolling.multiplePanels(view)) no("lists")
+            else scroll(direction).let { found -> found.step?.let { Choice(it.copy(act = Act.Scroll(null, direction, far = true)), "") } ?: found }
         fun volume(value: String) = if (otherSound(said)) no("sound") else go(Act.Control(SystemControl.MEDIA_VOLUME, value), "Changing the volume", Effect.CHANGE)
         fun track(value: String) = if (off(Shortcuts.Kind.MEDIA)) no("off") else go(Act.Control(SystemControl.MEDIA, value), "Changing the track", Effect.CHANGE)
         fun bright(value: String) = if (brightness) go(Act.Own(OwnMove.BRIGHTNESS, value), "Changing the brightness", Effect.CHANGE) else no("permission")
@@ -67,6 +70,8 @@ internal object LocalMoves {
             "home" -> if (off(Shortcuts.Kind.BACK_HOME)) no("off") else go(Act.Home, "Going home") // From any page: it throws nothing away.
             "scroll_down" -> scroll(Direction.DOWN)
             "scroll_up" -> scroll(Direction.UP)
+            "to_top" -> end(Direction.UP)
+            "to_bottom" -> end(Direction.DOWN)
             "scroll_left" -> if (!motion(said)) no("motion") else scroll(Direction.LEFT)
             "scroll_right" -> if (!motion(said)) no("motion") else scroll(Direction.RIGHT)
             QuickChoice.OPEN -> if (off(Shortcuts.Kind.OPEN_APP)) no("off")
@@ -131,6 +136,14 @@ internal object LocalMoves {
             // Only the app that has the page can be in front after it, whether or not it was before.
             is Act.OpenSettings -> if (after != null && after.appName.equals(act.page.app, true)) "The page is open." to true else null
             is Act.Zoom -> if (after != null) "Zoomed ${act.direction.name.lowercase()}." to true else null
+            is Act.Scroll -> if (!act.far) null else {
+                val end = if (act.direction == Direction.UP) "top" else "bottom"
+                when (result) {
+                    is Done.Changed -> if (result.ended) "You’re at the $end." to true
+                        else "Scrolled ${act.direction.name.lowercase()}, but the page goes on." to false
+                    else -> if ((result as Done.Unchanged).ended) "You’re already at the $end." to false else null
+                }
+            }
             is Act.Tap -> act.playbackPause?.let { pause ->
                 Playback.outcome(view, result, pause).takeIf { it.startsWith(VoiceOutcome.DONE) }?.removePrefix(VoiceOutcome.DONE)?.let { it to true } }
             else -> null

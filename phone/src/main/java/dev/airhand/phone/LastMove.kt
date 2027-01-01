@@ -74,7 +74,9 @@ internal class LastMove {
         /** How far an area may be off, in thousandths of the screen. */
         private const val OFF = 30
 
-        fun repeatable(step: Decision) = step.effect == Effect.NONE && (step.act is Act.Scroll || step.act is Act.ScrollBy)
+        fun repeatable(step: Decision) = step.effect == Effect.NONE &&
+            // "Again" at the end of a page has nothing to repeat, and "a bit more" does not mean the whole way.
+            (step.act is Act.Scroll && !step.act.far || step.act is Act.ScrollBy)
 
         private fun Act.unnumbered() = if (this is Act.Scroll) copy(ref = null) else this
         private fun together(a: ScreenView, b: ScreenView) = a.app == b.app && a.window == b.window && a.dialog == b.dialog &&

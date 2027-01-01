@@ -111,6 +111,8 @@ class LogPrivacyTest {
             "read.end|read.pieces.size|read.text.length|read.returned|read.loose",
             "followed", // a slider set to a value: whether it stands there
             // A sideways step: finger or action, a fixed word for why, a length in pixels and times.
+            // All the way up or down: up, down, forward or backward, how many steps, how it ended as one of three fixed words, and a time.
+            "way|steps|end|SystemClock.uptimeMillis() - started",
             "stands|told", // whether a page that reads otherwise after a scroll still stands where it stood, and whether its app said that it scrolled
             "used|why|if (finger) strokeLength else 0|if (finger) strokeMs else 0", "SystemClock.uptimeMillis() - lifted"),
         // Why a page has no picture: fixed words, Android's error number and counts, reviewed through pictureNote below.

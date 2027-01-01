@@ -10,13 +10,14 @@ internal object OwnWords {
 
     class Row(val title: String, vararg moves: Pair<String, String>) {
         val moves = moves.toMap()
-        val words = moves.joinToString(", ") { it.second }
+        /** A move without a word of its own goes with the others of its row. */
+        val words = moves.map { it.second }.filter { it.isNotEmpty() }.joinToString(", ")
     }
 
     val ROWS = listOf(
         Row("Open an app", "open_app" to "By its name"),
         Row("Get around", "home" to "Home", "back" to "back", "recents" to "recent apps", "notifications" to "notifications"),
-        Row("Scroll", "scroll_up" to "Up", "scroll_down" to "down", "scroll_left" to "left", "scroll_right" to "right"),
+        Row("Scroll", "scroll_up" to "Up", "scroll_down" to "down", "scroll_left" to "left", "scroll_right" to "right", "to_top" to "", "to_bottom" to ""),
         Row("What's open", "next" to "Next", "previous" to "previous", "close" to "close", "repeat" to "repeat the last move"),
         Row("Music and video", "play" to "Play", "pause" to "pause", "next_track" to "next song", "previous_track" to "previous song"),
         Row("Volume", "volume_up" to "Up", "volume_down" to "down", "volume_max" to "maximum", "mute" to "mute"),

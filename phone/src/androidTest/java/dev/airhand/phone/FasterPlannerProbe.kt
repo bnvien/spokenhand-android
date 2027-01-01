@@ -987,6 +987,125 @@ internal class FasterPlannerProbe(private val host: Instrumentation, private val
         }
     }
 
+    /** All the way up and down. The page itself says where it is, and whether a finger loaded it anew. */
+    private fun farScenes() = with(LineAnswers) {
+        val up = "take me back to the top"; val down = "go right down to the end"
+        fun page() = shell("logcat -d -v brief -s AirhandLabPage").lines().mapNotNull { line -> line.substringAfter("): ", "").trim().ifEmpty { null } }
+        fun place() = page().lastOrNull { "place=" in it }?.substringAfter("place=")
+        fun hands() = shell("logcat -d -v brief -s AirhandHands").lines().filter { "Scroll far" in it }.map { it.substringAfter("): ") }
+        fun far(name: String, start: String, takes: Long = 200, work: () -> Unit) = scene("far: $name", List(4) { answer(giveUp()) }, start = ".LongActivity $start", thinking = 2_500) {
+            lunaTakes = takes
+            lunaSays[up] = "to_top" to null; lunaSays[down] = "to_bottom" to null
+            lunaSays["a bit more"] = "scroll_down" to null
+            Thread.sleep(2_000)
+            work()
+            expect("never loaded anew, never another tab", page().none { it == "loaded anew" || it == "next tab" || it == "cards moved" }, page().filter { "place=" !in it })
+        }
+        fun go(words: String, at: String?, told: String, quiet: Boolean) {
+            val done = acts().size
+            this@FasterPlannerProbe.quiet.result = null
+            val began = SystemClock.uptimeMillis()
+            say(words); ended()
+            val result = this@FasterPlannerProbe.quiet.result
+            lines += "  \"$words\": ${SystemClock.uptimeMillis() - began} ms, ${place()}, ${hands().lastOrNull()}, ${result?.summary}"
+            expect("$words: one step", acts().drop(done) == listOf(if (words == up) "Scroll:UP" else "Scroll:DOWN"), acts().drop(done))
+            if (at != null) expect("$words: there", place() == at, place())
+            expect("$words: told as it is", result?.state == AgentState.FINISH && result.summary == told && result.quiet == quiet, "${result?.state} ${result?.quiet} ${result?.summary}")
+        }
+        for (kind in listOf("list", "text", "web", "web --ei screens 80", "web --ez cards true", "box", "pager")) far("$kind, both ways", "--es kind $kind --ez low true") {
+            go(up, "top", "You’re at the top.", true)
+            Thread.sleep(400)
+            go(up, "top", "You’re already at the top.", false)
+            go(down, "bottom", "You’re at the bottom.", true)
+            go(down, "bottom", "You’re already at the bottom.", false)
+            lines += "  planner questions begun: ${far.questions.size}"
+        }
+        far("Android's settings", "--es kind still") {
+            shell("am start -S -W -a android.settings.SETTINGS"); rests("com.android.settings"); Thread.sleep(1_000)
+            fun ends(way: AccessibilityNodeInfo.AccessibilityAction): Boolean {
+                val all = ArrayDeque(listOfNotNull(ui.rootInActiveWindow)); var lists = 0; var more = false
+                while (all.isNotEmpty()) { val n = all.removeFirst(); if (n.isScrollable) { lists++; more = more || way in n.actionList }; for (i in 0 until n.childCount) n.getChild(i)?.let(all::add) }
+                return lists > 0 && !more
+            }
+            go(down, null, "You’re at the bottom.", true)
+            expect("there", ends(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_FORWARD))
+            go(up, null, "You’re at the top.", true)
+            expect("there", ends(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_BACKWARD))
+            shell("am force-stop com.android.settings")
+        }
+        far("a feed without an end", "--es kind feed") {
+            go(down, null, "Scrolled down, but the page goes on.", false)
+            val at = page().size
+            Thread.sleep(1_500)
+            expect("it rests", page().size == at, page().size - at)
+            go(up, "top", "You’re at the top.", true)
+        }
+        // One second for each part it fetches, which is no end, and longer than the phone waits for.
+        for (wait in listOf(1_000, 2_500)) far("a slow feed, $wait ms", "--es kind feed --ei screens 1 --ei wait $wait --ez wheel true") {
+            go(down, null, "Scrolled down, but the page goes on.", false)
+        }
+        far("a list that refuses in the middle", "--es kind refuses") {
+            go(down, "between", "Scrolled down, but the page goes on.", false)
+            // Now it takes no step at all, though it offers them.
+            quiet.result = null
+            say(up); ended()
+            expect("the planner's", far.questions.isNotEmpty() && quiet.result?.state == AgentState.GIVEUP && place() == "between", "${far.questions.size} ${quiet.result?.summary} ${place()}")
+        }
+        for ((kind, why) in listOf("still" to "nothing scrolls", "sheet" to "a sheet over a feed")) far(why, "--es kind $kind") {
+            val before = page().size
+            say(down); ended()
+            expect("the planner's", acts().isEmpty() && far.questions.isNotEmpty() && page().size == before, "${acts()} ${far.questions.size}")
+        }
+        // In between the choice of the move and its first step, at different moments of it. The early way and the one beside the planner.
+        for (takes in listOf(60L, 1_500L)) for ((name, comes) in listOf("a touch" to "input tap 300 900", "another app" to "am start -W -a android.settings.SETTINGS",
+            "a dialog" to "am start -W --activity-single-top -n dev.airhand.lab/.LongActivity")) far("before the first step: $name, ${if (takes < 1_000) "early" else "beside the planner"}", "--es kind web --ei screens 80", takes) {
+            val watched = PhoneHands.testAllow
+            val before = page().size
+            PhoneHands.testAllow = { act, view -> watched?.invoke(act, view) != false && true.also { shell(comes) } }
+            quiet.result = null
+            say(down); ended()
+            val asked = far.questions.size
+            Thread.sleep(3_000)
+            PhoneHands.testAllow = watched
+            lines += "  ${hands().lastOrNull()}, ${quiet.result?.state} ${quiet.result?.summary}, questions $asked"
+            expect("ended", quiet.result?.state == AgentState.FAILED && quiet.result?.summary == "I stopped before scrolling.", quiet.result?.summary)
+            expect("tried once and left alone", acts() == listOf("Scroll:DOWN") && page().size == before && far.questions.size == asked && asked <= 1, "${acts()} ${page().size - before} ${far.questions.size}")
+            shell("am force-stop com.android.settings")
+        }
+        // The touch falls somewhere between the choice and the jump. Once the jump is made, it may be too late.
+        for (after in listOf(40L, 120L, 200L, 280L, 360L)) far("a touch $after ms before a jump", "--es kind web --ei screens 80") {
+            val watched = PhoneHands.testAllow
+            PhoneHands.testAllow = { act, view -> watched?.invoke(act, view) != false && true.also { thread { Thread.sleep(after); shell("input tap 300 900") } } }
+            quiet.result = null
+            say(down); ended()
+            PhoneHands.testAllow = watched
+            val jumped = hands().lastOrNull()?.contains("steps=0") == false
+            lines += "  ${hands().lastOrNull()}, ${place()}, ${quiet.result?.summary}"
+            expect("no jump after the touch", jumped && after > 120 || place() == null && quiet.result?.summary == "I stopped before scrolling.", "${place()} ${quiet.result?.summary}")
+            expect("never the planner", far.questions.isEmpty(), far.questions.size)
+        }
+        // Each while it is on its way through a page far longer than the time allows.
+        for ((name, stop) in listOf<Pair<String, () -> Unit>>("Stop" to { onUi { quiet.host.stopTask() } }, "the end of the call" to { onUi { service.endSession() } },
+            "a tap on the icon" to { checkNotNull(overlay?.buttonsAt?.firstOrNull()) { "no icon" }.let { shell("input tap ${it.centerX} ${it.centerY}") } },
+            "a touch on the page" to { shell("input tap 300 900") }, "another page" to { shell("am start -n dev.airhand.lab/.NotesActivity") },
+            "another app" to { shell("am start -a android.settings.SETTINGS") }, "a dialog" to { shell("am start --activity-single-top -n dev.airhand.lab/.LongActivity") },
+            "new words" to { onUi { quiet.host.spoken(); quiet.host.liveFollowUp("what is this") } })) far("ended by $name", "--es kind list --ei screens 400 --ez low true") {
+            val before = page().size
+            quiet.result = null
+            if (name == "new words") PhoneService.testRouter = correcting
+            say(up)
+            expect("on its way", until(5_000) { page().size > before + 10 }, page().size - before)
+            stop()
+            val from = SystemClock.uptimeMillis()
+            var seen = page().size; var last = from
+            while (SystemClock.uptimeMillis() - from < 3_000) { page().size.let { if (it != seen) { seen = it; last = SystemClock.uptimeMillis() } }; Thread.sleep(40) }
+            lines += "  moved on for ${last - from} ms, ${hands().lastOrNull()}, ${quiet.result?.state} ${quiet.result?.summary}"
+            PhoneService.testRouter = null
+            expect("it stands at once", last - from < 900 && place() == "between", "${last - from} ${place()}")
+            expect("and nobody is told that it is at the top", quiet.result?.summary != "You’re at the top.")
+        }
+    }
+
     /** Requests in words that no pattern knows, with prepared answers of the decision model. One after the other in one call: words, its answer, the step, and the words of a right ending. */
     private fun lunaScenes() = with(LineAnswers) {
         class Wish(val words: String, val move: String, val act: String, val quiet: Boolean, val told: String = "", val app: String? = null)
@@ -2293,7 +2412,7 @@ internal class FasterPlannerProbe(private val host: Instrumentation, private val
         mapScenes()
         learnScenes()
         priceScenes()
-        if (luna) { shortcutTimes(); loadingScenes(); movingScenes(); lunaScenes() }
+        if (luna) { shortcutTimes(); loadingScenes(); movingScenes(); farScenes(); lunaScenes() }
         commandScenes()
         pageScenes()
         textScenes()

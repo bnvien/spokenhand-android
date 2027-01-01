@@ -16,6 +16,9 @@ internal class RunPause(private val quietMs: Long = QUIET_MS) {
     /** The touch is not over yet. Between two requests nobody waits in [hold], so [paused] alone would keep SpokenHand from listening until the next task. */
     fun recent(now: Long) = paused && now - lastTouch < quietMs
 
+    /** The owner touched the page at [at] or later, whether or not the touch is over by now. */
+    fun since(at: Long) = lastTouch >= at
+
     /** "Continue now": the person hands the screen back before the quiet time is up. */
     fun release() { paused = false }
 

@@ -131,6 +131,18 @@ class TextFirstTest {
         }
     }
 
+    @Test fun aWholeWayThatWasInterruptedOnTheReadingEndsTheRequestToo() {
+        val far = Act.Scroll(null, Direction.UP, far = true)
+        for ((why, asked) in listOf(Scrolling.TAKEN to 0, Hands.CHANGED to 0, Scrolling.UNSURE to 1)) {
+            val phone = Phone(comes = { _, _ -> Done.Refused(why, untouched = true) })
+            val result = phone.ask("noch ein bisschen bitte", "to_top")
+            assertEquals(why, listOf<Act>(far), phone.early)
+            assertEquals(why, 1, phone.acts.size)
+            assertEquals(why, asked, phone.shown.size)
+            if (asked == 0) assertEquals("I stopped before scrolling.", result.summary)
+        }
+    }
+
     /** Where the reading alone cannot say that a picture would be allowed, only what needs no clear page goes ahead of it. */
     @Test fun aPageThatIsNotSurelyClearIsStillWaitedFor() {
         for (move in listOf("scroll_down", "back", "recents", "zoom_in")) Phone(false).let {
