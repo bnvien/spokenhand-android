@@ -20,11 +20,12 @@ internal object SpokenStop {
 
     private val apostrophes = Regex("['\u2019`]")
     private val separators = Regex("""[^\p{L}\p{N}]+""")
-    private fun words(text: String) = Normalizer.normalize(text, Normalizer.Form.NFKC).lowercase()
+    private fun words(text: String) = Normalizer.normalize(Languages.now.plain(text), Normalizer.Form.NFKC).lowercase()
         .replace(apostrophes, "").split(separators).filter { it.isNotEmpty() }
 
     /** The bare word, also with the assistant's name before or behind it. A name such as "Never" is no name in "Never stop". */
-    fun alone(heard: String) = Route.words(heard) in STOPS || named(heard).any { Route.words(it) in STOPS }
+    fun alone(heard: String) = bare(heard) || named(heard).any(::bare)
+    private fun bare(heard: String) = Route.words(Languages.now.plain(heard)) in STOPS
     private fun named(heard: String) = if (words(OwnName.given).lastOrNull() in NEGATORS) emptyList() else OwnName.bare(heard).map { it.rest }
 
     /** [heard] is the owner's sentence so far, [warning] what Airhand itself is saying aloud. [begun]: "stop" may also be the start of

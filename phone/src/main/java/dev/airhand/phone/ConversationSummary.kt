@@ -88,7 +88,7 @@ internal class ConversationSummary(
             return EngineJson.write(mapOf(
                 "model" to checkNotNull(settings.model), "store" to false,
                 "reasoning" to mapOf("effort" to settings.effort), "max_output_tokens" to settings.maxOutput,
-                "instructions" to if (fold.bubble) BUBBLE_RULES else RULES, "input" to input,
+                "instructions" to Languages.now.told(if (fold.bubble) BUBBLE_RULES else RULES), "input" to input,
                 "text" to mapOf("format" to mapOf("type" to "json_schema", "name" to "conversation_summary",
                     "strict" to true, "schema" to SCHEMA))))
         }

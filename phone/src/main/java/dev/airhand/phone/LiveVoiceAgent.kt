@@ -1662,7 +1662,7 @@ internal class LiveVoiceAgent(
     private var byeGiven = false
 
     private fun append(target: String?, text: String, spoken: Boolean, most: Int = LiveTokens.MOST) {
-        if (text != SAY_GOODBYE && text.removeSuffix(THEN_GOODBYE).contains("bye", ignoreCase = true)) byeGiven = true
+        if (text != SAY_GOODBYE && Languages.now.plain(text.removeSuffix(THEN_GOODBYE)).contains("bye", ignoreCase = true)) byeGiven = true
         if (!LiveTokens.fits(text, most)) return inParts(target, text, spoken, most)
         val event = java.util.UUID.randomUUID().toString()
         sentWords[event] = Sent(target, text, spoken)
@@ -1960,7 +1960,7 @@ internal class LiveVoiceAgent(
         /** Full stops of any script, also inside a closing quote. */
         private val SENTENCE_END = Regex("""[.!?…。！？।؟]["'”’»)\]]*\s*$""")
         /** The sign-off, and the tails of it that Live may caption alone. */
-        private val PARTING = LiveVoiceWire.SIGN_OFF.split(' ').let { words -> words.indices.map { words.drop(it).joinToString(" ") } }
+        private val PARTING get() = LiveVoiceWire.SIGN_OFF.split(' ').let { words -> words.indices.map { words.drop(it).joinToString(" ") } }
         private const val SIGN_OFF_GAP_MS = 250L
         /** How long after a sound its words can still come. The longest seen is 1.2 s from the start of the word. */
         private const val LATE_WORDS_MS = 1_500L
@@ -1968,8 +1968,8 @@ internal class LiveVoiceAgent(
         private const val MAX_WAIT_MS = 3_000L
         /** How long an end asked for in a request waits for the first sound of the last words, a second request for them included. */
         private const val LAST_WORDS_MS = 8_000L
-        private const val SAY_GOODBYE = "The phone did it and the owner saw it. Say exactly 'Bye for now.' and nothing else."
-        private const val THEN_GOODBYE = " Right after it say exactly 'Bye for now.'"
+        private val SAY_GOODBYE get() = Languages.now.told("The phone did it and the owner saw it. Say exactly 'Bye for now.' and nothing else.")
+        private val THEN_GOODBYE get() = Languages.now.told(" Right after it say exactly 'Bye for now.'")
         /** About a quarter of a minute. */
         private const val SCREEN_WAITS = 60
         private const val QUICK = "quick-"

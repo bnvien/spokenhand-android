@@ -19,7 +19,7 @@ internal class LiveVoiceWire(deviceRate: Int, private val model: String = VoiceA
             // (median 1.40 s against 1.56 s).
             // The owner picks it in Setup › AI Models.
             "speech_eagerness" to eagerness,
-            "instructions" to OwnName.introduced(Instructions.start(Instruction.Reader.VOICE)) + memory,
+            "instructions" to OwnName.introduced(Languages.now.told(Instructions.start(Instruction.Reader.VOICE))) + memory,
             "audio" to mapOf("format" to mapOf("type" to "audio/pcm", "rate" to rate),
                 "output" to mapOf("voice" to voice)),
             "delegation" to mapOf("type" to "client")
@@ -117,7 +117,7 @@ internal class LiveVoiceWire(deviceRate: Int, private val model: String = VoiceA
         fun fits(text: String) = LiveTokens.fits(text)
 
         /** The model's fixed sign-off; hearing it in the model's own words ends the session. */
-        const val SIGN_OFF = "bye for now"
+        val SIGN_OFF get() = Languages.now.signOffWords
 
         // Live sometimes captions only the last words. The entire caption must
         // be a whole-word suffix, never a sentence containing the phrase.
@@ -128,7 +128,7 @@ internal class LiveVoiceWire(deviceRate: Int, private val model: String = VoiceA
 
         private val LAST = Regex("""[.!?…。！？।؟]["'”’»)\]]*\s+(bye,? for now)[\s.!]*$""", RegexOption.IGNORE_CASE)
         /** Where in a longer reply the whole sign-off begins that ends it, behind a finished sentence. Null: there is none, or it stands in a quote. */
-        fun signOffBehind(text: String): Int? = LAST.find(text)?.groups?.get(1)?.range?.first
+        fun signOffBehind(text: String): Int? = (if (Languages.now.isEnglish) LAST else Languages.now.signOffBehind).find(text)?.groups?.get(1)?.range?.first
         const val CLOSE = """{"type":"session.close"}"""
     }
 }

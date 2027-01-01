@@ -1,0 +1,12 @@
+{
+ "name": "English",
+ "english": "English",
+ "speech": "en-US",
+ "sign_off": "Bye for now.",
+ "stop": ["Stop", "Cancel"],
+ "stop_not": ["don't", "never"],
+ "goodbye": ["Bye", "Goodbye", "Hang up"],
+ "goodbye_with": ["okay", "thanks", "thank you"],
+ "announcements": true,
+ "phrases": {}
+}

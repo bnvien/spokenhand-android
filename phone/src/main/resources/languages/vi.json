@@ -1,0 +1,12 @@
+{
+ "name": "Tiếng Việt",
+ "english": "Vietnamese",
+ "speech": "vi-VN",
+ "sign_off": "Tạm biệt và hẹn gặp lại.",
+ "stop": ["Dừng lại", "Dừng", "Thôi", "Hủy|Huỷ|Hủy bỏ|Huỷ bỏ"],
+ "stop_not": ["đừng", "đừng có", "chớ"],
+ "goodbye": ["Tạm biệt|Chào tạm biệt|Tạm biệt và hẹn gặp lại", "Cúp máy|Cúp máy đi", "Kết thúc cuộc gọi"],
+ "goodbye_with": ["cảm ơn", "cám ơn", "cảm ơn nhiều", "cám ơn nhiều", "rất nhiều", "được rồi", "xong rồi", "thế thôi", "vậy thôi", "chỉ vậy thôi", "hẹn gặp lại", "ok", "vâng", "dạ", "rồi", "nhé", "nha", "ạ", "bạn", "em", "anh", "chị"],
+ "announcements": false,
+ "phrases": {}
+}

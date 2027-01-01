@@ -28,6 +28,8 @@ android {
         // no screenshot is taken, kept or reused, and the accessibility service may not take one.
         val screenPictures = true
         buildConfigField("boolean", "SCREEN_PICTURES", "$screenPictures")
+        // Every file there is a language of the assistant.
+        buildConfigField("String", "LANGUAGES", "\"" + file("src/main/resources/languages").list()!!.filter { it.endsWith(".json") }.map { it.removeSuffix(".json") }.sorted().joinToString(" ") + "\"")
         resValue("bool", "screen_pictures", "$screenPictures")
     }
     buildTypes {

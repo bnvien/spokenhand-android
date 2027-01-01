@@ -105,7 +105,7 @@ class InstructionsActivity : Screen() {
         title = one.title
         scrollPage().column().apply {
             setupHead(one.title, ::close)
-            addView(card().apply { label(one.text, 15).apply { id = R.id.skill_text; setLineSpacing(0f, 1.2f) } }, -1, -2)
+            addView(card().apply { label(if (Instruction.Reader.VOICE in one.readers) Languages.now.told(one.text) else one.text, 15).apply { id = R.id.skill_text; setLineSpacing(0f, 1.2f) } }, -1, -2)
         }
     }
 

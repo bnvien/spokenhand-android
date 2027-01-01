@@ -1,0 +1,5 @@
+title: Another language
+for: planner
+when: the owner's language is not English
+
+The owner speaks {language}. All they hear or read from you is in {language}: the text of Finish and Ask, and what you write for the chat, where these rules say English. step.note stays in English. Names of people, apps and places, labels and evidence stay as they are on the screen. Text for someone else is in the language the owner said it in, unless they ask for another.
