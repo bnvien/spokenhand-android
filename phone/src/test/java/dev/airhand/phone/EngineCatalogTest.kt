@@ -85,7 +85,7 @@ class EngineCatalogTest {
         assertFalse("February" in EngineCopy.speedNote(AgentBudget.ASTRA, before))
     }
 
-    /** Whoever adds a model or a speed to Setup adds its price to [Prices], and for a researcher what a deep question takes. */
+    /** Whoever adds a model or a speed to Setup adds its price to [Prices]. */
     @Test fun everyModelAndSpeedInSetupHasItsPrice() {
         val price = Regex("""\$[\d.]+ in · \$[\d.]+ cached · \$[\d.]+ out""")
         fun complete(who: String, lines: List<String>, estimate: String?) {
@@ -95,8 +95,7 @@ class EngineCatalogTest {
         }
         for (day in listOf(Prices.OFFER_ENDS, Prices.OFFER_ENDS.plusDays(1))) {
             for (planner in Engines.planners()) complete(planner.id, EngineCopy.speed(checkNotNull(LineProfile.find(planner.id)), day).lines(), "short task")
-            for (job in Job.entries) for (model in job.models) for (speed in model.speeds)
-                complete("$job ${model.id} $speed", EngineCopy.speed(job, model, speed, day).lines(), "deep question".takeIf { job == Job.RESEARCHER })
+            for (speed in ServiceTier.entries) complete("Helper $speed", EngineCopy.helperSpeed(speed, day).lines(), null)
         }
     }
 

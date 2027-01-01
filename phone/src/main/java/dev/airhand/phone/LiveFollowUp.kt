@@ -40,13 +40,13 @@ UNCLEAR if the relationship is uncertain or the speaker may want the phone to wa
             return Intent.entries.singleOrNull { it.name == data["intent"] } ?: Intent.UNCLEAR
         }
 
-        fun request(helper: ModelChoice, input: String) = stepEnvelope(template, "live_follow_up", helper, input)
+        fun request(helper: Helper, input: String) = stepEnvelope(template, "live_follow_up", helper, input)
 
         /** One short question to the helper, whichever model plans, as in the chat. */
         fun create(model: OpenAI): LiveFollowUp {
             fun ask(active: List<String>, incoming: List<String>, move: String?, permit: AccessWindow): Intent {
                 val input = EngineJson.write(mapOf("unfinished_task" to active, "last_move" to move, "new_speech" to incoming))
-                val helper = ResearchSettings.helper
+                val helper = Helper.current
                 return decode(model.small(request(helper, input), permit, helper).toString())
             }
             return object : LiveFollowUp {

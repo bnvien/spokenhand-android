@@ -39,7 +39,7 @@ class PlannerSearchTest {
             }
             if (provider == OpenAiLine) System.getenv("AIRHAND_PACKETS")?.let {
                 java.io.File(it).mkdirs()
-                val after = dark.copy(research = mapOf("untrusted_answer" to "San Francisco Main Library closes at 6 p.m. on Sundays."))
+                val after = dark.copy(web = mapOf("untrusted_answer" to "San Francisco Main Library closes at 6 p.m. on Sundays."))
                 val next = provider.question(model, after, LineWire.opening("Put that closing time in the chat.", AgentWire.now(), after, emptyList(), emptyList()),
                     null, null, model.speed, true, "image/jpeg", model.effort, null, set = Skills.now())
                 (packets.take(2) + listOf(next)).forEachIndexed { n, packet -> java.io.File(it, "web-$n.json").writeText(EngineJson.write(packet)) }
@@ -138,14 +138,13 @@ class PlannerSearchTest {
                 override fun apps() = emptyList<String>()
                 override fun observe() = view
                 override fun perform(act: Act, view: ScreenView): Done = error("No phone action")
-            }, AccessWindow.agent({ time }) { true }, research = PhoneResearch(), onSay = { said += it }, onSearch = { activity += it })
+            }, AccessWindow.agent({ time }) { true }, web = WebResults(), onSay = { said += it }, onSearch = { activity += it })
             val answer = loop.start(question, "run")
             assertEquals(note, answer.summary)
-            assertNull(answer.fullAnswer)
             assertEquals(1, link.packets.size)
             assertEquals(listOf(true, false), activity)
             assertTrue(TaskStep.WEB in said)
-            val next = PhoneResearch(loop.releasedResearch).context()
+            val next = WebResults(loop.releasedAnswer).context()!!
             assertEquals(note, next["untrusted_answer"])
             assertEquals(listOf(source, "https://example.org/one"), next["untrusted_links"])
         }

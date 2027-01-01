@@ -1,4 +1,4 @@
-answer {skills: list of 0 to 2 [choosing|shopping|research|memory|contacts|copying|pictures|files|chat], steps: list of 0 to 4 [{note: text, effect: NONE|CHANGE|COMMIT, act: null}], notes: text up to 1000}
+answer {skills: list of 0 to 2 [choosing|shopping|answer|memory|contacts|copying|pictures|files|chat], steps: list of 0 to 4 [{note: text, effect: NONE|CHANGE|COMMIT, act: null}], notes: text up to 1000}
 Ask {text: text, relation: text}
 Ask {text: text}
 Back {}

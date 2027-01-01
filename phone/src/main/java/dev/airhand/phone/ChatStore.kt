@@ -8,8 +8,8 @@ internal data class ChatItem(val key: String, val at: Long, val kind: Kind, val 
                              val photo: String = "",
                              /** The typed message this answers. */
                              val to: String = "",
-                             /** The whole answer of a researcher. */
-                             val research: Boolean = false,
+                             /** The whole answer from a web search. */
+                             val webAnswer: Boolean = false,
                              /** The earlier messages that this one answer takes in, or did not reach: [to] changed them. The oldest first. */
                              val also: List<String> = emptyList(),
                              /** Found on the web for an answer: one stands in the bubble, several in a row below it. */
@@ -18,11 +18,11 @@ internal data class ChatItem(val key: String, val at: Long, val kind: Kind, val 
                              val photos: List<String> = emptyList(),
                              /** The files of a message. */
                              val files: List<FileRef> = emptyList(),
-                             /** It rests on a file or a saved detail, so no researcher is told of it, also after a restart. */
+                             /** It rests on a file or a saved detail, so it stays private, also after a restart. */
                              val private: Boolean = false) {
     /** [photo]: its file in [ChatPhotos]. [page]: where it was found. [about]: that page's words for it, clipped. */
     data class Picture(val photo: String, val page: String, val about: String, val width: Int, val height: Int) {
-        val site get() = HostedSearch.link(page)?.host?.let(FoundPicture::site).orEmpty()
+        val site get() = webAddress(page)?.host?.let(FoundPicture::site).orEmpty()
         override fun toString() = "Picture"
     }
     /** A file in [ChatFiles]. [count]: its pages, sheets or slides, 0 when they are not known. */
@@ -72,7 +72,7 @@ internal data class ChatItem(val key: String, val at: Long, val kind: Kind, val 
         quote?.let { put("quote", it.map()) }
         if (photo.isNotEmpty()) put("photo", photo)
         if (to.isNotEmpty()) put("to", to)
-        if (research) put("research", true)
+        if (webAnswer) put("web_answer", true)
         if (also.isNotEmpty()) put("also", also)
         if (pictures.isNotEmpty()) put("pictures", pictures.map { mapOf("photo" to it.photo, "page" to it.page, "about" to it.about, "width" to it.width, "height" to it.height) })
         if (photos.isNotEmpty()) put("photos", photos)
@@ -98,7 +98,7 @@ internal data class ChatItem(val key: String, val at: Long, val kind: Kind, val 
             fun words(name: String) = map[name] as? String ?: ""
             return ChatItem(words("key").also { require(NAME.matches(it)) }, (map.getValue("at") as Number).toLong(), Kind.valueOf(words("kind")), words("text"),
                 (map["quote"] as? Map<*, *>)?.let(Quote::read),
-                words("photo").also { require(it.isEmpty() || NAME.matches(it)) }, words("to"), map["research"] == true,
+                words("photo").also { require(it.isEmpty() || NAME.matches(it)) }, words("to"), map["web_answer"] == true || map["research"] == true,
                 (map["also"] as? List<*>).orEmpty().filterIsInstance<String>(),
                 (map["pictures"] as? List<*>).orEmpty().map { one ->
                     val p = one as Map<*, *>

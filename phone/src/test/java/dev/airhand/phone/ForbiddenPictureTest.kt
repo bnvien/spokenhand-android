@@ -37,7 +37,7 @@ class ForbiddenPictureTest {
     @Test fun noPictureComesFromAnywhereElse() {
         val area = Act.LookCloser(0, 0, 500, 500)
         assertNotNull(CloserLook.refusal(open, area))
-        assertNotNull(ResearchPicture.SCREEN.let { CloserLook.refusal(open, it) })
+        assertNotNull(Act.LookCloser(0, 0, 1000, 1000).let { CloserLook.refusal(open, it) })
         val drawn = open.copy(image = byteArrayOf(1, 2, 3))
         assertNull("Not even one that is there by mistake", drawn.picture)
         assertNull(drawn.comparable())
@@ -94,7 +94,6 @@ class ForbiddenPictureTest {
         assertNull(fields.comparable())
         assertEquals(PictureBlock.REFUSED, fields.pictureBlock)
         for (taken in listOf(true, false)) assertNotNull(CloserLook.refusal(fields, Act.LookCloser(0, 500, 500, 900), taken = taken))
-        assertNotNull(ResearchPicture().refusal(fields))
         assertEquals(PhoneNow.HIDDEN, PhoneNow.of(fields).brief)
         val said = LineWire.opening("x", "now", fields, emptyList(), emptyList())
         assertTrue(said, PictureBlock.REFUSED.note in said && "Balance 412 credits" in said)

@@ -10,13 +10,12 @@ class TargetContinuityTest {
         area = listOf(30, 160, 160, 320), within = 1)
     private val page = ScreenView("fiction.directory", "Directory", listOf(row, picture))
     private val goal = "Compare the opening hours"
-    private val collect = PhoneResearch.Selection("collect", "", emptyList())
     private val tap = Decision(Act.Tap(2), "Inspect")
     private val ask = Decision(Act.Ask("Which listing?"), "Checking")
 
     private inner class Trial(val screen: ScreenView = page, enabled: Boolean = true) : Hands {
         val attempts = mutableListOf<Act>()
-        val book = if (enabled) PhoneResearch() else null
+        val book = if (enabled) WebResults() else null
         val permit = AccessWindow.agent({ 0L }) { true }
         val actions = SessionActions()
         lateinit var loop: AgentLoop
@@ -39,7 +38,7 @@ class TargetContinuityTest {
                     return script(progress, history)
                 }
             }
-            loop = AgentLoop(brain, this, permit, actions = actions, research = book)
+            loop = AgentLoop(brain, this, permit, actions = actions, web = book)
             return loop.start(goal, "test").state
         }
     }
@@ -55,7 +54,7 @@ class TargetContinuityTest {
                 if (calls == 1) {
                     progress.first(tap)
                     assertEquals(listOf(tap.act), attempts)
-                    tap.copy(research = collect)
+                    tap
                 } else {
                     assertEquals(tap.act, history.single().decision.act)
                     ask
@@ -77,8 +76,7 @@ class TargetContinuityTest {
                         progress.first(step)
                         progress.first(step)
                         assertEquals(listOf(act), attempts)
-                        assertFalse(book!!.collecting)
-                        step.copy(research = collect)
+                        step
                     } else ask
                 }
                 assertEquals(AgentState.ASK, state)

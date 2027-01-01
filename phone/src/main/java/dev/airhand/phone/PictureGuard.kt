@@ -64,12 +64,10 @@ internal class PictureGuard(
             return ByteArray(body.size) { 32 }.also { plain.copyInto(it) }
         }
 
-        fun check(layout: TaskFrames.Layout? = null, excludeIdentifiers: Boolean = false, excludeChat: Boolean = false) =
-            verify(layout, excludeIdentifiers, excludeChat) == Verdict.CLEAR
+        fun check(layout: TaskFrames.Layout? = null, excludeIdentifiers: Boolean = false) =
+            verify(layout, excludeIdentifiers) == Verdict.CLEAR
 
         internal fun verify(layout: TaskFrames.Layout? = null, excludeIdentifiers: Boolean = false,
-                            /** For a picture that leaves for a researcher: not while the chat is open in any window, whichever is in front. */
-                            excludeChat: Boolean = false,
                             /** Whether a number of the device stands on it, when the answer is CLEAR. */
                             number: (Boolean) -> Unit = {},
                             /** Where something is to be painted black, when the answer is CLEAR. */
@@ -87,7 +85,6 @@ internal class PictureGuard(
             if (layout != null && windows.filter { it.kind == "app" || it.kind == "dialog" }
                     .map { it.id to it.bounds } != layout.windows) return Verdict.NO
             if (excludeIdentifiers && windows.any(DeviceIdentifiers::visible)) return Verdict.NO
-            if (excludeChat && windows.any { it.app == OwnPages.APP && (it.kind == "app" || it.kind == "dialog") }) return Verdict.NO
             number(windows.any(DeviceIdentifiers::visible))
             if (layout != null) black(Blackout.of(windows).within(layout))
             return if (blocked == null) Verdict.CLEAR else Verdict.NO

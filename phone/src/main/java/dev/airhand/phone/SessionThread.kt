@@ -17,8 +17,8 @@ internal class ThreadText(val levels: List<String>, val core: Int,
  * AgentGate never reads this. Written from the main and agent threads, read at each planner call.
  */
 internal class SessionThread : WorkLog {
-    // Unlike the short text thread, full research never crosses a session boundary.
-    @Volatile var research: ResearchRecord? = null
+    // Unlike the short text thread, a web answer never crosses a session boundary.
+    @Volatile var web: AnswerCard? = null
         private set
     data class Note(val app: String, val title: String, val lines: List<String>)
 
@@ -61,7 +61,7 @@ internal class SessionThread : WorkLog {
     /** The session ended, by Stop or otherwise. Its thread waits for the next one. */
     @Synchronized fun pause(at: Long) {
         open = null
-        research = null
+        web = null
         pausedAt = at
         if (since == null) since = at
     }
@@ -147,11 +147,11 @@ internal class SessionThread : WorkLog {
 
     /** The running request ended. [done] are its confirmed final actions; [screen] the last screen it saw. */
     @Synchronized fun finished(result: String?, done: List<String>, screen: ScreenView?,
-                               report: ResearchRecord? = null, spoken: String? = null, full: String? = null,
+                               report: AnswerCard? = null, spoken: String? = null, full: String? = null,
                                stopped: Boolean = false) {
         val turn = open ?: return
         open = null
-        research = report
+        web = report
         close(turn, result, done, screen)
         // The transcript keeps what the owner was told, word for word; the work log keeps the outcome.
         transcript.result(spoken ?: result, turn.task, full, stopped)
@@ -169,9 +169,9 @@ internal class SessionThread : WorkLog {
         override fun seen(view: ScreenView) = Unit
         override fun gathering(app: String) = false
         override fun failed(way: String) = Unit
-        /** [report]: what a researcher found, for the questions after it. */
-        fun ended(result: String?, report: ResearchRecord?, at: Long, call: Boolean) = synchronized(this@SessionThread) {
-            if (report != null) research = report
+        /** [report]: what the planner found, for the questions after it. */
+        fun ended(result: String?, report: AnswerCard?, at: Long, call: Boolean) = synchronized(this@SessionThread) {
+            if (report != null) web = report
             close(turn, result, emptyList(), null)
             if (!call) pausedAt = at
         }
@@ -185,10 +185,10 @@ internal class SessionThread : WorkLog {
     /** A message was typed in the chat at [at]. The same rules as for a call decide whether the conversation goes on. */
     @Synchronized fun typed(words: String, at: Long, with: String?, call: Boolean): Typed {
         if (!call) {
-            val report = research
+            val report = web
             if (pausedAt != null || since == null) resume(at, with)
             // [resume] starts afresh after a while; a report belongs to the conversation it was made in.
-            if (transcript.size() > 0) research = report
+            if (transcript.size() > 0) web = report
         }
         return Typed(words)
     }
@@ -196,12 +196,12 @@ internal class SessionThread : WorkLog {
     /**
      * A private request leaves no trace in the work log or in anything saved. Its words and result stay in this
      * conversation's transcript for the planner, marked private ([SessionTranscript.markPrivate]). [result] is what the
-     * owner was told ([full] a Researcher's full answer). Returns how many transcript entries were marked.
+     * owner was told ([full] the full answer). Returns how many transcript entries were marked.
      */
     @Synchronized fun drop(spoken: String? = null, full: String? = null, stopped: Boolean = false): Int {
         val turn = open ?: return 0
         open = null
-        research = null
+        web = null
         transcript.result(spoken, turn.task, full, stopped)
         return transcript.markPrivate(turn.task)
     }
@@ -213,7 +213,7 @@ internal class SessionThread : WorkLog {
      */
     @Synchronized fun clear(at: Long? = null) {
         val live = pausedAt == null && since != null
-        research = null
+        web = null
         turns.clear()
         open = null
         shown = null

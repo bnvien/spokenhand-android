@@ -15,7 +15,7 @@ import javax.net.ssl.SSLSocketFactory
 /**
  * The cap of a paid lab run. The app counts no costs, so this stands around what carries its requests: the planner's socket and every HTTPS
  * request to a provider. Each is held at about the most it can cost before it goes out, and none goes out past [cap] or [most]. Costs are in
- * millionths of a US dollar, by the prices of tools/usage.py. In this test process only. [ResearcherProbe] checks it without a connection.
+ * millionths of a US dollar, by the prices of tools/usage.py. In this test process only.
  */
 internal class TrialMeter(private val cap: Long, private val most: Int = Int.MAX_VALUE, /** Null: any. */ private val only: String? = null) {
     /** [hold]: what it was held at. As long as [held], no answer has said what it took. */
@@ -47,7 +47,7 @@ internal class TrialMeter(private val cap: Long, private val most: Int = Int.MAX
             else known + PICTURE.replace(body, "").toByteArray().size + 2_000 + pictures * if ("\"original\"" in body) 36_000 else 2_800
         val output = (request["max_output_tokens"] ?: request["max_tokens"]) as? Int ?: Sol.MAX_OUTPUT
         val times = times(ServiceTier.find(request["service_tier"] as? String) ?: ServiceTier.DEFAULT)
-        val hold = price.cost(0, 0, input, output) * times + if (web) 6 * SEARCH + CODE else 0
+        val hold = price.cost(0, 0, input, output) * times + if (web) 6 * SEARCH else 0
         if (only != null && model != only || calls.size >= most || only != null && calls.count { it.held } >= OPEN || calls.sumOf { it.cost } + hold > cap)
             throw Blocked("The cap of this trial is reached.", FeedbackKind.LIMIT)
         return Call(claude, price, times, hold).also { calls += it }
@@ -78,7 +78,7 @@ internal class TrialMeter(private val cap: Long, private val most: Int = Int.MAX
         call.input = input
         call.output = count("output_tokens") ?: 0
         val times = parts.firstNotNullOfOrNull { ServiceTier.find(it["service_tier"] as? String) }?.let(::times) ?: call.times
-        call.cost = call.price.cost(input - read - written, read, written, call.output) * times + searches * SEARCH + if (items.any { it["type"] == "shell_call" }) CODE else 0
+        call.cost = call.price.cost(input - read - written, read, written, call.output) * times + searches * SEARCH
         call.ms = (SystemClock.elapsedRealtime() - call.began).coerceAtLeast(1)
         call.held = false
     }
@@ -154,7 +154,6 @@ internal class TrialMeter(private val cap: Long, private val most: Int = Int.MAX
             private set
         private const val OPEN = 3
         private const val SEARCH = 10_000L
-        private const val CODE = 30_000L
         private val ENDS = setOf("response.completed", "response.failed", "response.incomplete")
         private val PAGES = setOf("open_page", "find_in_page")
         private val PICTURE = Regex("[A-Za-z0-9+/=]{1000,}")

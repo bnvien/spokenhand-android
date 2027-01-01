@@ -87,9 +87,9 @@ class ChatPlannerTest {
         override fun perform(act: Act, view: ScreenView) = Done.Refused(CallScreen.REFUSED, untouched = true)
     }
     private val written = mutableListOf<String>()
-    private fun put(act: Act.PutInChat, works: Boolean = true, research: PhoneResearch? = null, vararg then: Decision) = Script(
+    private fun put(act: Act.PutInChat, works: Boolean = true, web: WebResults? = null, vararg then: Decision) = Script(
         listOf(Decision(act, "Writing", following = listOf(say("It’s in the chat.")))) + then).let { brain ->
-        brain to AgentLoop(brain, dark, permit(), putInChat = { if (works) written += it; works }, research = research).start("put it in the chat", "run")
+        brain to AgentLoop(brain, dark, permit(), putInChat = { if (works) written += it; works }, web = web).start("put it in the chat", "run")
     }
 
     @Test fun theTextIsStoredWordForWordBeforeAirhandSaysSoAlsoInTheDark() {
@@ -110,13 +110,13 @@ class ChatPlannerTest {
 
     @Test fun theWholeAnswerIsCopiedByThePhone() {
         val report = "**All** of it\n- with every price"
-        put(Act.PutInChat("", whole = true), research = PhoneResearch(ResearchRecord(report)))
+        put(Act.PutInChat("", whole = true), web = WebResults(AnswerCard(report, emptyList())))
         assertEquals(listOf(report), written)
         written.clear()
         // Without one the planner is told, and writes the text itself.
-        val (brain, result) = put(Act.PutInChat("", whole = true), research = null, then = arrayOf(Decision(Act.PutInChat("Names"), "Writing", following = listOf(say("Done.")))))
+        val (brain, result) = put(Act.PutInChat("", whole = true), web = null, then = arrayOf(Decision(Act.PutInChat("Names"), "Writing", following = listOf(say("Done.")))))
         assertEquals(listOf("Names"), written)
-        assertTrue("no researched answer" in brain.history.single().result)
+        assertTrue("no saved answer" in brain.history.single().result)
         assertEquals(AgentState.FINISH, result.state)
     }
 
@@ -155,7 +155,7 @@ class ChatPlannerTest {
         val typed = thread.typed("How tall?", 2_000, "engine", call = false)
         thread.transcript.chat("k1", owner = true, "How tall?")
         thread.transcript.chat("k2", owner = false, "Two feet", full = "The whole answer")
-        typed.ended("Two feet", ResearchRecord("The whole answer"), 3_000, call = false)
+        typed.ended("Two feet", AnswerCard("The whole answer", emptyList()), 3_000, call = false)
         val told = thread.transcript.block()!!.text
         assertTrue(listOf("Find reading lamps", "How tall?", "in the chat").all { it in told })
         assertTrue("the chat's messages are no part of a call", thread.transcript.snapshot().entries.isEmpty())
@@ -163,7 +163,7 @@ class ChatPlannerTest {
         // The next call knows the chat and its whole answer.
         thread.resume(4_000, "engine")
         thread.begin(listOf("Put the whole answer in the chat"))
-        assertEquals("The whole answer", thread.research?.answer)
+        assertEquals("The whole answer", thread.web?.text)
         assertTrue("How tall?" in thread.transcript.block()!!.text)
         assertEquals(listOf("Put the whole answer in the chat"), thread.transcript.snapshot().entries.map { it.text })
         assertTrue(thread.transcript.carries("k2") && !thread.transcript.carries("k3"))
@@ -191,7 +191,7 @@ class ChatPlannerTest {
         thread.pause(1_000)
         thread.typed("New words", 1_000 + SessionThread.CARRY_MS + 1, "engine", call = false)
         assertEquals(0, thread.transcript.size())
-        assertNull(thread.research)
+        assertNull(thread.web)
     }
 
     @Test fun aCallsBubbleIsWrittenForTheOwner() {

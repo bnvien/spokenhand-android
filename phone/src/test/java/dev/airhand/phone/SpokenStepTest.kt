@@ -47,7 +47,7 @@ class SpokenStepTest {
         // Being typed or sent somewhere, a name with a digit is what is being written.
         assertNull(digits("Writing about the Novi Bud 4", "Tell Sam about the Novi Bud 4", act = Act.Type(2, "I like the Novi Bud 4")))
         assertNull(digits("Entering the Flat 12", "I live in Birch Lane, Flat 12", act = Act.Type(2, "12")))
-        // Research that was asked with a number, or found one, gives it no name.
+        // A number in a web answer gives it no name.
         val found = listOf("Call the shop at 555 0117. Order 4417 was lost. The usual price is 48 credits at Lab Harbor 7 days a week. PIN 482913")
         for (note in listOf("Calling the shop at 555 0117", "Checking Order 4417", "Comparing it at 48 credits", "Asking for PIN 482913")) assertNull(note, digits(note, searched = found))
         // Private pages and saved facts stay silent, whatever the name.
@@ -63,7 +63,7 @@ class SpokenStepTest {
         // What the web was asked or found.
         for (note in listOf("Scrolling to the T31i listing", "Checking runner-up: Novi Bud 4", "Opening the Novi Bud 4 page", "Looking for the HF-210"))
             assertEquals(note, digits(note, searched = found))
-        assertEquals("Reading tests of the Novi Bud 4", digits("Reading tests of the Novi Bud 4", act = Act.Research("Is the Novi Bud 4 good for trains?", kind = ResearchKind.QUICK, answer = false)))
+        assertEquals("Reading tests of the Novi Bud 4", digits("Reading tests of the Novi Bud 4", act = Act.FindPictures("Is the Novi Bud 4 good for trains?")))
         // Nobody said it: in doubt the general line.
         assertNull(digits("Opening the Novi Bud 5", "How about the Novi Bud 4", found))
         assertNull(digits("Opening the Novi Bud 4"))
@@ -89,7 +89,7 @@ class SpokenStepTest {
     }
 
     /** An address can carry a message as well as a search. */
-    @Test fun aStoreIsSearchedAloudOnlyForWhatResearchNamed() {
+    @Test fun aStoreIsSearchedAloudOnlyForWhatTheWebAnswerNamed() {
         fun request(uri: String) = Act.Request("android.intent.action.VIEW", uri, "", "", emptyList(), true)
         val found = listOf("Tests put the Tavi T31i first, then the Novi Bud 4.")
         val note = "Searching the store for Novi Bud 4"

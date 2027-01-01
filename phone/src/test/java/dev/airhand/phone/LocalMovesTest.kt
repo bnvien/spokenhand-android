@@ -226,7 +226,7 @@ class LocalMovesTest {
             history.lastOrNull()?.let { notes += it.result }
             return Decision(Act.Ask("Which one?"), "Checking")
         }
-        fun loop() = AgentLoop(this, this, AccessWindow.agent({ 1L }) { true }, actions = session, onAct = { steps += it }, onResearch = { records += it }, quick = quick)
+        fun loop() = AgentLoop(this, this, AccessWindow.agent({ 1L }) { true }, actions = session, onAct = { steps += it }, onEvent = { records += it }, quick = quick)
         fun start(words: String, request: AgentLoop.Request = AgentLoop.Request(words)) = loop().start(request, "test")
     }
     @Test fun aSureAnswerNeedsNoPlannerAndIsRemembered() {

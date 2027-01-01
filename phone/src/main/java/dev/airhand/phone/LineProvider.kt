@@ -75,6 +75,8 @@ internal class LineReply(val end: End, val id: String?, val text: String?, val t
 /** A single planner answer. Only two short addresses survive, preferring those cited over those merely visited. */
 internal class LineSearch {
     var count = 0
+    var used = false
+        private set
     private val cited = linkedSetOf<java.net.URI>()
     private val visited = linkedSetOf<java.net.URI>()
     val links get() = (cited + visited).take(2)
@@ -82,14 +84,18 @@ internal class LineSearch {
     fun source(row: Any?, citation: Boolean = false) {
         val urls = if (citation) cited else visited
         val url = (row as? Map<*, *>)?.get("url") as? String ?: return
-        if (urls.size < 2 && url.toByteArray().size <= 120) HostedSearch.link(url)?.let(urls::add)
+        if (urls.size < 2 && url.toByteArray().size <= 120) webAddress(url)?.let(urls::add)
     }
 
     fun call(row: Map<*, *>) {
+        used = true
         if (row["status"] == "searching") return
-        count++
-        if (row["status"] != "completed") return
-        val action = row["action"] as? Map<*, *> ?: return
+        val action = row["action"] as? Map<*, *>
+        when (action?.get("type")) {
+            "open_page", "find_in_page" -> Unit
+            else -> count++
+        }
+        if (row["status"] != "completed" || action == null) return
         source(action)
         (action["sources"] as? List<*>)?.forEach { source(it) }
     }
@@ -155,7 +161,7 @@ internal object OpenAiLine : LineProvider {
         }
         // A request sent ahead has no message in its answer.
         val output = (response["output"] as? List<*>)?.filterIsInstance<Map<*, *>>().orEmpty()
-        if (web.count == 0) output.filter { it["type"] == "web_search_call" }.forEach(web::call)
+        if (!web.used) output.filter { it["type"] == "web_search_call" }.forEach(web::call)
         val text = output.singleOrNull { it["type"] == "message" && it["phase"] != "commentary" }?.let { message ->
             val part = (message["content"] as List<*>).single() as Map<*, *>
             require(part["type"] == "output_text")

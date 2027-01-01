@@ -53,27 +53,27 @@ class MissingTest {
 
     @Test fun aModelOfAnotherCompanyNeedsItsKeyAtOnce() {
         val choice = Engines.choice(Engines.FIRST_TRY, null)
-        assertEquals(emptyList<KeySlot>(), missing(EngineCopy.slots(choice, SearchModel.SOL), setOf(KeySlot.OPENAI)).keys)
-        assertEquals(listOf(KeySlot.ANTHROPIC), missing(EngineCopy.slots(choice, SearchModel.OPUS), setOf(KeySlot.OPENAI)).keys)
+        assertEquals(emptyList<KeySlot>(), missing(EngineCopy.slots(choice), setOf(KeySlot.OPENAI)).keys)
+        assertEquals(listOf(KeySlot.ANTHROPIC), missing(EngineCopy.slots(Engines.choice(Engines.FIRST_TRY, "claude-opus-low")), setOf(KeySlot.OPENAI)).keys)
     }
 
     /** One rule for every key: needed while a chosen model is of that company, whichever job it has. OpenAI's always is, for the voice. */
     @Test fun aKeyIsMissingWhileAChosenModelNeedsItAndElseOptional() {
         var seen = 0
-        for (planner in listOf(null, "claude-opus-low")) for (researcher in listOf(SearchModel.SOL, SearchModel.OPUS)) for (quick in QuickModel.entries) for (n in 0..7) {
+        for (planner in listOf(null, "claude-opus-low")) for (quick in QuickModel.entries) for (n in 0..7) {
             val saved = KeySlot.entries.filterIndexed { i, _ -> n shr i and 1 == 1 }.toSet()
-            val needed = setOfNotNull(KeySlot.OPENAI, KeySlot.ANTHROPIC.takeIf { planner != null || researcher == SearchModel.OPUS }, KeySlot.GOOGLE.takeIf { quick == QuickModel.GEMINI })
-            val found = missing(EngineCopy.slots(Engines.choice(Engines.FIRST_TRY, planner), researcher), saved, quick = quick)
-            val why = "$planner $researcher $quick $saved"
+            val needed = setOfNotNull(KeySlot.OPENAI, KeySlot.ANTHROPIC.takeIf { planner != null }, KeySlot.GOOGLE.takeIf { quick == QuickModel.GEMINI })
+            val found = missing(EngineCopy.slots(Engines.choice(Engines.FIRST_TRY, planner)), saved, quick = quick)
+            val why = "$planner $quick $saved"
             assertEquals(why, (needed - saved).size, found.count)
             for (slot in KeySlot.entries) assertEquals("$why $slot", if (slot in saved) "Saved" else if (slot in needed) "Missing" else "Optional", found.stands(slot, slot in saved).word)
             seen++
         }
-        assertEquals(64, seen)
+        assertEquals(32, seen)
         // An updated phone with everything of OpenAI: nothing red. Then a model of each other company, one after the other.
         val own = setOf(KeySlot.OPENAI)
-        val sol = EngineCopy.slots(Engines.choice(Engines.FIRST_TRY, null), SearchModel.SOL)
-        val opus = EngineCopy.slots(Engines.choice(Engines.FIRST_TRY, "claude-opus-low"), SearchModel.SOL)
+        val sol = EngineCopy.slots(Engines.choice(Engines.FIRST_TRY, null))
+        val opus = EngineCopy.slots(Engines.choice(Engines.FIRST_TRY, "claude-opus-low"))
         assertEquals("", missing(sol, own).keyLine)
         assertEquals("1 API key missing", missing(opus, own).keyLine)
         assertEquals("1 API key missing", missing(sol, own, quick = QuickModel.GEMINI).keyLine)

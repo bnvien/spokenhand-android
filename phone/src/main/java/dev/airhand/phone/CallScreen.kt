@@ -68,7 +68,7 @@ internal class CallScreen(private val available: () -> Boolean, private val lit:
         fun view(id: Long = 0) = ScreenView("", "", listOf(ScreenItem(1, "text", NOTE)), id = id, imageBlock = PictureBlock.PRIVATE, dark = true)
 
         /** The only steps that need nothing of the phone. A lookup with a picture is refused where the picture is taken. */
-        fun allows(act: Act) = act is Act.Finish && act.photo.isEmpty() || act is Act.Ask && act.relation == null || act is Act.GiveUp || act is Act.Lookup ||
+        fun allows(act: Act) = act is Act.Finish && act.photo.isEmpty() || act is Act.Ask && act.relation == null || act is Act.GiveUp || act is Act.FindPictures ||
             act is Act.PutInChat || act is Act.ShowPictures
 
         // For the voice model.
@@ -122,7 +122,6 @@ internal class CallHands(private val real: Hands, private val lit: () -> Boolean
     override fun awaitRest(after: ScreenView) = seen { real.awaitRest(after) }
     override fun closerLook(view: ScreenView, area: Act.LookCloser) = seen { real.closerLook(view, area) }
     override fun readText(act: Act.ReadText, view: ScreenView) = seen { real.readText(act, view) }
-    override fun researchScreen(view: ScreenView) = seen { real.researchScreen(view) }
     override fun contactName(number: String) = seen { real.contactName(number) }
     override fun notices() = seen { real.notices() }
     override val setsBrightness get() = lit() && real.setsBrightness

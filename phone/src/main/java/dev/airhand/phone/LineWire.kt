@@ -50,7 +50,7 @@ internal object LineWire {
             talk(said)
             thread(view)?.let { put("untrusted_thread", it) }
             history.lastOrNull()?.decision?.notes?.takeIf { it.isNotEmpty() }?.let { put("untrusted_notes", it) }
-            research(view)?.let { put("research", it) }
+            view.web?.let { put("web", it) }
             extras(view)
         })
 
@@ -59,14 +59,14 @@ internal object LineWire {
         view.thread?.levels?.firstOrNull { it.toByteArray().size <= THREAD }?.let { EngineJson.read("{\"turns\":$it}")?.get("turns") }
 
     /** A later message on a line that remembers the request. Only what is new. */
-    fun next(goal: String?, view: ScreenView, fresh: List<Turn>, invalid: String? = null, research: Map<String, Any?>? = null,
+    fun next(goal: String?, view: ScreenView, fresh: List<Turn>, invalid: String? = null, web: Map<String, Any?>? = null,
              said: List<String> = emptyList()): String =
         EngineJson.write(linkedMapOf<String, Any?>().apply {
             goal?.let { put("updated_goal", it) }
             talk(said)
             put("results", listOfNotNull(invalid) + results(fresh, OLDER).ifEmpty {
                 if (invalid != null) emptyList() else listOf("Nothing new was done. Check the picture.") })
-            research?.let { put("research", it) }
+            web?.let { put("web", it) }
             extras(view)
         })
 
@@ -122,9 +122,6 @@ internal object LineWire {
             kept.map { "${it.decision.note.take(120).trim()}: ${it.result.take(160)}" } + turns.takeLast(MOST + 2).map(::result)
     }
 
-    /** What the researchers found, and whether an earlier researched answer is there. Null when there is nothing. */
-    fun research(view: ScreenView): Map<String, Any?>? = view.research?.filterKeys { it in RESEARCH }?.takeIf { it.isNotEmpty() }
-    private val RESEARCH = setOf("untrusted_web", "untrusted_sources", "untrusted_answer", "untrusted_links", "answer_available")
 
     /** How many steps before the newest a new conversation is told about. */
     const val OLDER = 40
@@ -139,7 +136,7 @@ internal object LineWire {
         TEXT_LONG("the text of a step was too long: at most $RESULT characters for a finish, $WORDS after a final action or for a question, 4000 to type"),
         TEXT_CHARACTERS("the text of a step had characters that are not allowed"),
         QUERY_EMPTY("the query was empty"),
-        QUERY_LONG("the query was too long: at most 400 characters for a quick lookup"),
+        QUERY_LONG("the query was too long: at most 400 characters for a picture search"),
         QUERY_CHARACTERS("the query had characters that are not allowed"),
         EVIDENCE_EMPTY("evidence was empty: name one exact text the screen shows"),
         EVIDENCE_LONG("evidence was too long: name one short exact text the screen shows"),
@@ -148,7 +145,7 @@ internal object LineWire {
         BATCH("these steps may not go together in one answer"),
         SPOT("a place on the screen needs the picture, and this question had none"),
         MARK("the control to mark is not on the screen"),
-        ANSWER("there is no earlier researched answer to show"),
+        ANSWER("there is no earlier saved answer to show"),
         STEPS("it had no step, and no skill that could still be opened"),
         FORM("a step was not in the form the schema gives");
         val told get() = "Your last answer was not usable, because $why. No step of it ran. Follow the schema and the batch rules."
@@ -221,7 +218,7 @@ internal object LineWire {
         val act = step["act"] as? Map<*, *>
         val op = act?.get("op")
         val known = Skills.of(op).let { it == null || it in open || it in fresh || set.stands(it) }
-        val alongside = op in Skills.ALONG || op == "Research" && act["answer"] == false
+        val alongside = op in Skills.ALONG
         return known && (fresh.all(set::stands) || step["effect"] == "NONE" && alongside)
     }
 
@@ -262,7 +259,7 @@ internal object LineWire {
             // A step the phone checks itself and its ending in one answer, so no text is named ([AgentLoop.proved]). An ending to be
             // spoken may say more than that check shows: its steps run, and the planner looks before anything is said.
             val proved = act["op"] == "Finish" && (raw.getOrNull(i - 1)?.get("act") as? Map<*, *>)?.get("op") in PROVED
-            val most = when (act["op"]) { "Type", "CopyReading" -> 4_000; "Research" -> ResearchKind.parse(act["kind"]).engine.queryLimit
+            val most = when (act["op"]) { "Type", "CopyReading" -> 4_000
                 "PutInChat" -> Act.PutInChat.MOST
                 "Draw" -> Drawing.LENGTH
                 "Finish" -> if (shown.chat) CHAT_RESULT else if (final) WORDS else RESULT
@@ -273,7 +270,7 @@ internal object LineWire {
                 // Nothing usable is named. The loop decides whether anything has to be proved, so a finished request is not lost.
                 raw[i] = part + ("act" to act + ("evidence" to ""))
             }
-            if (act["op"] == "ShowAnswer") ensure(shown.research?.get("answer_available") == true, Reason.ANSWER)
+            if (act["op"] == "ShowAnswer") ensure(shown.web?.get("answer_available") == true, Reason.ANSWER)
             // A place in the picture means something only to who saw the picture.
             if (act["op"] == "TapAt" || act["op"] == "Draw" && (act["text"] as? String)?.any(Char::isDigit) == true) ensure(pictured, Reason.SPOT)
             } }
@@ -335,7 +332,7 @@ internal object LineWire {
     private val LEAVES = setOf("Home", "OpenSettings", "Request", "Back")
     /** A result the planner must read, a gesture whose outcome it must see, or a question. Nothing goes with them, but ReadText may end an answer. */
     private val ALONE = setOf("Lock", "LongPress", "Zoom", "Swipe", "DragDrop", "DragTo", "FindContact", "ReadNotifications",
-        "ReplyNotification", "Recall", "Remember", "Forget", "SeePhoto", "ReadFile", "ReadText", "Ask", "GiveUp", "LookCloser", "Research", "ShowAnswer", "FindPictures")
+        "ReplyNotification", "Recall", "Remember", "Forget", "SeePhoto", "ReadFile", "ReadText", "Ask", "GiveUp", "LookCloser", "ShowAnswer", "FindPictures")
 
     private fun check(steps: List<DescribedStep>) = try { together(steps) } catch (problem: IllegalArgumentException) {
         throw Unusable(Reason.BATCH, problem)
@@ -458,15 +455,12 @@ internal data class DescribedStep(val op: String, val act: Map<String, Any?>, va
         if (fields.containsKey("target")) { fields.remove("target"); fields["ref"] = refs["target"] ?: if (op == "Scroll" || act["target"] == null) -1 else 1 }
         if (op == "DragDrop") { fields["from"] = refs["from"] ?: 1; fields["to"] = refs["to"] ?: 2 }
         if (op == "DragTo") fields["from"] = refs["from"] ?: 1
-        fun parsed(research: PhoneResearch.Selection) =
-            AgentWire.batch(listOf(mapOf("note" to note, "effect" to effect.name, "act" to fields)), research = research)
         return when (op) {
             // The phone shows the saved answer unchanged. The planner gives no words of its own.
             "ShowAnswer" -> {
                 require(effect == Effect.NONE && fields.size == 1)
-                Decision(Act.Finish("Here’s the answer.", ""), note, research = PhoneResearch.Selection("show", "", emptyList()))
+                Decision(Act.Finish("Here’s the answer.", ""), note, showAnswer = true)
             }
-            "Research", "FindPictures" -> parsed(PhoneResearch.Selection("collect", "", emptyList()))
             else -> AgentWire.parseChecked(mapOf("note" to note, "effect" to effect.name, "act" to fields), chat = from.chat)
         }
     }

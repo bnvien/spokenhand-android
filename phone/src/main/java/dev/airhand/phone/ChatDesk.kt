@@ -105,7 +105,7 @@ internal class ChatDesk(private val phone: PhoneApp) : ChatTurns.Host {
     override fun window() = AccessWindow.agent(SystemClock::elapsedRealtime) { phone.typing.open }
 
     override fun decide(open: List<List<ChatItem>>, incoming: ChatItem, permit: AccessWindow): ChatFollowUp.Verdict {
-        val check = if (PhoneService.testBrain != null) testFollowUp else if (phone.providerReady(ResearchSettings.helper.model.slot)) ChatFollowUp.create(phone.model) else null
+        val check = if (PhoneService.testBrain != null) testFollowUp else if (phone.providerReady(Helper.current.slot)) ChatFollowUp.create(phone.model) else null
         val began = SystemClock.elapsedRealtime()
         val verdict = check?.decide(open.map { it.map(::kept) }, kept(incoming), permit) ?: ChatFollowUp.NEXT
         TimingLog.i("AirhandTiming", "Chat words sorted kind=${verdict.kind} open=${open.size} of=${verdict.of.size} ms=${SystemClock.elapsedRealtime() - began}")
@@ -159,13 +159,10 @@ internal class ChatDesk(private val phone: PhoneApp) : ChatTurns.Host {
         val loop = AgentLoop(context.planner(SessionActions(), phone.recorder, null),
             ChatHands(item, phone.resources.configuration.locales.toLanguageTags(), earlier, chat::gone),
             permit, work = log, thread = context::text,
-            research = PhoneResearch(thread.research ?: thread.transcript.lastFull()?.let { ResearchRecord(it) },
-                { step, access, picture ->
-                    progress(lookup, looking = true)
-                    try {
-                        phone.lookUp(step, access, {}, picture, context.conversation())
-                    } finally { progress(THINKING) }
-                }, log::noted),
+            web = WebResults(thread.web ?: thread.transcript.lastFull()?.let { AnswerCard(it, emptyList()) }) { step, access ->
+                progress(lookup, looking = true)
+                try { phone.findPictures(step, access) } finally { progress(THINKING) }
+            },
             recallMemory = { act -> phone.conversations.recall(act.words, act.from, act.to, thread.transcript) },
             attached = attached?.let { photo(ChatScreen.photo(it), it.at) },
             chatPhoto = { photo(it, null) }, given = given,
@@ -184,15 +181,15 @@ internal class ChatDesk(private val phone: PhoneApp) : ChatTurns.Host {
             if (run.takenBack) log.takenBack(TAKEN_BACK, SystemClock.elapsedRealtime(), phone.call.open)
             return ChatTurns.Outcome(ChatItem.Kind.FAILED, STOPPED, stopped = true)
         }
-        phone.lastAgent = result.copy(points = emptyList(), seen = null, fullAnswer = null, detail = null)
-        val report = loop.releasedResearch.takeIf { result.state == AgentState.FINISH }
+        phone.lastAgent = result.copy(points = emptyList(), seen = null, detail = null)
+        val report = loop.releasedAnswer.takeIf { result.state == AgentState.FINISH }
         log.ended(SessionThread.outcome(result), report, SystemClock.elapsedRealtime(), phone.call.open)
-        // What stands in a file is nobody else's: a later search on the web is not told this answer.
+        // A reply based on a file or a protected message stays private in the transcript.
         val private = context.privateRequest || files.isNotEmpty() || apart.isNotEmpty()
         return when (result.state) {
             AgentState.FINISH -> if (result.pictures.isNotEmpty()) shown(run, result, private) else {
-                val text = result.fullAnswer ?: result.detail?.text ?: result.summary
-                ChatTurns.Outcome(ChatItem.Kind.ANSWER, text, result.spoken, result.fullAnswer != null, private)
+                val text = result.detail?.text ?: result.summary
+                ChatTurns.Outcome(ChatItem.Kind.ANSWER, text, result.spoken, report != null && report.text == text, private)
             }
             AgentState.ASK -> ChatTurns.Outcome(ChatItem.Kind.ANSWER, result.summary, private = private)
             AgentState.STOPPED -> ChatTurns.Outcome(ChatItem.Kind.FAILED, STOPPED, stopped = true)
@@ -235,7 +232,7 @@ internal class ChatDesk(private val phone: PhoneApp) : ChatTurns.Host {
             // What still waits for its own answer is no part of this one.
             else if (known != null && asked.none { it.key == known.key } && known.kind != ChatItem.Kind.FAILED && known.kind != ChatItem.Kind.CANCELLED && !busy(known.key))
                 transcript.chat(known.key, known.owner, if (known.key in back) "${said(known)} $TAKEN_BACK" else if (known.owner) said(known) else if (known.pictures.isNotEmpty()) known.told(chat::gone) else SessionThread.clip(known.text, SEEDED),
-                    full = known.text.takeIf { known.research }, private = ChatScreen.private(known) { key -> recent.firstOrNull { it.item?.key == key }?.item ?: chat.item(key) }) }
+                    full = known.text.takeIf { known.webAnswer }, private = ChatScreen.private(known) { key -> recent.firstOrNull { it.item?.key == key }?.item ?: chat.item(key) }) }
         }
     }
 
@@ -252,9 +249,7 @@ internal class ChatDesk(private val phone: PhoneApp) : ChatTurns.Host {
     /** Why no answer can be made, in the words of the page, or null. */
     private fun problem(choice: EngineChoice?): String? {
         val profile = LineProfile.find(choice?.brain)?.let(ChatGpt::running) ?: return "Choose a planner in Setup › AI Models."
-        // A researcher of another company was chosen in Setup, so its key is asked for as in a call. OpenAI's was never needed for a chat with Claude.
-        val needed = listOf(profile.provider.slot, ResearchSettings.researcher.model.slot).filter { it != KeySlot.OPENAI || it == profile.provider.slot }
-        return needed.firstOrNull { !phone.providerReady(it) }?.let { if (it == KeySlot.CHATGPT) ChatGpt.AGAIN else "Save the ${it.provider} key in Setup › AI Models." }
+        return profile.provider.slot.takeUnless(phone::providerReady)?.let { if (it == KeySlot.CHATGPT) ChatGpt.AGAIN else "Save the ${it.provider} key in Setup › AI Models." }
     }
 
     /** After the app was closed in the middle of an answer, the message says so. On the thread that stores messages. */
@@ -282,7 +277,7 @@ internal class ChatDesk(private val phone: PhoneApp) : ChatTurns.Host {
         /** The conversation knows its answer. One that began meanwhile ([now]) does not know the question either: it reads both in the chat ([seed]). */
         internal fun known(reply: ChatItem, outcome: ChatTurns.Outcome, asked: SessionThread?, now: SessionThread) {
             if (asked === now) now.transcript.chat(reply.key, owner = false, if (reply.pictures.isEmpty()) outcome.spoken ?: outcome.text else reply.told,
-                full = outcome.text.takeIf { outcome.research }, private = outcome.private)
+                full = outcome.text.takeIf { outcome.webAnswer }, private = outcome.private)
         }
 
         const val NOT_STORED = "This couldn’t be stored. Try again."
@@ -301,7 +296,7 @@ internal class ChatDesk(private val phone: PhoneApp) : ChatTurns.Host {
             return if (words.isEmpty() || words.length > NOTE || INNER.containsMatchIn(words)) LOOKING else "$words."
         }
         /** The app's own names for its parts, as the planner's instructions use them. */
-        private val INNER = Regex("""researcher|recall|untrusted|_|\b(Finish|SeePhoto)\b""", RegexOption.IGNORE_CASE)
+        private val INNER = Regex("""recall|untrusted|_|\b(Finish|SeePhoto)\b""", RegexOption.IGNORE_CASE)
 
         /** Lab tests only: what stands in for the check of new words next to [PhoneService.testBrain]. */
         @Volatile internal var testFollowUp: ChatFollowUp? = null

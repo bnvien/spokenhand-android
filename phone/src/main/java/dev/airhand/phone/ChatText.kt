@@ -22,7 +22,7 @@ internal object ChatText {
         val words = StringBuilder(text)
         for (match in token.findAll(text).toList().asReversed()) {
             val url = match.groups[3]?.value ?: continue
-            val host = HostedSearch.link(url)?.host
+            val host = webAddress(url)?.host
             val label = match.groupValues[2]
             var start = match.range.first
             var end = match.range.last + 1

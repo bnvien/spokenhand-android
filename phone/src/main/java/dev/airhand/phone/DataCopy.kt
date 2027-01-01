@@ -109,7 +109,7 @@ internal class DataCopy(private val archive: ConversationArchive, private val ch
             if (lines.isEmpty()) null else Talk.Call(s.key, s.started, s.ended, s.seconds, s.summary?.let { sealed -> runCatching { EngineJson.read(key.open(sealed)) }.getOrNull() }, lines)
         } else {
             fun item(of: String) = store.chatItem(of)?.let { ChatItem.read(key.open(it.body)) }
-            // What keeps a message from researchers can lie in another one that is not in the file, so it is written down with each.
+            // What makes a message private can lie in another one that is not in the file, so it is written down with each.
             // After that a quote goes when its own message is not in the file: the owner left those words out, or deleted them.
             fun stays(q: ChatItem.Quote) = q.key in inside && (store.chatItem(q.key) != null || store.session(q.key.removePrefix(CALL)) != null)
             kept.items.mapNotNull(::item).map { it.copy(private = ChatScreen.private(it, of = ::item), quote = it.quote?.takeIf(::stays)?.let { q -> ChatScreen.marked(q, ::item) }) }

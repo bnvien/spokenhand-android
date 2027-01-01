@@ -26,7 +26,7 @@ class ChatGptTest {
     private val limits = mutableListOf<Boolean>()
 
     @Before fun choose() { CameraSight.clock = { 0L }; ChatGpt.on = true; ChatGpt.limit = { limits += it } }
-    @After fun back() { ChatGpt.on = false; ChatGpt.limit = {}; ResearchSettings.use(Job.RESEARCHER.preselected, Job.HELPER.preselected) }
+    @After fun back() { ChatGpt.on = false; ChatGpt.limit = {} }
 
     private inner class Vault(var kept: ChatGptSession?) : ChatGpt.Vault {
         override var open = true
@@ -62,20 +62,13 @@ class ChatGptTest {
     }
 
     @Test fun overHttpItIsAskedAsAStreamWithoutWhatItRefuses() {
-        ResearchSettings.use(ChatGpt.running(Job.RESEARCHER.preselected), ChatGpt.running(Job.HELPER.preselected))
-        val helper = ResearchSettings.helper
-        assertEquals(KeySlot.CHATGPT to ServiceTier.FAST, helper.model.slot to helper.speed)
+        val helper = Helper.chosen(null, true)
+        assertEquals(KeySlot.CHATGPT to ServiceTier.FAST, helper.slot to helper.speed)
         assertEquals("priority", ChatGpt.streamed(mapOf("service_tier" to helper.speed.wire))["service_tier"])
         val small = ChatGpt.streamed(ChatFollowUp.request(helper, emptyList(), ChatItem("k", 0L, ChatItem.Kind.TYPED, "Hello")))
-        for (engine in listOf(ResearchSettings.deepResearcher, ResearchSettings.lightResearcher)) {
-            assertEquals(KeySlot.CHATGPT, engine.model.slot)
-            val step = if (engine === ResearchSettings.deepResearcher) Act.Research("A lamp", "") else Act.Research("A lamp", kind = ResearchKind.QUICK, answer = false)
-            val asked = checkNotNull(EngineJson.read(HostedSearch.request(step, engine)))
-            assertFalse("no code runs at OpenAI's side", "shell" in EngineJson.write(asked["tools"]!!.let { mapOf("x" to it) }))
-            form(asked)
-        }
+        form(ChatGpt.streamed(PictureRequest.request(Act.FindPictures("A lamp"))))
         form(small)
-        // A conversation's summary and a light question have one text as their input.
+        // A conversation's summary and a picture request have one text as their input.
         form(ChatGpt.streamed(mapOf("model" to "m", "store" to false, "max_output_tokens" to 5, "input" to "words")))
         val map = MapQuestions(ChatGpt.running(OpenAiProfile.SOL_LOW), "Fir", { true }, emptySet(), emptySet(), "lab.fir") { error("not sent") }.packet("look", mapOf("type" to "object"), "words", emptyList())
         assertFalse(map, "max_output_tokens" in map)
@@ -90,10 +83,8 @@ class ChatGptTest {
     @Test fun theKeysRequestsStayAsTheyWere() {
         ChatGpt.on = false
         assertSame(OpenAiProfile.SOL_LOW_FAST, ChatGpt.running(OpenAiProfile.SOL_LOW_FAST))
-        val job = Job.HELPER.preselected
-        assertSame(job, ChatGpt.running(job))
-        val asked = checkNotNull(EngineJson.read(HostedSearch.request(Act.Research("A lamp", kind = ResearchKind.QUICK, answer = false), ResearchSettings.lightResearcher)))
-        assertTrue("max_output_tokens" in asked && "max_tool_calls" in asked && "stream" !in asked && EngineJson.read(asked["input"] as String)?.get("question") == "A lamp")
+        val asked = PictureRequest.request(Act.FindPictures("A lamp"))
+        assertTrue("max_output_tokens" in asked && "max_tool_calls" in asked && "stream" !in asked && asked["input"] == "A lamp")
     }
 
     @Test fun anEmptyEndIsFilledFromTheParts() {
@@ -109,7 +100,6 @@ class ChatGptTest {
 
     @Test fun everySpeedIsThereAndFastHasItsNameOfASubscription() {
         for (own in OpenAiProfile.entries) assertEquals(own.speed, ChatGpt.running(own).speed)
-        for (job in Job.entries) ChatGpt.running(job.preselected).let { assertEquals(job.preselected.speed to job.preselected.model.speeds, it.speed to it.model.speeds) }
         assertEquals(listOf("ultrafast", "priority", "default"), ServiceTier.entries.map { question(ChatGptLine, it)["service_tier"] })
         assertEquals("priority", ChatGptLine.ahead(OpenAiProfile.SOL_LOW_FAST, null, null, ServiceTier.FAST, "low", Skills.now())["service_tier"])
         assertEquals("fast", question(OpenAiLine, ServiceTier.FAST)["service_tier"])
@@ -177,32 +167,31 @@ class ChatGptTest {
 
     private val full = """{"type":"response.failed","response":{"id":"r","status":"failed","error":{"code":"subscription_sharing_usage_limit_exceeded"}}}"""
 
-    private fun searching(step: Act.Lookup, problem: Blocked): Pair<AgentResult, Int> {
-        ResearchSettings.use(ChatGpt.running(Job.RESEARCHER.preselected), ChatGpt.running(Job.HELPER.preselected))
+    private fun searching(step: Act.FindPictures, problem: Blocked): Pair<AgentResult, Int> {
         var asked = 0
         // A planner of another company would carry on.
         val planner = object : Brain {
             override val info = EngineInfo(Part.BRAIN, "fake", "Fake", Runs.PHONE)
             override fun next(goal: String, view: ScreenView, history: List<Turn>, apps: List<String>, permit: AccessWindow, run: String) =
-                if (++asked == 1) Decision(step, "Looking it up", research = PhoneResearch.Selection("collect", "", emptyList())) else Decision(Act.GiveUp("Nothing found"), "Done")
+                if (++asked == 1) Decision(step, "Looking it up") else Decision(Act.GiveUp("Nothing found"), "Done")
         }
         val hands = object : Hands {
             override fun apps() = listOf("Books")
             override fun observe() = ScreenView("com.android.vending", "Books", listOf(ScreenItem(1, "text", "Library")), image = "one".toByteArray(), id = 1, thread = ThreadText(emptyList(), 0))
             override fun perform(act: Act, view: ScreenView): Done = Done.Unchanged(view)
         }
-        val research = PhoneResearch(search = { sent, _, _ -> assertEquals(KeySlot.CHATGPT, sent.engine.model.slot); throw problem })
-        return AgentLoop(planner, hands, AccessWindow.agent({ 0L }) { true }, research = research).start("Look up the tower", "lab") to asked
+        val web = WebResults { _, _ -> throw problem }
+        return AgentLoop(planner, hands, AccessWindow.agent({ 0L }) { true }, web = web).start("Look up the tower", "lab") to asked
     }
 
     @Test fun aSearchThatIsRefusedForGoodEndsTheTaskWithTheReason() {
-        for (step in listOf(Act.Research("tower", kind = ResearchKind.QUICK, answer = false), Act.Research("tower"), Act.FindPictures("tower")))
+        val step = Act.FindPictures("tower")
             for ((problem, words) in listOf(ChatGpt.refusal(429, "subscription_sharing_usage_limit_exceeded") to ChatGpt.LIMIT, ChatGpt.refusal(401, null) to ChatGpt.AGAIN)) {
                 val (result, asked) = searching(step, problem)
                 assertEquals("$step", 1, asked)
                 assertTrue(result.summary, words in result.summary)
             }
-        assertEquals("any other failure leaves the planner to go on", 2, searching(Act.Research("tower", kind = ResearchKind.QUICK, answer = false), ChatGpt.refusal(503, null)).second)
+        assertEquals("any other failure leaves the planner to go on", 2, searching(step, ChatGpt.refusal(503, null)).second)
         assertFalse("nor does the key's own limit change", OpenAI.refusal(429).over)
     }
 
@@ -382,10 +371,10 @@ class ChatGptTest {
     }
 
     @Test fun setupNamesThePartsByTheirCompany() {
-        assertEquals(mapOf(KeySlot.OPENAI to "Planner, Helper", KeySlot.ANTHROPIC to "Researcher"), EngineCopy.users(KeySlot.OPENAI, KeySlot.ANTHROPIC, KeySlot.OPENAI))
-        assertEquals(setOf(KeySlot.OPENAI), EngineCopy.users(KeySlot.OPENAI, KeySlot.OPENAI, KeySlot.OPENAI).keys)
+        assertEquals(mapOf(KeySlot.OPENAI to "Planner, Helper"), EngineCopy.users(KeySlot.OPENAI, KeySlot.OPENAI))
+        assertEquals(setOf(KeySlot.OPENAI), EngineCopy.users(KeySlot.OPENAI, KeySlot.OPENAI).keys)
         val choice = Engines.choice(Engines.FIRST_TRY)
-        assertEquals("the voice still needs the key", listOf(KeySlot.OPENAI), EngineCopy.slots(choice, ChatGpt.running(Job.RESEARCHER.preselected).model))
-        assertEquals("OpenAI", EngineCopy.recipients(choice, ChatGpt.running(Job.RESEARCHER.preselected).model))
+        assertEquals("the voice still needs the key", listOf(KeySlot.OPENAI), EngineCopy.slots(choice))
+        assertEquals("OpenAI", EngineCopy.recipient(choice))
     }
 }

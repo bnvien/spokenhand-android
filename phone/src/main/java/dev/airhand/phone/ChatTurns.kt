@@ -35,7 +35,7 @@ internal class ChatTurns(private val host: Host, private val limitMs: Long = CHE
         var unanswered: Set<String>
     }
 
-    class Outcome(val kind: ChatItem.Kind, val text: String, val spoken: String? = null, val research: Boolean = false,
+    class Outcome(val kind: ChatItem.Kind, val text: String, val spoken: String? = null, val webAnswer: Boolean = false,
                   val private: Boolean = false, val stopped: Boolean = false, val pictures: List<ChatItem.Picture> = emptyList())
 
     /** One attempt at the answer to [messages]: a request, and what changed it since. */
@@ -283,7 +283,7 @@ internal class ChatTurns(private val host: Host, private val limitMs: Long = CHE
             !run.over
         }
         if (!counts) return null
-        val reply = ChatItem(ChatItem.fresh(), System.currentTimeMillis(), outcome.kind, outcome.text, to = run.newest.key, research = outcome.research,
+        val reply = ChatItem(ChatItem.fresh(), System.currentTimeMillis(), outcome.kind, outcome.text, to = run.newest.key, webAnswer = outcome.webAnswer,
             also = run.messages.dropLast(1).map { it.key }, pictures = outcome.pictures, private = outcome.private)
         val stored = host.store(reply)
         synchronized(this) {

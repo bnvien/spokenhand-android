@@ -3,7 +3,7 @@
     "order": [
       "choosing",
       "shopping",
-      "research",
+      "answer",
       "memory",
       "contacts",
       "copying",
@@ -29,7 +29,7 @@
           "enum": [
             "choosing",
             "shopping",
-            "research",
+            "answer",
             "memory",
             "contacts",
             "copying",

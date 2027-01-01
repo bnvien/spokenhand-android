@@ -33,7 +33,7 @@ internal object ChatLab {
             // As in CallLab: the provider's refusal of a made-up key proves that the key was at hand and the network works.
             "chat-net" -> kotlin.concurrent.thread {
                 val permit = AccessWindow.agent(android.os.SystemClock::elapsedRealtime) { phone.typing.open }
-                val said = runCatching { phone.model.search(Act.Research("What is the capital of France?", kind = ResearchKind.QUICK, answer = false), permit, {}, null) }
+                val said = runCatching { phone.model.pictures(Act.FindPictures("lamp"), permit) }
                     .fold({ "answer" }, { (it as? Blocked)?.explanation ?: it.javaClass.simpleName })
                 CallLab.log("chat net held=${phone.typing.holds(KeySlot.OPENAI)}: $said")
             }
@@ -265,22 +265,24 @@ internal object ChatLab {
     }
 
     @Volatile private var found = false
-    val research: ResearchTransport = { step, permit, _ ->
+    val pictures = { step: Act.FindPictures, permit: AccessWindow ->
+        waitForSearch(step.query, permit, pictures = true)
+        finds(step)
+    }
+
+    fun waitForSearch(query: String, permit: AccessWindow, pictures: Boolean = false) {
         CallLab.log("search begins"); found = false
         // "until told": as long as the scene needs, which then says "chat-found". A slow phone gets the time it takes.
-        val end = android.os.SystemClock.elapsedRealtime() + if ("until told" in step.query) 120_000 else if ("slow" in step.query) 25_000 else if (step is Act.FindPictures) 2_500 else 6_000
+        val end = android.os.SystemClock.elapsedRealtime() + if ("until told" in query) 120_000 else if ("slow" in query) 25_000 else if (pictures) 2_500 else 6_000
         while (permit.active() && !found && android.os.SystemClock.elapsedRealtime() < end) Thread.sleep(100); CallLab.log("search ends")
-        if (step is Act.FindPictures) finds(step)
-        else if (step.detailed) WebEvidence(REPORT, emptyMap(), draft = DeepResearcherDraft("Three lamps suit your desk. The whole answer is longer.", REPORT, false, emptyList()), searched = false)
-        else WebEvidence(if (step.answer) "Paris, according to the lab atlas." else "The capital of France is Paris.", mapOf(java.net.URI("https://example.org/atlas") to "Lab atlas"))
     }
 
     // ---- Pictures from the web. The search is scripted. An address of 93.184.215.14 is answered here, any other by the web.
     private const val WEB = "https://93.184.215.14"
-    private fun finds(step: Act.FindPictures): WebEvidence {
+    private fun finds(step: Act.FindPictures): PictureRequest.Matches {
         fun one(name: String, site: String) = FoundPicture(java.net.URI("$WEB/$name.png"), java.net.URI("$WEB/small-$name.png"), java.net.URI("https://${site}/lamps/$name"), "The $name lamp")
         val words = step.query
-        return WebEvidence("", emptyMap(), inline = false, pages = if ("page" in words) listOf(java.net.URI("$WEB/page")) else emptyList(), pictures = when {
+        return PictureRequest.Matches(pages = if ("page" in words) listOf(java.net.URI("$WEB/page")) else emptyList(), pictures = when {
             "none" in words || "page" in words -> emptyList()
             // Transparent, behind the web's own servers and its real connection.
             "real" in words -> listOf(FoundPicture(java.net.URI("https://www.gstatic.com/webp/gallery3/1.png"), null, java.net.URI("https://developers.google.com/speed/webp/gallery2"), "A rose"))
@@ -343,16 +345,15 @@ internal object ChatLab {
                 following = listOf(Decision(Act.Finish("I’d take the Harlow Arc 5 from Nordlicht, 49 credits with delivery.", ""), "Answering")))
             "put" -> Decision(Act.PutInChat(NAMES), "Writing", following = listOf(stored))
             "whole" -> Decision(Act.PutInChat("", whole = true), "Writing", following = listOf(stored))
-            "atlas-link" -> say((view.research?.get("untrusted_links") as? List<*>)?.singleOrNull().toString())
+            "atlas-link" -> say((view.web?.get("untrusted_links") as? List<*>)?.singleOrNull().toString())
             "redisplay" -> LineWire.decode("""{"steps":[{"note":"Showing the answer","effect":"NONE","act":{"op":"ShowAnswer"}}],"notes":""}""", view)
-            "deep" -> if (n == 1) Decision(Act.Research(asked, ""), "Looking it up", research = PhoneResearch.Selection("collect", "", emptyList())) else say("Done")
+            "report" -> say(REPORT)
             "wish" -> if (history.isEmpty()) Decision(Act.OpenApp("Clock"), "Opening Clock") else say("I can open Clock for you in a call.")
             "insist" -> Decision(Act.OpenApp("Clock"), "Opening Clock")
             "fail" -> throw Blocked("The connection to the AI was lost twice, so I stopped.")
             "quote" -> say(view.items.getOrNull(1)?.text ?: "No quote")
             // Searches first, then says what it was asked, the messages that changed it included.
-            "look" -> if (n == 1) Decision(Act.Research(asked, kind = ResearchKind.QUICK, answer = false), "Comparing how easy the lamps are to clean", research = PhoneResearch.Selection("collect", "", emptyList()))
-                else say("You asked: " + asked.replace("\n", " / ")).copy(research = PhoneResearch.Selection("collect", "", emptyList()))
+            "look" -> say("You asked: " + asked.replace("\n", " / "))
             "photo" -> say("Photo bytes: ${photo?.bytes?.size}")
             // What a planner is given of a file: whether it "has" these words, how many "pages" it sees, or what it "finds" by a step of its own.
             "file" -> (asked.lines().last().split(' ', limit = 3) + "").let { (_, what, more) ->
@@ -375,14 +376,14 @@ internal object ChatLab {
                 }
             }
             // One picture, or several with "pictures". The scripted planner shows whatever it is given to see.
-            "picture", "pictures" -> if (n == 1) Decision(Act.FindPictures(asked, several = asked.startsWith("pictures")), "Looking for pictures of the lamp", research = PhoneResearch.Selection("collect", "", emptyList()))
+            "picture", "pictures" -> if (n == 1) Decision(Act.FindPictures(asked, several = asked.startsWith("pictures")), "Looking for pictures of the lamp")
                 else if (photo != null) {
                     // For the tool: what a planner sees.
                     runCatching { java.io.File(PhoneService.active!!.cacheDir, "lab-sheet.jpg").writeBytes(photo.bytes) }
                     // "recorded": the choice and the sentence of a real planner that was asked for one picture and chose three.
                     val show = if ("recorded" in asked) Act.ShowPictures(RECORDED, listOf(1, 2, 3)) else if (asked.startsWith("pictures")) Act.ShowPictures("Here are three.", listOf(1, 2, 3)) else Act.ShowPictures("The Pebble lamp in red, 12 inches tall.", listOf(1))
                     Decision(show, "Showing it", Effect.CHANGE, following = if (view.chat) emptyList() else listOf(Decision(Act.Finish("The picture is in the chat.", ""), "Answering")))
-                } else say(NONE).copy(research = PhoneResearch.Selection("collect", "", emptyList()))
+                } else say(NONE)
             else -> null
         }
     }

@@ -108,8 +108,8 @@ class CallScreenTest {
             return decide(seen.size, view, history)
         }
     }
-    private fun loop(planner: Planner, phone: Hands, research: PhoneResearch? = null, recall: (Act.Recall) -> ConversationArchive.Recalled = { error("read") }) =
-        AgentLoop(planner, CallHands(phone) { usable }, AccessWindow.agent({ 0L }) { true }, research = research, recallMemory = recall)
+    private fun loop(planner: Planner, phone: Hands, web: WebResults? = null, recall: (Act.Recall) -> ConversationArchive.Recalled = { error("read") }) =
+        AgentLoop(planner, CallHands(phone) { usable }, AccessWindow.agent({ 0L }) { true }, web = web, recallMemory = recall)
     private val cannot = Decision(Act.Finish("I can't open Clock while the phone is locked.", ""), "Answering")
 
     @Test fun aRequestInTheDarkIsAnsweredAndWhatItAsksOfThePhoneIsNotTried() {
@@ -138,7 +138,7 @@ class CallScreenTest {
     }
 
     @Test fun onlyWhatNeedsNothingOfThePhoneIsAllowed() {
-        for (act in listOf(Act.Finish("Hi", ""), Act.Ask("Which one?"), Act.GiveUp("No"), Act.Research("q", kind = ResearchKind.QUICK, answer = false), Act.Research("q")))
+        for (act in listOf(Act.Finish("Hi", ""), Act.Ask("Which one?"), Act.GiveUp("No"), Act.FindPictures("q")))
             assertTrue("$act", CallScreen.allows(act))
         for (act in listOf(Act.Wait, Act.Back, Act.Lock, Act.SeePhoto("m1"), Act.Finish("Hi", "", photo = "m1"), Act.Ask("Who is your wife?", "wife"),
             Act.FindContact("Ana"), Act.ReadNotices("", "", 0), Act.Forget(listOf("m1"), "forget it"), Act.LookCloser(0, 0, 10, 10), Act.TapAt(1, 1)))
@@ -183,55 +183,24 @@ class CallScreenTest {
         assertFalse(stopped.screenGone())
     }
 
-    @Test fun aQuickAnswerWithTheScreenOffNeedsOnlyOneQuestion() {
-        usable = false
-        val found = WebEvidence("Paris, says Atlas.", mapOf(java.net.URI("https://example.org/paris") to "Atlas"))
-        val planner = Planner { _, view, _ ->
-            assertTrue(view.dark)
-            Decision(Act.Research("capital of France", kind = ResearchKind.QUICK), "Checking", research = PhoneResearch.Selection("collect", "", emptyList()))
-        }
-        val running = loop(planner, Phone(), PhoneResearch(search = { _, _, _ -> found }))
-        assertEquals(found.text, running.start("Look it up", "r").spoken)
-        assertEquals(1, planner.seen.size)
-        assertEquals(found.links.keys.toList(), running.releasedResearch?.card?.citations)
-    }
-
-    @Test fun researchGoesOnInTheDarkAndItsAnswerIsHeard() {
-        lateinit var running: AgentLoop
-        val found = WebEvidence("Paris.", mapOf(java.net.URI("https://example.org/paris") to "Atlas"))
-        val research = PhoneResearch(search = { _, permit, _ ->
-            usable = false
-            assertTrue(running.screenGone())
-            assertTrue(permit.active())
-            found
-        })
-        val planner = Planner { n, view, _ ->
-            if (n == 1) Decision(Act.Research("capital of France", kind = ResearchKind.QUICK, answer = false), "Looking it up", research = PhoneResearch.Selection("collect", "", emptyList()))
-            else { assertTrue(view.dark); assertTrue("Paris." in "${view.research?.get("untrusted_web")}"); Decision(Act.Finish("Paris, says Atlas.", ""), "Answering") }
-        }
-        running = loop(planner, Phone(), research)
-        val result = running.start("What is the capital of France, look it up", "r")
-        assertEquals(AgentState.FINISH to "Paris, says Atlas.", result.state to result.spoken)
-    }
-
     @Test fun aHalfDoneTaskTellsWhatItFoundButNeverGoesOnByItself() {
         lateinit var running: AgentLoop
         val phone = Phone()
-        val research = PhoneResearch(search = { _, _, _ ->
+        val web = WebResults(search = { _, _ ->
             usable = false
             assertTrue(running.screenGone())
             usable = true // unlocked again before the answer is there
-            WebEvidence("Paris.", mapOf(java.net.URI("https://example.org/paris") to "Atlas"))
+            null
         })
         val planner = Planner { n, view, history ->
             when (n) {
                 1 -> Decision(Act.Tap(1), "Tapping")
-                2 -> Decision(Act.Research("capital of France", kind = ResearchKind.QUICK, answer = false), "Looking it up", research = PhoneResearch.Selection("collect", "", emptyList()))
+                2 -> Decision(Act.FindPictures("Paris"), "Looking it up")
                 3 -> { assertFalse(view.dark); Decision(Act.Type(2, "Paris"), "Typing") }
                 else -> { assertEquals(CallScreen.PARKED, history.last().result.substringBefore(" Screen seen")); Decision(Act.Finish("It is Paris.", ""), "Answering") }
             }
         }
-        running = loop(planner, phone, research)
+        running = loop(planner, phone, web)
         assertEquals("It is Paris.", running.start("Look up the capital of France and type it here", "r").summary)
         assertEquals(listOf<Act>(Act.Tap(1)), phone.done)
     }

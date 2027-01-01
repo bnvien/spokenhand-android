@@ -87,7 +87,7 @@ class DataCopyTest {
         val photo = photos.add(picture(1)); val second = photos.add(picture(2)); val web = photos.add(picture(3)); val lost = photos.add(picture(4))
         val asked = item(noon, ChatItem.Kind.TYPED, "Does it come in blue? 👩‍🚀 \"yes\" \\ 'no'\n\tTab") { it.copy(photo = photo, photos = listOf(second, lost)) }
         photos.remove(lost)
-        item(noon + 1_000, ChatItem.Kind.ANSWER, "**Yes**, see [the guide](https://example.org/guide) or https://example.org/x.\n- one\n  - two") { it.copy(to = asked.key, pictures = listOf(ChatItem.Picture(web, "https://shop.example/a?b=1&c=<2>", "A lamp", 3, 2)), research = true) }
+        item(noon + 1_000, ChatItem.Kind.ANSWER, "**Yes**, see [the guide](https://example.org/guide) or https://example.org/x.\n- one\n  - two") { it.copy(to = asked.key, pictures = listOf(ChatItem.Picture(web, "https://shop.example/a?b=1&c=<2>", "A lamp", 3, 2)), webAnswer = true) }
         // Three things of one moment keep their order.
         for (words in listOf("first", "second", "third")) item(noon + 2_000, ChatItem.Kind.FROM_CALL, words)
         val taken = item(noon + 3_000, ChatItem.Kind.TYPED, "And the bulb?") { it.copy(quote = ChatItem.Quote("SpokenHand", "Yes", asked.key)) }
@@ -187,7 +187,7 @@ class DataCopyTest {
     }
 
     /** What is held back from the models and the logs is so after the import, also when what it rests on is not there. */
-    @Test fun whatIsHeldBackFromResearchersStaysHeldBack() {
+    @Test fun privateMessagesAndTheirRepliesStayPrivateAfterImport() {
         val old = Phone("old")
         val file = ChatItem.FileRef(ChatItem.fresh(), "Budget.xlsx", FileKind.XLS, 2_000, 3)
         val asked = old.item(noon - day, ChatItem.Kind.TYPED, "What do we spend?") { it.copy(files = listOf(file)) }
@@ -280,7 +280,7 @@ class DataCopyTest {
         assertTrue("missing = copy.write(" in AppSource.text("DataDesk") && "exported(name, missing)" in AppSource.text("DataDesk"))
     }
 
-    @Test fun thePageHasTheWholeAnswerOfAResearcher() {
+    @Test fun thePageHasTheWholeAnswerFromAnOlderVersion() {
         val old = Phone("old")
         val talk = SessionTranscript({ noon }, { 0L })
         talk.owner("Which lamp?")

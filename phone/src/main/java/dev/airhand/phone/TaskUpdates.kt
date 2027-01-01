@@ -2,7 +2,7 @@ package dev.airhand.phone
 
 /** Setup › Calls › Progress updates. How much the voice says while a task runs. */
 internal enum class UpdateLevel(val label: String) {
-    /** Only "still working", and the research announcements. */
+    /** Only "still working", and web search updates. */
     QUIET("Quiet"),
     /** The first step at once. Then, after some seconds without a word, what is being done now. */
     NORMAL("Normal"),
@@ -59,9 +59,9 @@ internal object SpokenStep {
     private val space = Regex("""\s+""")
     private val sentence = Regex("""[.!?:;,…]$""")
 
-    /** [searched]: what this conversation's web research was asked and what it found. Never a page of the phone. */
+    /** [searched]: what this conversation's web search found. Never a page of the phone. */
     fun of(step: Decision, view: ScreenView, owner: List<String>, searched: List<String> = emptyList()): String? {
-        val public = searched + listOfNotNull((step.act as? Act.Lookup)?.query)
+        val public = searched + listOfNotNull((step.act as? Act.FindPictures)?.query)
         val note = step.note.trim().trimEnd('.', '…')
         if (note.length !in 3..MOST || note == "Working" || note.any(LocalDraft::unsafeCharacter)) return null
         if (mark.containsMatchIn(note) || claimed.containsMatchIn(note) || PrivateScreens.named(note)) return null
@@ -91,7 +91,7 @@ internal object SpokenStep {
         else -> emptyList()
     }
 
-    /** What an address carries after its "?" can be a message as well as a search. A value that stands in the public research word for word is neither
+    /** What an address carries after its "?" can be a message as well as a search. A value that stands in the public answer word for word is neither
      * the owner's nor a page's: a store is searched for the product that was found. What the owner said in this request is theirs, so it counts only
      * where the address says that it is a search. */
     private fun asked(uri: String, owner: List<String>, public: List<String>): List<String> {

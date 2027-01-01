@@ -48,6 +48,16 @@ class AnswerNumbersTest {
             events(rec, "planner_answer").single())
     }
 
+    @Test fun openingAPageIsNotASecondSearchAndTheEndMayComeWithTheAnswer() {
+        val rec = ask(OpenAiProfile.SOL_LOW, listOf(100L to """{"type":"response.web_search_call.searching"}""",
+            900L to """{"type":"response.completed","response":{"id":"r","status":"completed","output":[
+                {"type":"web_search_call","status":"completed","action":{"type":"search","query":"$secret"}},
+                {"type":"web_search_call","status":"completed","action":{"type":"open_page"}},
+                {"type":"web_search_call","status":"completed","action":{"type":"find_in_page"}},
+                {"type":"message","content":[{"type":"output_text","text":$quoted}]}]}}"""))
+        assertTrue(events(rec, "planner_answer").single().toString().endsWith(" searches=1 search_ms=900"))
+    }
+
     @Test fun bothProvidersNumbersReachTheRecord() {
         val open = ask(OpenAiProfile.SOL_LOW_ULTRAFAST, listOf(1_200L to """{"type":"response.output_text.delta","delta":$quoted}""",
             800L to """{"type":"response.completed","response":{"id":"r","status":"completed","service_tier":"ultrafast","usage":{"input_tokens":900,"output_tokens":70,

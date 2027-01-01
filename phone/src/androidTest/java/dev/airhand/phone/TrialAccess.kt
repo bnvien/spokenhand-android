@@ -97,7 +97,7 @@ internal class TrialAccess(private val context: Context, private val nonce: Stri
             val api = OpenAI(vault, NextNetwork.of(phone))
             val command by lazy { Route.request(FixtureSpeech.REQUEST, "") }
             fun ask(access: AccessWindow) = api.small(checkNotNull(EngineJson.read(Decisions.request(command).toString())), access,
-                ModelChoice(SearchModel.SOL, ServiceTier.DEFAULT), general = false)
+                Helper(ServiceTier.DEFAULT), general = false)
             var clock = 0L
             val expired = AccessWindow({ clock }, context::screenAvailable)
             clock = AccessWindow.LIFETIME

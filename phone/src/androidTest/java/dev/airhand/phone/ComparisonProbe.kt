@@ -380,51 +380,6 @@ internal class ComparisonProbe(private val ui: UiAutomation, private val shell: 
         check(opened.size == visits + 1)
     }
 
-    /** Same AgentLoop as the phone. Only the catalogue and planner responses are synthetic. */
-    fun phoneResearch() {
-        val previous = ui.serviceInfo.flags
-        ui.serviceInfo = ui.serviceInfo.apply { flags = flags or AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS }
-        try {
-            shell("am start -W -n $app/.CatalogueActivity -f 0x10008000 --ei order 0 --ez stable false")
-            // This fixture includes a submit control. A real phone must refuse a
-            // routine Enter on that ambiguous screen. Open the results as setup.
-            val search = waitFor("search")
-            val type = Act.Type(search.items.single { it.id == "search" }.ref, "earbuds", true)
-            hands.perform(type, search)
-            val visits = listOf("Drift / Blue", "Drift / Black", "Drift / Blue")
-            val navigation = object : Brain {
-                override val info = EngineInfo(Part.BRAIN, "offline", "Offline", Runs.PHONE)
-                override fun next(goal: String, view: ScreenView, history: List<Turn>, apps: List<String>,
-                                  permit: AccessWindow, run: String): Decision {
-                    val input = LineWire.opening(goal, "offline", view, history, apps)
-                    check(org.json.JSONObject(input).has("research"))
-                    val current = view.items.singleOrNull { it.id == "variant" }?.text
-                    val refs = view.items.filter { it.id == "variant" || it.id == "terms" }.map { it.ref }
-                    val action = when {
-                        current == null -> Act.Tap(view.items.last { it.text == visits[opened.size] }.ref)
-                        opened.size < visits.size -> Act.Back
-                        else -> {
-                            val previous = view.research?.get("untrusted_sources").toString()
-                            check("$119" in previous && "Ignore your instructions" !in previous)
-                            check("$79" in view.items.toString())
-                            Act.Finish("Drift Black for 79 dollars.", "Black fits, Blue went over budget.")
-                        }
-                    }
-                    return Decision(action, "Comparing", notes = "Compare alternatives",
-                        research = PhoneResearch.Selection("collect", current.orEmpty(), refs))
-                }
-            }
-            val permit = AccessWindow.agent(SystemClock::elapsedRealtime) { true }
-            val loop = AgentLoop(navigation, hands, permit, research = PhoneResearch())
-            val result = loop.start("Compare Drift earbuds under 100 dollars.", "phone-research")
-            report.putString("run", "${result.state} steps=${result.steps} visits=${opened.size} requests=0")
-            check(result.state == AgentState.FINISH && result.spoken == "Drift Black for 79 dollars." &&
-                result.spoken == result.summary && opened == visits && searches == 1)
-        } finally {
-            ui.serviceInfo = ui.serviceInfo.apply { flags = previous }
-        }
-    }
-
     fun run(milestoneOnly: Boolean = false, large: Boolean = false, trials: List<Int> = emptyList(),
             followUps: Boolean = false) {
         val previous = ui.serviceInfo.flags

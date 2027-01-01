@@ -2,8 +2,6 @@ plugins { id("com.android.application") }
 
 android {
     sourceSets.getByName("debug") {
-        kotlin.directories.add("../shared/discovery/java")
-        assets.srcDir("../shared/discovery/assets")
     }
     namespace = "dev.airhand.lab"
     buildFeatures { buildConfig = true }

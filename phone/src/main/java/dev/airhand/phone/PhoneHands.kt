@@ -1023,12 +1023,11 @@ internal class PhoneHands(
         } finally { whole.recycle() }
     }.getOrNull()
 
-    override fun researchScreen(view: ScreenView) = checkedCapture(view, ResearchPicture.SCREEN, moving = false, native = null)
 
     /** The same picture in the screen's own pixels, with what is black in it. Only once every check after it has passed too. The caller recycles it. */
     fun wholeScreen(view: ScreenView): Bitmap? {
         var whole: Bitmap? = null
-        val fresh = checkedCapture(view, ResearchPicture.SCREEN, moving = false) { whole = it.copy(Bitmap.Config.ARGB_8888, true) }
+        val fresh = checkedCapture(view, Act.LookCloser(0, 0, 1000, 1000), moving = false) { whole = it.copy(Bitmap.Config.ARGB_8888, true) }
         return if (fresh != null) whole else null.also { whole?.recycle() }
     }
 
@@ -1061,7 +1060,7 @@ internal class PhoneHands(
         if (view.frame?.size != (target.width to target.height)) return missed(6)
         SystemClock.sleep(shots.pace(target))
         val start = SystemClock.uptimeMillis()
-        // Require native dimensions for both a research overview and a closer look.
+        // Require native dimensions for both an overview and a closer look.
         var complete = false
         val picture = try {
             shots.screenshot(target) { bitmap ->
@@ -2028,7 +2027,7 @@ internal class PhoneHands(
                 else if (!available() || !requestCurrent()) changed
                 else if (CopiedText.put(service, act.text)) Done.Unchanged(fresh, CopyText.copied(act.text, reading = true))
                 else Done.Refused("Android did not take the text. Nothing was copied.", untouched = true)
-            is Act.LookCloser, is Act.Lookup, is Act.Recall, is Act.PutInChat, is Act.ShowPictures, is Act.Draw, is Act.Ask, is Act.Finish, is Act.GiveUp, is Act.Point -> return Done.Refused("That is not a screen action.", untouched = true)
+            is Act.LookCloser, is Act.FindPictures, is Act.Recall, is Act.PutInChat, is Act.ShowPictures, is Act.Draw, is Act.Ask, is Act.Finish, is Act.GiveUp, is Act.Point -> return Done.Refused("That is not a screen action.", untouched = true)
         }
         val result = afterAction(act, before, ok, launch)
         if (act is Act.Zoom && result is Done.Unchanged && ZoomGesture.changed(view, result.view) { earliest ->

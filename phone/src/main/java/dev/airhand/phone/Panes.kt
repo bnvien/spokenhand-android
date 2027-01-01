@@ -11,7 +11,7 @@ internal data class Pane(
     val text: List<String> = emptyList(),
     /** False when the side is a blocked or private app: none of its words or pixels are used. */
     val readable: Boolean = true,
-    /** It shows a message of this app's own chat that no researcher is told of ([OwnPages.apart]). */
+    /** It shows a message of this app's own chat that stays private ([OwnPages.apart]). */
     val apart: Boolean = false
 )
 

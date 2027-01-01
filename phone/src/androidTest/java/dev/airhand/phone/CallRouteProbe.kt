@@ -134,9 +134,7 @@ internal class CallRouteProbe(private val test: Instrumentation, private val rep
         val seen = mutableListOf<String>()
         fun state(at: String) { seen += "$at played=${audio.playedSamples * 1000 / RATE}ms of ${audio.acceptedSamples * 1000 / RATE}ms ${usages()}" }
         SystemClock.sleep(2_000); state("speaker")
-        val resume = audio.pauseForSpeech()
-        connect(true); state("earbuds,held")
-        resume?.invoke(); SystemClock.sleep(500); state("earbuds")
+        connect(true); state("earbuds")
         watching = true; SystemClock.sleep(500); val usual = still
         connect(false); state("speaker"); watching = false; val moving = still
         feeder.join(); SystemClock.sleep(3_500); state("end")
@@ -148,7 +146,7 @@ internal class CallRouteProbe(private val test: Instrumentation, private val rep
         val whole = audio.playedSamples == audio.acceptedSamples && audio.pendingSamples == 0
         val lost = (0 until audio.acceptedSamples step 240).count { (audio.playedAt(it) ?: -1) < 0 }
         watch.interrupt(); route.close(); audio.close()
-        return "whole=$whole longest_still_ms usual=$usual moving=$moving lost_marks=$lost held=${resume != null} | " + seen.joinToString(" | ")
+        return "whole=$whole longest_still_ms usual=$usual moving=$moving lost_marks=$lost | " + seen.joinToString(" | ")
     }
 
     private fun usages() = manager.activePlaybackConfigurations.joinToString(",", "usages=") { it.audioAttributes.usage.toString() }

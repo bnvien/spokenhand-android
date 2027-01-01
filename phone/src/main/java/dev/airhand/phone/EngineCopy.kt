@@ -17,20 +17,16 @@ internal object EngineCopy {
         return "${speedName(profile.speed)}\n${prices(profile.model, times)}$task"
     }
 
-    /** The same for the researcher and the helper. A deep question's searches cost the same at every speed. */
-    fun speed(job: Job, model: SearchModel, speed: ServiceTier, day: java.time.LocalDate = java.time.LocalDate.now()): String {
-        val times = Prices.times(speed, day)
-        val deep = Prices.of(model.id)?.takeIf { job == Job.RESEARCHER }?.let { p -> p.thinking?.let { "\nAbout ${usd(p.searches + it * times)} for a deep question" } }.orEmpty()
-        return "${speedName(speed)}\n${prices(model.id, times)}$deep"
-    }
+    fun helperSpeed(speed: ServiceTier, day: java.time.LocalDate = java.time.LocalDate.now()) =
+        "${speedName(speed)}\n${prices(Sol.MODEL, Prices.times(speed, day))}"
 
     private fun usd(value: Double) = "$" + BigDecimal.valueOf(value).setScale(2, java.math.RoundingMode.HALF_UP).toPlainString().removeSuffix(".00")
     private fun prices(model: String, times: Int) = Prices.of(model)?.let { "${usd(it.input * times)} in · ${usd(it.input / 20 * times)} cached · ${usd(it.output * times)} out" }.orEmpty()
 
     const val SUBSCRIPTION = "Uses your ChatGPT subscription. Steps can take longer than with an API key."
     /** The parts by the company whose model they use now, for the choice between key and subscription. */
-    fun users(planner: KeySlot?, researcher: KeySlot, helper: KeySlot): Map<KeySlot, String> =
-        listOf("Planner" to planner, "Researcher" to researcher, "Helper" to helper).mapNotNull { (name, slot) -> slot?.let { it to name } }
+    fun users(planner: KeySlot?, helper: KeySlot): Map<KeySlot, String> =
+        listOf("Planner" to planner, "Helper" to helper).mapNotNull { (name, slot) -> slot?.let { it to name } }
             .groupBy({ it.first }, { it.second }).mapValues { it.value.joinToString(", ") }
 
     /** What the owner should know before picking a speed of [model]. */
@@ -49,17 +45,13 @@ internal object EngineCopy {
         Engines.info(Part.BRAIN, choice.brain)
     )
 
-    fun slots(choice: EngineChoice?, researcher: SearchModel = ResearchSettings.researcher.model): List<KeySlot> {
-        if (choice == null) return listOf(KeySlot.OPENAI, researcher.slot).distinct().filter { it in KeySlot.keys }
+    fun slots(choice: EngineChoice?): List<KeySlot> {
+        if (choice == null) return listOf(KeySlot.OPENAI)
         // The voice and the helper use OpenAI whichever model plans.
         return (listOf(KeySlot.OPENAI) + parts(choice).filter { it.needsKey }.map { part ->
             KeySlot.keys.single { it.provider == part.provider }
-        } + researcher.slot).distinct().filter { it in KeySlot.keys }
+        }).distinct().filter { it in KeySlot.keys }
     }
-
-    /** Everyone who can get a picture of the screen: the planner's company, and the researcher's with a deep question. */
-    fun recipients(choice: EngineChoice?, researcher: SearchModel = ResearchSettings.researcher.model): String =
-        listOf(recipient(choice), researcher.slot.provider).distinct().joinToString(" and ")
 
     fun recipient(choice: EngineChoice?): String {
         if (choice == null) return KeySlot.OPENAI.provider

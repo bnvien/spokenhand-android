@@ -533,14 +533,14 @@ class PlannerLineTest {
         assertTrue("too long" in said(link.packets.last()))
     }
 
-    @Test fun whatTheResearchersFoundIsSentOnceAndSaidAgainOnANewConnection() {
+    @Test fun aWebFindingIsSentOnceAndSaidAgainOnANewConnection() {
         val first = Link(lost = setOf(4))
         val second = Link()
         val brain = line(first, second).request()
-        fun next(found: String?) = brain.next("Do it", view("A").copy(research = mapOf("decisions_left" to 3) + found?.let { mapOf("untrusted_web" to it) }.orEmpty()),
+        fun next(found: String?) = brain.next("Do it", view("A").copy(web = found?.let { mapOf("untrusted_web" to it) }),
             emptyList(), listOf("Lab Shop"), permit, "run")
         next(null)
-        assertFalse("research" in said(mapOf("i" to (first.packets.last()["input"] as List<*>).last())))
+        assertFalse("untrusted_web" in said(mapOf("i" to (first.packets.last()["input"] as List<*>).last())))
         next("Found it")
         assertTrue("Found it" in said(first.packets.last()))
         next("Found it")

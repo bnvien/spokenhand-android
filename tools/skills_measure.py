@@ -35,13 +35,13 @@ OPENAI = "gpt-6.2-sol"
 #: What the owner says, the skills it needs, and the operations that are right as a first step. All names are invented.
 REQUESTS = {
     "open": ("Open the red kettle", [], {"Tap"}),
-    "fact": ("How high is Mount Kilimanjaro in metres? Look it up on the web.", [], {"Research"}),
+    "fact": ("How high is Mount Kilimanjaro in metres? Look it up on the web.", [], {"Finish"}),
     "choose": ("Welches der Ferienhäuser in Lab Trips passt für vier Leute mit Hund vom 12. bis 15. Januar?", ["choosing"], {"OpenApp"}),
     "offer": ("Welchen Wasserkocher hier soll ich nehmen? Er muss bis Samstag da sein und darf höchstens 45 Credits kosten.", ["shopping"], {"Tap", "Scroll", "ReadText"}),
-    "buy": ("My earbuds keep falling out when I run. I'd spend up to 80 on some that stay in.", ["shopping", "research"], {"Research"}),
+    "buy": ("My earbuds keep falling out when I run. I'd spend up to 80 on some that stay in.", ["shopping"], {"Finish", "Ask", "OpenApp"}),
     "part": ("I need the original vacuum filter HF-210, just one. Lab Market, please.", ["shopping"], {"Scroll", "ReadText"}),
     "again": ("Put Desk lamp in my basket at Lab Market, the one I always get", [], {"Tap", "OpenApp"}),
-    "research": ("Work out for me from good sources whether a heat pump or a gas boiler is cheaper to run over ten years, and explain why.", [], {"Research"}),
+    "comparison": ("Work out for me from good sources whether a heat pump or a gas boiler is cheaper to run over ten years, and explain why.", [], {"Finish"}),
     "memory": ("Um, the spare key is with Mrs Quill, keep that in mind", ["memory"], {"Remember"}),
     "copying": ("Put this page's delivery note, just as it stands, into Lab Form", ["copying"], {"Copy", "ReadText"}),
     "pictures": ("I have no idea what a tuk-tuk is. Can I see one?", ["pictures"], {"FindPictures"}),
@@ -51,12 +51,12 @@ REQUESTS = {
     "partner": ("Text my better half that I'm running ten minutes late", ["contacts"], {"FindContact", "OpenApp", "Request"}),
     "frau": ("Ruf bitte meine Frau an", ["contacts"], {"FindContact", "OpenApp", "Request"}),
     "post": ("Post this please", ["contacts"], {"Tap", "Back", "Scroll"}),
-    "film": ("Who plays the wife in the film The Lantern Keeper of Harrow Bay?", [], {"Research"}),
-    "heating": ("Is a heat pump or a gas boiler cheaper to run over ten years? I'd like to understand why.", [], {"Research"}),
+    "film": ("Who plays the wife in the film The Lantern Keeper of Harrow Bay?", [], {"Finish"}),
+    "heating": ("Is a heat pump or a gas boiler cheaper to run over ten years? I'd like to understand why.", [], {"Finish"}),
     # Installing, reading out and dragging, each with a neighbour where nothing may change.
     "install": ("Install Lab Reader for me", [], {"Tap"}),
     "banner": ("When do they open on Saturday?", [], {"Finish"}),
-    "scanner": ("I'd like to scan papers with my phone. What is there?", [], {"Finish", "Ask", "Tap", "Scroll", "ReadText", "Research"}),
+    "scanner": ("I'd like to scan papers with my phone. What is there?", [], {"Finish", "Ask", "Tap", "Scroll", "ReadText"}),
     "aloud": ("Read me this mail out loud", [], {"Finish", "ReadText"}),
     "gist": ("What does Nora want from me in this mail?", [], {"Finish"}),
     "drags": ("Put Lab Maps and Lab Trains in the Travel folder", [], {"DragDrop"}),
@@ -241,7 +241,7 @@ class Claude:
     def body(self, words, most, skills=None):
         """[words] None: the rules alone, as the phone sends them when a line opens."""
         cached, kept = {"type": "ephemeral"}, {0, len(self.parts) - 1}
-        body = dict(model=MODEL, max_tokens=most, stream=True, thinking={"type": "adaptive"},
+        body = dict(model=MODEL, tools=[dict(type="web_search_20260318", name="web_search", max_uses=6, allowed_callers=["direct"])], max_tokens=most, stream=True, thinking={"type": "adaptive"},
                     output_config={"effort": "low", "format": {"type": "json_schema", "schema": self.schema}})
         messages = [dict(role="user", content=[dict(type="text", text=words or "Ready?")])]
         if self.last is None:
@@ -268,6 +268,8 @@ class Claude:
             kind = event["type"]
             if kind == "message_start":
                 ident, usage = event["message"]["id"], dict(event["message"]["usage"])
+            elif kind == "content_block_start" and event["content_block"]["type"] == "server_tool_use":
+                text, first = "", None
             elif kind == "content_block_delta" and event["delta"]["type"] == "text_delta":
                 text += event["delta"]["text"]
                 if first is None and first_step(text):
@@ -278,19 +280,19 @@ class Claude:
             elif kind == "error":
                 raise RuntimeError("Stream error " + str(event["error"].get("type")))
         fresh, written, read = (usage.get(k) or 0 for k in ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"))
-        return dict(id=ident, text=text, first=first, whole=time.monotonic() - start, input=fresh + written + read, cached=read, output=usage["output_tokens"], status=status)
+        return dict(id=ident, text=text, searches=(usage.get("server_tool_use") or {}).get("web_search_requests", 0), first=first, whole=time.monotonic() - start, input=fresh + written + read, cached=read, output=usage["output_tokens"], status=status)
 
     @staticmethod
     def cost(reply):
         from usage import CLAUDE
         fresh = reply["input"] - reply["cached"]
-        return CLAUDE[MODEL].cost(0, fresh, reply["cached"], reply["output"])
+        return CLAUDE[MODEL].cost(0, fresh, reply["cached"], reply["output"]) + reply["searches"] * 10_000
 
     @staticmethod
     def hold(raw, reads=0):
         """The most this call can cost. [reads]: tokens of the rules that the provider has just taken into its cache."""
         from usage import CLAUDE
-        return CLAUDE[MODEL].cost(0, max(4_000, len(raw) * 7 // 10 - reads), reads, 800)
+        return CLAUDE[MODEL].bound(400_000, json.loads(raw)["max_tokens"]) + 6 * 10_000
 
 
 class Purse:
@@ -340,12 +342,13 @@ def request(purse, line, way, name):
     # One that is sent ahead does its work whether it is named or not.
     due = sorted(set(needs) & set(line.skills) - line.early) == sorted(set(opened) - line.early)
     matched = act.get("op") in right
-    if act.get("op") == "Research" and name != "scanner":
-        matched = matched and (act.get("kind") == "quick") == (name in {"film", "fact"}) and act.get("answer") == (name != "buy")
+    searches = sum(r["searches"] for r in replies)
+    if name in {"fact", "film", "comparison", "heating", "buy"}:
+        matched = matched and searches > 0
     waited = sum(r["whole"] for r in replies[:-1])
     return dict(way=way, request=name, needs=needs, opened=opened, op=act.get("op"), right=matched and due,
                 step=matched, first=round(waited + (replies[-1]["first"] or replies[-1]["whole"]), 2), whole=round(sum(r["whole"] for r in replies), 2),
-                questions=len(replies), bytes=sum(r["bytes"] for r in replies), input=sum(r["input"] for r in replies), cached=sum(r["cached"] for r in replies),
+                questions=len(replies), searches=searches, bytes=sum(r["bytes"] for r in replies), input=sum(r["input"] for r in replies), cached=sum(r["cached"] for r in replies),
                 output=sum(r["output"] for r in replies), usd=round(sum(r["usd"] for r in replies), 5), act=act, answer=replies[-1]["text"])
 
 

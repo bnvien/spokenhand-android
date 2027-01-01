@@ -61,7 +61,7 @@ class FileStepTest {
         assertTrue(brain.views.all { it.files.isEmpty() })
     }
 
-    @Test fun whoReadsAFileIsPrivateSoNothingOfItIsSavedOrGoesToAResearcher() {
+    @Test fun whoReadsAFileIsPrivateSoNothingOfItIsSaved() {
         val book = PersonalMemory(java.io.File(kotlin.io.path.createTempDirectory().toFile(), "facts"), object : Sealer { override fun seal(plain: ByteArray) = plain; override fun open(sealed: ByteArray) = sealed }, { true }) { emptyList() }
         assertTrue(MemoryTurn.Use("x", emptyList(), book).usesPersonalEvidence(Decision(Act.ReadFile("f"), "Reading")))
         assertTrue(MemoryTurn.Use("x", emptyList(), book).usesPersonalEvidence(Decision(Act.Copy(null, file = "f", part = 1), "Copying")))
@@ -71,10 +71,9 @@ class FileStepTest {
         talk.chat("b", owner = true, "[file “Lease.pdf”] When can I leave?", private = true)
         talk.chat("c", owner = false, "With 60 days’ notice, on page 3.", private = true)
         assertTrue("60 days" in talk.block()!!.text)
-        assertTrue("lamps" in talk.researchBlock()!! && "60 days" !in talk.researchBlock()!! && "Lease" !in talk.researchBlock()!!)
     }
 
-    @Test fun aReplyToWhatAFileSaysGoesToNoResearcherEither() {
+    @Test fun aReplyToWhatAFileSaysIsPrivateToo() {
         val sent = typed("What about the deposit?", ref("Lease", FileKind.PDF))
         val answer = ChatItem(ChatItem.fresh(), 0, ChatItem.Kind.ANSWER, "It is two months’ rent.", to = sent.key)
         // An answer from a file that was not attached, as it is after a restart.
@@ -213,7 +212,7 @@ class FileStepTest {
 
     @get:Rule val data = org.junit.rules.TemporaryFolder()
 
-    @Test fun anAnswerFromAnOlderFileStaysOutOfResearchWithMemoryOff() {
+    @Test fun anAnswerFromAnOlderFileStaysPrivateWithMemoryOff() {
         val seal = object : Sealer, RecordSeal {
             override fun seal(plain: ByteArray) = plain
             override fun open(sealed: ByteArray) = sealed
@@ -236,11 +235,10 @@ class FileStepTest {
             // ChatDesk.answer: no file or quoted message on this new question.
             val private = ctx.privateRequest || item.files.isNotEmpty() || ChatScreen.private(item) { null }
             t.chat("reply", false, result.summary, private = private)
-            assertFalse("Memory on=$on, researcher sees ${t.researchBlock()}", "marigold" in t.researchBlock().orEmpty())
         }
     }
 
-    /** What was read from a file or a photo leaves no record of the run, and any other question goes on into research and the records. */
+    /** What was read from a file or a photo leaves no record of the run, and any other question can be recorded. */
     @Test fun onlyWhatOpensAFileOrAPhotoIsKeptApartWithMemoryOff() {
         val seal = object : Sealer, RecordSeal {
             override fun seal(plain: ByteArray) = plain
@@ -259,7 +257,7 @@ class FileStepTest {
             recorder.close(recording, "FINISH", "Done")
             assertEquals("$act", apart, ctx.privateRequest)
             assertEquals("$act", apart, recorder.ids().isEmpty())
-            assertEquals("$act", apart, ctx.conversation() == null)
+            assertEquals("$act", apart, ctx.privateRequest)
         }
     }
 }

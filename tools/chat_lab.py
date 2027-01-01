@@ -1,6 +1,6 @@
 """The chat on a lab emulator with a scripted planner, driven from the shell so that locks, a killed app and a restart are real.
 
-  AIRHAND_AVD=Airhand_Lab2 tools/android python3 tools/chat_lab.py [--no-restart] [--page] [--search] [--typed] [--research] [--repairs] [--web] [--files] [--models] [--first] [--name] [--lists] [--shop] [--skills] [--instructions] [--goodbye]
+  AIRHAND_AVD=Airhand_Lab2 tools/android python3 tools/chat_lab.py [--no-restart] [--page] [--search] [--typed] [--lookup] [--repairs] [--web] [--files] [--models] [--first] [--name] [--lists] [--shop] [--skills] [--instructions] [--goodbye]
 
 Free: nothing is sent to a provider. It installs the debug app of this checkout, sets a PIN for its scenes and removes it again, and
 deletes the lab chat's bubbles, the lab's saved conversations included. What is read back are counts and a hash, from the app's own log.
@@ -754,7 +754,7 @@ def picture(name):
         (PICTURES / f"{name}.png").write_bytes(raw[raw.index(b"\x89PNG"):])
 
 
-def research_scenes():
+def lookup_scenes():
     """A scripted lookup through the planner's answer form, chat and the call's voice connection."""
     shell("input keyevent WAKEUP; wm dismiss-keyguard")
     lab("keys")
@@ -2033,9 +2033,8 @@ SETUP = ("AI Models", "Memory", "History", "Skills", "Instructions", "Shortcuts"
 
 
 BOXES = {
-    "Planner": "The AI that works out the steps on your phone and does them.",
-    "Researcher": "The AI that looks things up on the web for the planner.",
-    "Helper": "The AI for small jobs in the background: it finds pictures, sums up long conversations, and sorts what you add while a task is running. It uses low effort.",
+    "Planner": "The AI that works out the steps on your phone, does them and looks things up on the web.",
+    "Helper": "The AI that finds pictures, sums up long conversations and sorts what you add while a task is running. It uses low effort.",
     "Decision model": "A very small AI that answers through the Decisions API of OpenAI or Google. It reads each request, the name of the open app and the names of your apps. In a call it reads your words as you speak. "
                       "It picks the skills the planner needs and recognizes simple requests, which your phone then does right away.",
 }
@@ -2048,7 +2047,7 @@ ONE_SPEED = "Prices per million tokens. This model has one speed."
 
 
 def model_scenes():
-    """Setup, AI Models: a box for every AI, what an owner who has chosen nothing gets, and Claude as the researcher."""
+    """Setup, AI Models: a box for every AI, what an owner who has chosen nothing gets, and changing helper speed."""
     looks = "cmd uimode night no; settings put system font_scale 1.0; cmd device_state state 0"
     turned(looks)
     service()
@@ -2113,17 +2112,14 @@ def model_scenes():
     order = [w for w in said if w in ("API keys", "Voice", *BOXES, ON_PHONE[0]) or " · " in w and w.split(" · ")[1] in ("Saved", "Optional") or w == "Missing"]
     check("models: the keys and then a box for each AI, in their order", order == ["API keys", "OpenAI · Saved", "Anthropic · Optional", "Google · Optional", "Voice", "Decision model", "Voice", "Voice", *BOXES, ON_PHONE[0]], order)
     ultra = "Ultrafast\n$6 in · $0.30 cached · $30 out"
-    deep = "\nAbout $0.37 for a deep question"
     fast = "Fast\n$4 in · $0.20 cached · $20 out"
-    effort = ["Effort", "Higher effort thinks longer before it answers."]
-    check("models: the researcher's words", box("Researcher", said) == ["Researcher", BOXES["Researcher"], "Model", "GPT-6.2 Sol", "Speed", SPEEDS, ultra + deep, *effort, "Medium"], box("Researcher", said))
     check("models: the helper's words", box("Helper", said) == ["Helper", BOXES["Helper"], "Model", "GPT-6.2 Sol", "Speed", SPEEDS, fast], box("Helper", said))
     check("models: the decision model's words", box("Decision model", said) == ["Decision model", BOXES["Decision model"], "Model", "OpenAI Decisions API"], box("Decision model", said))
     check("models: the planner's words", box("Planner", said)[:3] == ["Planner", BOXES["Planner"], "Model"] and "Effort" in box("Planner", said), box("Planner", said))
     check("models: the listener for Stop is named", box(ON_PHONE[0], said) == [*ON_PHONE], box(ON_PHONE[0], said))
     sol = "gpt-6.2-sol"
     now = models()
-    check("models: whoever has chosen nothing", (now["deep"], now["light"], now["pictures"], now["helper"]) == (f"{sol}/ultrafast/medium", f"{sol}/ultrafast/medium", f"{sol}/fast/low", f"{sol}/fast"), now)
+    check("models: the helper starts at Fast", now["helper"] == f"{sol}/fast", now)
     seen("m1")
 
     # The decision model: its company is named, its key is asked for, and the screen stays shared.
@@ -2157,47 +2153,18 @@ def model_scenes():
     lab("key")
     opened()
 
-    offered = choose("Researcher", ultra + deep, fast + "\nAbout $0.26 for a deep question")
-    check("models: three speeds with their prices", offered == [ultra + deep, fast + "\nAbout $0.26 for a deep question", "Regular\n$2 in · $0.10 cached · $10 out\nAbout $0.16 for a deep question"], offered)
-    now = models()
-    check("models: the speed counts for deep and quick questions, not for the helper", (now["deep"], now["light"], now["pictures"]) == (f"{sol}/fast/medium", f"{sol}/fast/medium", f"{sol}/fast/low"), now)
-
-    offered = choose("Researcher", "Medium", "High")
-    check("models: three efforts", offered == ["Low", "Medium", "High"], offered)
-    offered = choose("Researcher", "GPT-6.2 Sol", "Claude Opus 5.6")
-    check("models: two researchers", offered == ["GPT-6.2 Sol", "Claude Opus 5.6"], offered)
-    asked = words_on()
-    check("models: it is said who receives the question", any(w.startswith("Anthropic receives your questions") for w in asked) and models()["deep"].startswith(sol), asked)
-    picture("m2-confirm")
-    press("Use researcher")
-    now, said = models(), words_on()
-    opus = "claude-opus-5-6/default"
-    check("models: Claude looks things up, and pictures stay with the helper", (now["deep"], now["light"], now["pictures"], now["helper"]) == (f"{opus}/high", f"{opus}/high", f"{sol}/fast/low", f"{sol}/fast"), now)
-    check("models: Claude has one speed and says so", box("Researcher", said)[3:] == ["Claude Opus 5.6", "Speed", ONE_SPEED, "Regular\n$4 in · $0.20 cached · $20 out\nAbout $0.42 for a deep question", *effort, "High"], box("Researcher", said))
-    check("models: its key is asked for, and sharing the screen stays as it was", said[said.index("Anthropic") + 1] == "Missing" and "Save on this phone" in said and now["share"] == "true" and "Allow screen sharing in Permissions." not in said, now)
-    bring("Researcher", BOXES["Researcher"])
-    picture("m3-claude")
-    lab("arm")
-    check("models: without the key no call begins", models()["issue"] == "Save_your_Anthropic_key_in_Setup_›_AI_Models.", models())
-    lab("keys")
-    check("models: with it, one does", models()["issue"] == "null", models())
-
-    kill()
-    opened()
-    check("models: the choice outlives a restart of the app", models()["deep"] == f"{opus}/high" and "Claude Opus 5.6" in box("Researcher"), models())
-    choose("Researcher", "High", "Low")
-    choose("Researcher", "Claude Opus 5.6", "GPT-6.2 Sol")
-    press("Use researcher")
-    check("models: back with Sol, at the speed it had", models()["light"] == f"{sol}/fast/low", models())
+    offered = choose("Helper", fast, ultra)
+    check("models: three helper speeds", offered == [ultra, fast, "Regular\n$2 in · $0.10 cached · $10 out"], offered)
+    check("models: the helper speed is saved", models()["helper"] == f"{sol}/ultrafast", models())
 
     lab("models", "reset")
     for name, turn in (("dark", "cmd uimode night yes"), ("unfolded", "cmd uimode night no; cmd device_state state 2"), ("unfolded-dark", "cmd uimode night yes"),
-                       ("large", "cmd device_state state 0; cmd uimode night no; settings put system font_scale 1.8")):
+                       ("large", "cmd device_state state 0; cmd uimode night no; settings put system font_scale 2.0")):
         turned(turn)
         opened()
         seen(f"m4-{name}")
         if PICTURES:
-            bring("Researcher", "Effort")
+            bring("Planner", "Effort")
             picture(f"effort-{name}")
     check("models: large letters lose no words", box("Helper") == ["Helper", BOXES["Helper"], "Model", "GPT-6.2 Sol", "Speed", SPEEDS, fast], box("Helper"))
     check("models: nor of the decision model", box("Decision model") == ["Decision model", BOXES["Decision model"], "Model", "OpenAI Decisions API"], box("Decision model"))
@@ -3173,11 +3140,11 @@ def scenes(again):
     wait(lambda: holds().get("long") == "0", 10)
     home_screen()
     adb("logcat", "-c")
-    lab("say", "deep lamps for a desk")
+    lab("say", "report lamps for a desk")
     until("search ends")
     # Long enough for it to be there, if it were put there.
     time.sleep(2)
-    check("research in a call is not put in the chat", state().get("bubbles") == "0", state())
+    check("a web answer in a call is not put in the chat", state().get("bubbles") == "0", state())
     lock()
     adb("logcat", "-c")
     lab("say", "put these three names in the chat")
@@ -3235,7 +3202,7 @@ def scenes(again):
     check("Android asks about notifications with the first message", asks and allowed, (asks, allowed))
     settled(15, typing="false")
     adb("logcat", "-c")
-    lab("chat-type", "deep lamps until told")
+    lab("chat-type", "report lamps until told")
     until("search begins", 15)
     home_screen()
     lock()
@@ -3258,7 +3225,7 @@ def scenes(again):
 
     lab("arm")
     adb("logcat", "-c")
-    lab("chat-type", "deep slow and cut off")
+    lab("chat-type", "report slow and cut off")
     until("search begins", 15)
     kill()
     page()
@@ -3701,8 +3668,8 @@ def goodbye_scenes(only=None):
     errand = lambda end, words: lambda: (shell(send("say", "errand that " + end)), upon("planner #2", .3, send("bye", words)))
     scene("thanks and goodbye in a long task", errand("works", "Thanks, goodbye."), True, whole, [bye], ["three stops"])
     scene("hang up in a long task", errand("works", "Hang up."), True, whole, [bye], ["three stops"])
-    scene("a goodbye while something is looked up", lambda: (shell(send("say", "research the capital of France")), upon("search begins", 2, send("bye", "Goodbye."))), True,
-          lambda text: "search ends" in text and "planner #2" in text, [bye], ["Paris"])
+    scene("a goodbye while something is looked up", lambda: (shell(send("say", "look up the capital of France")), upon("search begins", 2, send("bye", "Goodbye."))), True,
+          lambda text: "search ends" in text and "planner #1" in text, [bye], ["Paris"])
     message = lambda line, pause, what, words: lambda: (shell(send("say", "send Ari that I am running late")), upon("spoken_final " + line, pause, send(what, words)))
     # The stand-in's voice is a tone, in which no recognizer finds the words of the warning, so the phone says it once more itself. Behind it are 1.5 s: the
     # words begin after its echo and end in time. "bye": Live answers with its own goodbye. "word": it says nothing.
@@ -4437,7 +4404,7 @@ def main():
     parser.add_argument("--main", action="store_true", help="only the scenes that belong to none of the parts below")
     parser.add_argument("--page", action="store_true", help="only the look of the page and dictation")
     parser.add_argument("--search", action="store_true", help="only the search in the chat, a part of --page")
-    parser.add_argument("--research", action="store_true", help="only quick facts in chat and a call")
+    parser.add_argument("--lookup", action="store_true", help="only planner web searches in chat and a call")
     parser.add_argument("--typed", action="store_true", help="only typing while an answer is on its way")
     parser.add_argument("--repairs", action="store_true", help="only what comes in between: a fold while sending, a second tap, a long chat, lent photos, a deleted message, a call, a text too long")
     parser.add_argument("--voice", action="store_true", help="only speaking up while the voice talks")
@@ -4471,7 +4438,7 @@ def main():
                        env=dict(os.environ, AIRHAND_CHAT_HEADERS=recordings))
         return
     # Without a part, everything runs. Parts can run on several labs at the same time.
-    only = [name for name in ("main", "page", "search", "typed", "research", "repairs", "voice", "zoom", "early", "web", "files", "setup", "models", "first", "name", "lists", "shop", "skills", "instructions", "map", "maps", "press", "stay", "several", "owner", "in_step", "goodbye") if getattr(args, name) not in (None, False)]
+    only = [name for name in ("main", "page", "search", "typed", "lookup", "repairs", "voice", "zoom", "early", "web", "files", "setup", "models", "first", "name", "lists", "shop", "skills", "instructions", "map", "maps", "press", "stay", "several", "owner", "in_step", "goodbye") if getattr(args, name) not in (None, False)]
     PICTURES = args.pictures
     if PICTURES:
         PICTURES.mkdir(parents=True, exist_ok=True)
@@ -4517,8 +4484,8 @@ def main():
             search_scenes()
         if not only or args.typed:
             typed_scenes()
-        if not only or args.research:
-            research_scenes()
+        if not only or args.lookup:
+            lookup_scenes()
         if not only or args.repairs:
             repair_scenes()
         if not only or args.web:

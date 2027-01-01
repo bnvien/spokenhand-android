@@ -17,9 +17,9 @@ internal class AgentLoop(
     private val onActionFinish: (String) -> Unit = {},
     /** Each plan move the phone carried out or dropped, for the log. */
     private val onPlanMove: (String) -> Unit = {},
-    private val research: PhoneResearch? = null,
+    private val web: WebResults? = null,
     private val onSourceChange: (String) -> Unit = {},
-    private val onResearch: (String) -> Unit = {},
+    private val onEvent: (String) -> Unit = {},
     /** New words ended a question to the planner that was already asked, after so many milliseconds. */
     private val onDropped: (Long) -> Unit = {},
     private val liveRouter: LiveFollowUp? = null,
@@ -88,19 +88,17 @@ internal class AgentLoop(
     private val attempts = mutableMapOf<Pair<ScreenKey, Act>, Int>()
     private var decisions = 0
     private var closerAttempts = 0
-    // Native crops share one limit across the planner and the researcher, including refusals.
+    // Native crops share one limit, including refusals.
     private fun takeCloserAttempt(): Boolean {
         if (closerAttempts >= AgentBudget.CLOSER_LIMIT) return false
         closerAttempts++
         return true
     }
-    private val decisionLimit get() = research?.limit ?: MAX_DECISIONS
-    val releasedResearch get() = research?.released
-    val awaitingResearchAnswer get() = question != null && research?.collecting == true
+    val releasedAnswer get() = web?.released
     /** The live session so far, when there is any of it. */
     private fun session() = thread()?.takeIf { it.levels.isNotEmpty() || it.conversation != null }
     private fun plannerView(view: ScreenView) =
-        view.copy(files = if (view.dark && !view.chat) emptyList() else files, call = inCall, systemLocales = hands.systemLocales, browser = browser, unavailable = hands.unavailable, available = hands.availableNow, card = request.card, early = request.early?.told.orEmpty(), drawing = drawing(), research = research?.context(decisions, view) ?: view.research,
+        view.copy(files = if (view.dark && !view.chat) emptyList() else files, call = inCall, systemLocales = hands.systemLocales, browser = browser, unavailable = hands.unavailable, available = hands.availableNow, card = request.card, early = request.early?.told.orEmpty(), drawing = drawing(), web = web?.context() ?: view.web,
             memory = recalled)
     private val tried = mutableSetOf<Pair<ScreenKey, Any>>()
     private var repeats = 0
@@ -195,7 +193,7 @@ internal class AgentLoop(
         // Nothing that could be heard as a word. The task goes on as it was.
         if (said.isEmpty()) return true
         request = request.copy(incoming = request.incoming + said)
-        research?.cancelSearch()
+        web?.cancelSearch()
         // The loop would throw this answer away: whatever it says was thought without these words.
         asking?.close()
         return true
@@ -266,7 +264,7 @@ internal class AgentLoop(
             if (request !== pending) return null
             sorting?.window?.close()
             request = sorted
-            if (decisions >= decisionLimit) {
+            if (decisions >= MAX_DECISIONS) {
                 request = sorted.copy(unsorted = emptyList())
                 return end(AgentState.STOPPED, REPEAT, FeedbackKind.STOPPED)
             }
@@ -274,14 +272,12 @@ internal class AgentLoop(
         }
         if (!known) decisions++
         sorter.begin(known)
-        // An investigation binds its evidence to the owner's words, so there the sorting comes first.
-        return if (known || investigating) resolve(sorter) else null
+        return if (known) resolve(sorter) else null
     }
-    private val investigating get() = research != null && (research.collecting || research.hasAnswer)
 
     /** The task did nothing but move about. What it changed, sent, drafted, saved or found out, and a phone that was locked meanwhile,
      * stay the planner's to sum up, whatever comes next. */
-    private fun plain() = !consequential && !memoryStep && !wroteDraft && !parked && !investigating
+    private fun plain() = !consequential && !memoryStep && !wroteDraft && !parked && web?.released == null
 
     /** The sorting said that [words] replace the task. They then go the way of any new request. */
     private fun replaced(words: List<String>, version: Int): Request {
@@ -307,7 +303,7 @@ internal class AgentLoop(
             if (intent == LiveFollowUp.Intent.CORRECT && notes.isNotEmpty()) return null
             sorting = null
             if (sorter.before == null) return sorter.active
-            onResearch("live_follow_up=$intent decision=$decisions")
+            onEvent("live_follow_up=$intent decision=$decisions")
             return sorter.active.copy(unsorted = emptyList(), relation = intent,
                 version = sorter.active.version + if (intent == LiveFollowUp.Intent.CORRECT) 1 else 0).also {
                 request = it
@@ -325,12 +321,12 @@ internal class AgentLoop(
             sorting = null
             val active = sorter.active
             if (request !== active) return null
-            onResearch("live_follow_up=$intent decision=$decisions")
+            onEvent("live_follow_up=$intent decision=$decisions")
             val sorted = active.copy(unsorted = emptyList(), relation = intent)
             if (sorter.before == null) { if (intent == LiveFollowUp.Intent.REPEAT) repeating = sorter; return null }
             request = when (intent) {
                 LiveFollowUp.Intent.CONTINUE, LiveFollowUp.Intent.UNCLEAR -> {
-                    research?.invalidateAnswer()
+                    web?.invalidateAnswer()
                     sorted
                 }
                 LiveFollowUp.Intent.CORRECT -> sorted.copy(version = active.version + 1)
@@ -356,7 +352,7 @@ internal class AgentLoop(
         failures.clear()
         wroteDraft = false
         notes = ""
-        research?.reset()
+        web?.reset()
         history.replaceAll { it.copy(decision = it.decision.copy(notes = "")) }
     }
 
@@ -376,17 +372,12 @@ internal class AgentLoop(
     private fun change(instruction: String, replace: Boolean, answer: Boolean): Boolean {
         if (!permit.active() || request.goal.isEmpty() || instruction.isBlank() ||
             instruction.length > room || instruction.any(LocalDraft::unsafeCharacter)) return false
-        // A research answer must never evict the original goal or an earlier correction.
         request = if (answer) {
             val asked = (question?.act as? Act.Ask)?.question
             val current = if (asked == null) request else request.copy(exchange = request.exchange.ask(asked))
-            if (research?.collecting == true) {
-                val owner = current.owner + instruction
-                if (!researchRoom(instruction)) return false
-                current.copy(owner = owner, exchange = current.exchange.owner(instruction), relation = null, answers = current.answers + 1)
-            } else current.revised(instruction, replace, answer)
+            current.revised(instruction, replace, answer)
         } else request.revised(instruction, replace, answer)
-        research?.cancelSearch()
+        web?.cancelSearch()
         if (searchingWeb) asking?.close()
         return true
     }
@@ -447,8 +438,6 @@ internal class AgentLoop(
         const val NOT_IN_CHAT = "I couldn’t store it, so it is not in the chat."
         /** How long the sorting of new words may take, as long as in the chat. */
         const val SORT_MS = ChatTurns.CHECK_MS
-        /** All that was said in one research that asks back. */
-        private const val RESEARCH_ROOM = 5 * ChatScreen.MOST
         const val REPEAT = "I couldn’t use those words. Repeat or type the full request."
         /** How often a planner may ask for the phone while it is dark or locked. */
         const val DARK_REFUSALS = 3
@@ -476,22 +465,19 @@ internal class AgentLoop(
     private var touching = false
     /** The step that turns the screen off itself. */
     private var locking = false
-    /** A question to a researcher is out. It needs no screen. */
-    private var researching = false
+    /** A picture search is running. It needs no screen. */
+    private var findingPictures = false
     @Volatile private var searchingWeb = false
-    /** A direct answer only. Recheck the same request and speech boundary on the voice thread. */
-    @Volatile var directAnswer: PhoneResearch.FirstLine? = null
-        private set
     /** The request as it is asked about anew because the screen went away, not because of new words. */
     private var relook: Request? = null
     private var refusals = 0
-    /** The screen went away while this task was using it and waited for a researcher. It may tell what was found and do nothing more,
+    /** The screen went away while this task was using it and waited for pictures. It may tell what was found and do nothing more,
      * also when the screen is back. */
     private var parked = false
 
     /**
      * Main thread. The screen went off, or the phone was locked or folded, during a call. True when the request goes on: it waits
-     * for research or for the owner's answer, it has done nothing on the phone yet, or it was the one to lock the phone. What
+     * for a search or for the owner's answer, it has done nothing on the phone yet, or it was the one to lock the phone. What
      * the planner was thinking about is dropped, so the next step is planned from a fresh look. False: it was using the
      * screen, and must be stopped.
      */
@@ -500,8 +486,8 @@ internal class AgentLoop(
         if (ending && cancellation == null) return true
         if (!permit.active()) return false
         if (searchingWeb) { parked = true; return true }
-        if (researching && touching) parked = true
-        if (question != null || researching || locking || ending) return true
+        if (findingPictures && touching) parked = true
+        if (question != null || findingPictures || locking || ending) return true
         if (touching) return false
         if (request.goal.isEmpty()) return true
         val same = request
@@ -543,11 +529,11 @@ internal class AgentLoop(
         }
         if (unchanged && cancellation == null) return result
         interrupted = null
-        research?.invalidateAnswer()
+        web?.invalidateAnswer()
         permit.close()
         val summary = if (cancellation == Cancellation.STOP) "Stopped." else REPEAT
         return result.copy(state = AgentState.STOPPED, summary = summary,
-            feedback = FeedbackKind.STOPPED, points = emptyList(), seen = null, spoken = null, fullAnswer = null, detail = null)
+            feedback = FeedbackKind.STOPPED, points = emptyList(), seen = null, spoken = null, detail = null)
     }
 
     fun start(goal: String, run: String, ownerWords: List<String> = listOf(goal)) =
@@ -613,15 +599,13 @@ internal class AgentLoop(
         return finish(active, view, Act.Finish(claim, "")) ?: unverified()
     }
 
-    private fun researchRoom(words: String) = (request.owner + words).joinToString(" / ").length <= RESEARCH_ROOM
 
     /** Whether the open question's run can take [words]: an answer, a correction or something else, which the planner
      *  tells apart. Words it cannot take start a request of their own, so none are lost. Main thread. */
     fun canAnswer(words: String): Boolean {
         if (question?.act !is Act.Ask) return false
         val answer = plain(words)
-        return permit.active() && answer.length in 1..room && !MemoryConversation.command(answer) &&
-            (research?.collecting != true || researchRoom(answer))
+        return permit.active() && answer.length in 1..room && !MemoryConversation.command(answer)
     }
 
     fun resume(answer: String, sure: Boolean = true): AgentResult {
@@ -655,10 +639,9 @@ internal class AgentLoop(
     private fun end(state: AgentState, message: String, kind: FeedbackKind = FeedbackKind.AGENT_UNVERIFIED): AgentResult {
         if (beforeClose != null && permit.active()) runCatching(beforeClose)
         permit.close()
-        research?.keep()
-        research?.close(state == AgentState.FINISH)
+        web?.close(state == AgentState.FINISH)
         // How well what was planned for later pages stood there: names of the app's own maps and two counts.
-        plans.apps.forEach { (app, n) -> onResearch("plan app=$app found=${n.first} missed=${n.second}") }
+        plans.apps.forEach { (app, n) -> onEvent("plan app=$app found=${n.first} missed=${n.second}") }
         plans.apps.clear()
         return AgentResult(state, message, decisions, run, kind, permit.elapsedMs, plan = plans,
             quiet = state == AgentState.FINISH && kind == FeedbackKind.AGENT_VISIBLE &&
@@ -749,7 +732,7 @@ internal class AgentLoop(
             }
         }
         override fun first(step: Decision) {
-            if (view.dark || parked || received || research?.collecting == true) return
+            if (view.dark || parked || received) return
             // From here on it is the planner's. Whoever comes first of the two has the request alone.
             synchronized(this@AgentLoop) { if (quickStep != null) return; thinking = null }
             if (step.effect == Effect.COMMIT) {
@@ -762,11 +745,9 @@ internal class AgentLoop(
             if (!current() ||
                 !AgentGate.early(view, apps, step) || (key to step.act.stable(view)) in attempts ||
                 (key to step.act.reviewTarget(view)) in declined) return
-            // Notes identifying a new investigation arrive after the first step.
-            // Overlap only unchanged targets eligible under either policy.
             if (savedDetail(view, step.act, active)) return
-            if (step.cite != null || step.research != null || executor.resolveTarget(view, apps, step, active.owner) != step ||
-                research != null && (!PhoneResearch.readable(view) || Scrolling.needsPanel(view, step.act))) return
+            if (step.cite != null || step.showAnswer || executor.resolveTarget(view, apps, step, active.owner) != step ||
+                view.secret || view.unreadable || view.items.any { it.secret } || Scrolling.needsPanel(view, step.act)) return
             if (!touches(active, step.act)) return
             sent = step
             // The step runs now, long before the answer is complete, so it is said now. Whether the request rests on a saved
@@ -780,7 +761,7 @@ internal class AgentLoop(
         }
     }
 
-    private fun spoken(step: Decision, view: ScreenView, active: Request) = SpokenStep.of(step, view, active.owner, research?.searched.orEmpty())
+    private fun spoken(step: Decision, view: ScreenView, active: Request) = SpokenStep.of(step, view, active.owner, listOfNotNull(web?.whole()))
 
     /** Whatever acts on the screen ends the chance to repeat the move before it. */
     private fun leaving(act: Act) { if (act !is Act.Wait && !AgentWire.reads(act) && !offScreen(act)) actions.moves.starting() }
@@ -888,7 +869,7 @@ internal class AgentLoop(
             rows = now.items.size
         }
         if (there == 0L && request === active && !held()) bare += view.shell()
-        onResearch("page_load ms=${ms()} filled=${there > 0}")
+        onEvent("page_load ms=${ms()} filled=${there > 0}")
         if (!permit.active() || request !== active || held()) return view
         return look()
     }
@@ -996,18 +977,16 @@ internal class AgentLoop(
         testProblem?.invoke(problem)
         if (problem is Blocked && !problem.retryable || problem is InterruptedException ||
             problem is java.util.concurrent.CancellationException || problem is SecurityException) throw problem
-        if (++retries > 2 || decisions >= decisionLimit)
+        if (++retries > 2 || decisions >= MAX_DECISIONS)
             throw Blocked("I couldn’t get a usable answer after trying again.",
                 if (problem is java.io.IOException || problem is Blocked && problem.kind == FeedbackKind.NETWORK)
                     FeedbackKind.NETWORK else FeedbackKind.FAILED)
         executor.progress("Trying again")
     }
 
-    /** What the loop does after a research step: start the round again on [view], end the run, or carry out the step. */
-    private sealed interface AfterResearch
-    private class Again(val view: ScreenView) : AfterResearch
-    private class End(val result: AgentResult) : AfterResearch
-    private class GoOn(val checkedTarget: Decision?) : AfterResearch
+    private sealed interface FirstLook
+    private class Again(val view: ScreenView) : FirstLook
+    private class End(val result: AgentResult) : FirstLook
 
     // ---- The small online model beside the planner.
     @Volatile private var quickAsked = quick
@@ -1055,7 +1034,7 @@ internal class AgentLoop(
         quickStep = null
         moveTried = active
         if (taken.on.active !== active || taken.on.view !== view || view.dark || acted || held()) return null
-        onResearch("quick=${quickAsked?.answer?.move} while_thinking=true")
+        onEvent("quick=${quickAsked?.answer?.move} while_thinking=true")
         return Direct(step = taken.step, own = true)
     }
 
@@ -1065,7 +1044,7 @@ internal class AgentLoop(
         val wish = wish(active, apps)
         val found = wish.on(view)
         if (found == null && wish.playback || found?.quick == true) moveTried = active
-        if (found?.quick == true) onResearch("quick=${quickAsked?.answer?.move} while_thinking=false")
+        if (found?.quick == true) onEvent("quick=${quickAsked?.answer?.move} while_thinking=false")
         return found
     }
 
@@ -1091,7 +1070,7 @@ internal class AgentLoop(
 
     /** The first look of a request, or its end. A move is made once at most: when it does not end the request, the planner has it, on a full look and
      * with what the phone says of the move. An app that was opened early, a move made once more and an answer to a question keep to the full look from the start. */
-    private fun firstLook(active: Request, apps: List<String>): AfterResearch {
+    private fun firstLook(active: Request, apps: List<String>): FirstLook {
         val free = repeating == null && active.early == null && history.isEmpty() && !acted && toldPrivate == null
         val view = look(quick = repeating != null, if (free) begins(active, apps) else null)
         val (page, move) = ahead ?: return view?.let(::Again) ?: End(unavailable())
@@ -1110,7 +1089,7 @@ internal class AgentLoop(
         shortcutTried = true
         decisions++
         synchronized(this) { sorting = null }
-        if (move.quick) onResearch("quick=${quickAsked?.answer?.move} while_thinking=false")
+        if (move.quick) onEvent("quick=${quickAsked?.answer?.move} while_thinking=false")
         leaving(act)
         if (!moved.refused) {
             acted = true
@@ -1127,161 +1106,13 @@ internal class AgentLoop(
         val told = moved.report.ifEmpty { "The step was made." }
         history += Turn(move.told, if (request !== active) "$told The owner said more meanwhile. Look again."
             else if (moved.refused) told else "$told The phone cannot tell what came of it. Check the screen before you repeat it.")
-        onResearch("move=handed_over")
+        onEvent("move=handed_over")
         return null
     }
 
     /** One fresh plain wish that a model may read as a move. */
     private fun movable(active: Request) = whole(active) && active.early?.missing != true && !LocalMoves.onlyMore(active.goal) && active.settled && active.relation == null && active.unsorted.isEmpty() &&
-        question == null && research?.collecting != true && active.exchange.clarification() == null && LocalMoves.plain(LocalMoves.said(active.goal))
-
-    /** The planner was already told to name the list to scroll. For one [loop] at a time. */
-    private var blockedScroll = false
-
-    /** One planner answer during research: evidence, a lookup or the answer. Never a final action.
-     * [sent]: the first step, when it already ran while the answer was still arriving. */
-    private fun researchStep(research: PhoneResearch, active: Request, batch: Decision, view: ScreenView, apps: List<String>,
-                             speech: Long, sent: Decision?): AfterResearch {
-        if (request !== active) return Again(view)
-        // A plain Finish still uses the active investigation.
-        // It may be the last look at evidence without any explicit refs.
-        val selection = batch.research ?: PhoneResearch.Selection("collect", "", emptyList())
-        val changingSource = selection.mode == "collect" && batch.act is Act.OpenApp &&
-            (research.collecting || selection.refs.isNotEmpty())
-        if (selection.mode == "show") {
-            if (batch.act !is Act.Finish || batch.effect != Effect.NONE || acted ||
-                selection.refs.isNotEmpty() || selection.source.isNotEmpty()) return End(unverified())
-            if (!permit.active()) return End(stopped())
-            if (held() || speech != speechStarts()) return Again(view)
-            val fresh = look() ?: return End(unavailable())
-            if (!permit.active()) return End(stopped())
-            if (request !== active || held() || speech != speechStarts()) return Again(view)
-            if (!PhoneResearch.readable(fresh)) return End(unverified())
-            val card = research.showAnswer() ?: return End(unverified())
-            return End(end(AgentState.FINISH, "Here’s the answer.", FeedbackKind.AGENT_VISIBLE)
-                .copy(detail = card, quiet = true))
-        }
-        val recall = selection.mode == "recall"
-        if (recall && (batch.act !is Act.Finish || acted)) return End(unverified())
-        // A collect tap must clear both the original and every replacement
-        // before it can change the evidence or extend the allowance.
-        fun resolveResearchTarget(): Decision? =
-            if (sent != null) batch else executor.resolveTarget(view, apps, batch, active.owner)
-        val collectTap = selection.mode == "collect" && batch.act is Act.Tap
-        var checkedTarget = if (collectTap) resolveResearchTarget() else null
-        val refusedTap = collectTap && checkedTarget == null
-        if (!permit.active()) return End(stopped())
-        if (request !== active) return Again(view)
-        val requested = (batch.act as? Act.Research)?.picture
-        fun refusePicture(reason: String) {
-            history += Turn(batch, "$reason No search was sent.")
-            keep(batch)
-        }
-        if (requested != null) {
-            val refusal = if (requested.area != null && !takeCloserAttempt()) CloserLook.LIMIT
-                else requested.refusal(view)
-            if (refusal != null) {
-                refusePicture(refusal)
-                return Again(look() ?: return End(unavailable()))
-            }
-        }
-        if (!recall) {
-            if (selection.refs.isNotEmpty() && !PhoneResearch.readable(view)) {
-                onResearch("rejected=protected_screen decision=$decisions")
-                return End(unverified())
-            }
-            try {
-                research.observe(view, selection, decisions, retain = !refusedTap && PhoneResearch.readable(view), act = batch.act)
-                onResearch("mode=${selection.mode} sources=${research.sourceCount} decision=$decisions limit=$decisionLimit")
-            } catch (bad: PhoneResearch.Rejected) {
-                onResearch("rejected=${bad.reason} sources=${research.sourceCount} decision=$decisions")
-                // The clipped label can still identify a detail link. Its text never
-                // enters evidence. The tap still goes through every normal gate below.
-                val tap = batch.act as? Act.Tap
-                val openDetails = bad.reason == "incomplete" && tap != null && tap.ref in selection.refs &&
-                    tap.ref in view.cut && view.items.any { it.ref == tap.ref && it.tappable && it.enabled &&
-                        !it.editable && !it.overlay && !it.secret && it.deviceLabel == null }
-                // A streamed preview may already have run. Account for its actual
-                // result below instead of retrying a dispatched operation.
-                if (sent == null && !openDetails) {
-                    retryAnswer(bad)
-                    return Again(look() ?: return End(unavailable()))
-                }
-            }
-        }
-        if (batch.act is Act.Lookup) {
-            // A web question has nothing to do with the page in front, so a private or unreadable one does not stop it. Evidence and a
-            // picture of such a page were refused above.
-            if (selection.mode != "collect" || batch.effect != Effect.NONE)
-                return End(unverified())
-            fun current() = request === active && !held() && speech == speechStarts()
-            if (!current()) return Again(view)
-            val activity = batch.act.engine.progress ?: batch.note
-            executor.progress(activity)
-            onSay(TaskStep.Doing(spoken(batch, view, active) ?: batch.act.engine.progress))
-            onSourceChange(activity)
-            val picture = requested?.capture(hands, view)
-            if (requested != null) {
-                if (!permit.active()) return End(stopped())
-                if (!current() || picture == null) {
-                    if (current()) refusePicture(ResearchPicture.UNAVAILABLE)
-                    return Again(look() ?: return End(unavailable()))
-                }
-            }
-            onLookup(batch.note)
-            val early = if (batch.act.answer && batch.act.detailed) PhoneResearch.FirstLine(::current) else null
-            val status = try {
-                synchronized(this) { if (request !== active) return Again(view); researching = true }
-                directAnswer = early
-                research.lookup(batch.act, decisions, permit, picture, early, ::current)
-            } catch (_: ResearchPicture.Unavailable) {
-                if (!permit.active()) return End(stopped())
-                if (!current()) return Again(view)
-                if (early?.sent != null) return End(end(AgentState.UNVERIFIED, ResearchPicture.UNAVAILABLE))
-                refusePicture(ResearchPicture.UNAVAILABLE)
-                return Again(look() ?: return End(unavailable()))
-            } finally {
-                directAnswer = null
-                synchronized(this) { researching = false }
-                onSay(TaskStep.Ended)
-            }
-            if (!permit.active()) return End(stopped())
-            if (!current()) return Again(view)
-            if (!research.hasAnswer) {
-                if (early?.sent != null) return End(end(AgentState.UNVERIFIED, status))
-                if (batch.act is Act.FindPictures) savedPhoto = research.sheet()
-                history += Turn(batch, status)
-                keep(batch)
-                return Again(look() ?: return End(unavailable()))
-            }
-        }
-        if (changingSource && !held() && speech == speechStarts()) onSourceChange(batch.note)
-        // One nudge to name the list when several could scroll. After that the planner's choice runs.
-        if (!blockedScroll && sent == null && Scrolling.needsPanel(view, batch.act)) {
-            onResearch("blocked=scroll_panel decision=$decisions")
-            blockedScroll = true
-            history += Turn(batch, "No gesture sent. Several lists can scroll here. Use Scroll with the list ref covering the content you want.")
-            keep(batch)
-            return Again(look() ?: return End(unavailable()))
-        }
-        blockedScroll = false
-        // Neither a denied child nor a denied enclosing row can lend
-        // its permission to the other. Keep the ordinary replan path.
-        if (!collectTap) checkedTarget = resolveResearchTarget()
-        if (batch.act is Act.Finish || batch.act is Act.Lookup) {
-            if (batch.effect != Effect.NONE) return End(unverified())
-            val finish = batch.act as? Act.Finish
-            look() ?: return End(unavailable())
-            if (!permit.active()) return End(stopped())
-            if (request !== active || held() || speech != speechStarts()) return Again(view)
-            val result = research.answer(finish, recall)
-                ?: return End(end(AgentState.UNVERIFIED, "I couldn’t deliver the answer."))
-            return End(end(AgentState.FINISH, result, FeedbackKind.AGENT_VISIBLE)
-                .copy(spoken = result, quiet = false, endCall = finish?.endCall == true,
-                    fullAnswer = if (batch.act is Act.Lookup) research.released?.card?.text else null))
-        }
-        return GoOn(checkedTarget)
-    }
+        question == null && active.exchange.clarification() == null && LocalMoves.plain(LocalMoves.said(active.goal))
 
     private fun loop(): AgentResult {
         if (!permit.renewAgent()) return stopped()
@@ -1292,7 +1123,7 @@ internal class AgentLoop(
         val opening = request
         val said = LocalMoves.said(opening.goal)
         val move = actions.moves.get()?.takeIf { LocalMoves.follows(opening.goal, it.words) && liveRouter != null && decisions == 0 && opening.version == 0 && opening.incoming.isEmpty() &&
-            opening.owner == listOf(opening.goal) && said.length <= LastMove.MOST && research?.collecting != true &&
+            opening.owner == listOf(opening.goal) && said.length <= LastMove.MOST &&
             // A bare "next" also reads as a scroll down there, but only words that name the scroll run without the planner.
             (Reflexes.scrollOnly(said) == null || "scroll" !in Route.words(said).split(' ')) && Reflexes.appShortcut(said) == null }
         if (move != null) {
@@ -1306,7 +1137,7 @@ internal class AgentLoop(
         request.early?.takeIf { it.coming && decisions == 0 }?.let { it.missing = opened(request, it.app) == null }
         val first = request
         val before = decisions
-        var view = when (val seen = firstLook(first, apps)) { is Again -> seen.view; is End -> return seen.result; is GoOn -> return unavailable() }
+        var view = when (val seen = firstLook(first, apps)) { is Again -> seen.view; is End -> return seen.result }
         // Words that came while a shortcut ran are new to it.
         var prior = if (decisions == before) request else first
         // The last step and the screen it ran on, to check an ending that was planned with it.
@@ -1314,7 +1145,6 @@ internal class AgentLoop(
         // A step since the last question changed something or could not be checked by the phone: an ending that names no text
         // then waits for the planner.
         var unproved = false
-        blockedScroll = false
         var closer: CloserLook? = null
         var closerSpeech = 0L
         val planned = ArrayDeque<Decision>()
@@ -1385,7 +1215,7 @@ internal class AgentLoop(
             val again = repeat?.let { actions.moves.on(view) }
             if (repeat != null && again == null) {
                 // Not surely the same page any more: the planner decides, with the words.
-                onResearch("repeat=planner")
+                onEvent("repeat=planner")
                 view = look() ?: return unavailable()
                 continue
             }
@@ -1401,7 +1231,7 @@ internal class AgentLoop(
                 return end(AgentState.FINISH, "I marked the $identifier on this phone.", FeedbackKind.AGENT_POINT)
                     .copy(points = DeviceIdentifiers.marks(latest, identifier), seen = latest.copy(image = null, frame = null))
             }
-            if (planned.isEmpty() && decisions >= decisionLimit) return end(AgentState.FAILED, "Reached $decisionLimit decisions. $progress")
+            if (planned.isEmpty() && decisions >= MAX_DECISIONS) return end(AgentState.FAILED, "Reached $MAX_DECISIONS decisions. $progress")
             // Only the planner needs a picture. On a page that never rests, waiting for one cost a plain "go home" 3 s.
             var direct = quickTaken(active, view).takeIf { again == null }
             if (again == null && direct == null && view.frame != null) direct = direct(active, view, apps)
@@ -1450,7 +1280,7 @@ internal class AgentLoop(
             // Never after an operation that does not try to change the screen (a contact lookup, a notification read,
             // a system control, a request that opens no screen): its result is the answer, not a failed attempt.
             // The dark phone is no failed attempt either: its note says what works.
-            if (planned.isEmpty() && seen > 1 && !view.dark && history.isNotEmpty() && history.last().decision.act.let { it !is Act.Finish && it !is Act.Point && it !is Act.Lookup && it !is Act.LookCloser && !offScreen(it) }) {
+            if (planned.isEmpty() && seen > 1 && !view.dark && history.isNotEmpty() && history.last().decision.act.let { it !is Act.Finish && it !is Act.Point && it !is Act.FindPictures && it !is Act.LookCloser && !offScreen(it) }) {
                 val last = history.removeAt(history.lastIndex)
                 history += last.copy(result = last.result + " Screen seen $seen times. Try another way.")
             }
@@ -1581,7 +1411,7 @@ internal class AgentLoop(
                 if (sent != null && request === active && sent.act is Act.OpenSettings &&
                     (preview.result as? Done.Refused)?.reason == AgentGate.OPEN_OVER_EDIT)
                     return end(AgentState.COMMIT, AgentGate.OPEN_OVER_EDIT, FeedbackKind.AGENT_HANDOVER)
-                if (sent != null && (batch == null || sent != batch.copy(following = emptyList(), notes = "", research = null))) {
+                if (sent != null && (batch == null || sent != batch.copy(following = emptyList(), notes = ""))) {
                     if (batch?.withActionFinish() == true) onActionFinish("finish dropped: preview mismatch")
                     // A disconnected stream or contradictory tail cannot undo the early step.
                     // Record it before looking again. Never dispatch it a second time.
@@ -1597,14 +1427,14 @@ internal class AgentLoop(
                 checkNotNull(batch)
                 preview.links?.let { links ->
                     val text = (batch.act as? Act.Finish)?.summary ?: batch.notes
-                    if (text.isNotBlank()) research?.found(text, links)
+                    if (text.isNotBlank()) web?.found(text, links)
                 }
                 // A contradictory tail cannot downgrade a deferred action to navigation.
                 if (preview.deferredCommit != null &&
                     (batch.effect != Effect.COMMIT || batch.act != preview.deferredCommit)) return unverified()
                 // Dark or locked. Whatever the step is and whatever its reason, the phone does nothing.
                 if (if (view.chat) !ChatScreen.allows(batch.act) else (view.dark || parked) && !CallScreen.allows(batch.act)) {
-                    onResearch("dark=refused decision=$decisions")
+                    onEvent("dark=refused decision=$decisions")
                     if (++refusals >= DARK_REFUSALS)
                         return end(AgentState.FAILED, if (view.chat) ChatScreen.REFUSED else if (parked) CallScreen.STOPPED else CallScreen.REFUSED, FeedbackKind.AGENT_FAILED)
                     history += Turn(batch.copy(following = emptyList(), notes = ""),
@@ -1616,10 +1446,10 @@ internal class AgentLoop(
                 if (batch.act is Act.PutInChat) {
                     if (sent != null || batch.effect == Effect.COMMIT) return unverified()
                     if (!permit.active() || request !== active || held() || speech != speechStarts()) continue
-                    val words = if (batch.act.whole) research?.whole() else batch.act.text
+                    val words = if (batch.act.whole) web?.whole() else batch.act.text
                     val done = batch.copy(following = emptyList(), notes = "")
                     if (words == null) {
-                        history += Turn(done, "Nothing was written: there is no researched answer to copy. Write the text yourself, with whole false.")
+                        history += Turn(done, "Nothing was written: there is no saved answer to copy. Write the text yourself, with whole false.")
                         keep(batch)
                         view = look() ?: return unavailable()
                         continue
@@ -1638,7 +1468,7 @@ internal class AgentLoop(
                 if (batch.act is Act.ShowPictures) {
                     if (sent != null || batch.effect == Effect.COMMIT) return unverified()
                     if (!permit.active() || request !== active || held() || speech != speechStarts()) continue
-                    val chosen = research?.pictures(batch.act.numbers) { permit.active() && request === active }.orEmpty()
+                    val chosen = web?.pictures(batch.act.numbers) { permit.active() && request === active }.orEmpty()
                     if (!permit.active()) return stopped()
                     if (request !== active || held() || speech != speechStarts()) continue
                     val done = batch.copy(following = emptyList(), notes = "")
@@ -1736,15 +1566,39 @@ internal class AgentLoop(
                     view = closer?.view ?: look() ?: return unavailable()
                     continue
                 }
-                var checkedTarget: Decision? = null
-                // A final action chosen during research takes the ordinary reviewed path below.
-                if (research != null && batch.effect != Effect.COMMIT && batch.following.isEmpty() &&
-                    (batch.research != null || research.collecting && batch.act is Act.Finish)) {
-                    when (val outcome = researchStep(research, active, batch, view, apps, speech, sent)) {
-                        is Again -> { view = outcome.view; continue }
-                        is End -> return outcome.result
-                        is GoOn -> checkedTarget = outcome.checkedTarget
+                if (batch.showAnswer) {
+                    if (acted || batch.act !is Act.Finish || batch.effect != Effect.NONE || batch.following.isNotEmpty()) return unverified()
+                    if (!permit.active()) return stopped()
+                    if (held() || speech != speechStarts()) continue
+                    val fresh = look() ?: return unavailable()
+                    if (!permit.active()) return stopped()
+                    if (request !== active || held() || speech != speechStarts()) continue
+                    if (fresh.secret || fresh.unreadable || fresh.items.any { it.secret }) return unverified()
+                    val card = web?.showAnswer() ?: return unverified()
+                    return end(AgentState.FINISH, "Here’s the answer.", FeedbackKind.AGENT_VISIBLE).copy(detail = card, quiet = true)
+                }
+                if (batch.act is Act.FindPictures) {
+                    if (web == null || batch.effect != Effect.NONE || batch.following.isNotEmpty()) return unverified()
+                    fun current() = request === active && !held() && speech == speechStarts()
+                    if (!current()) continue
+                    executor.progress(batch.note)
+                    onSay(TaskStep.Doing(spoken(batch, view, active)))
+                    onSourceChange(batch.note)
+                    onLookup(batch.note)
+                    val status = try {
+                        synchronized(this) { findingPictures = true }
+                        web.find(batch.act, permit, ::current)
+                    } finally {
+                        synchronized(this) { findingPictures = false }
+                        onSay(TaskStep.Ended)
                     }
+                    if (!permit.active()) return stopped()
+                    if (!current()) continue
+                    savedPhoto = web.sheet()
+                    history += Turn(batch, status)
+                    keep(batch)
+                    view = look() ?: return unavailable()
+                    continue
                 }
                 // Named, and not on the picture's own screen: matched like every later step, on the screen that is there.
                 if (batch.act is Act.Later) {
@@ -1761,7 +1615,7 @@ internal class AgentLoop(
                     planned.addAll(batch.following)
                     plans.plans++
                 }
-                (checkedTarget ?: batch).copy(following = emptyList())
+                batch.copy(following = emptyList())
             }
             if (!permit.active()) return stopped()
             if (request !== active) {
@@ -1861,7 +1715,7 @@ internal class AgentLoop(
                 continue
             }
             // The app the owner chose earlier in this session, for a bare name such as Clock.
-            val picked = if (early != null || research?.collecting == true) proposed else
+            val picked = if (early != null) proposed else
                 executor.resolveTarget(view, apps, proposed, active.owner)
             val decision = picked.copy(notes = notes)
             val act = decision.act
@@ -1886,7 +1740,7 @@ internal class AgentLoop(
                         ?: Act.Ask(act.question)
                     sameQuestion = if (lastQuestion.equals(ask.question, ignoreCase = true)) sameQuestion + 1 else 0
                     // Spoken words can be misheard, so a voice session may ask the same thing once more.
-                    if (decisions >= decisionLimit || sameQuestion > if (approval?.voiceExchange != null) 1 else 0)
+                    if (decisions >= MAX_DECISIONS || sameQuestion > if (approval?.voiceExchange != null) 1 else 0)
                         return end(AgentState.GIVEUP, "I couldn’t resolve that detail. $progress")
                     lastQuestion = ask.question
                     askedAt = permit.elapsedMs
@@ -1895,7 +1749,7 @@ internal class AgentLoop(
                     return AgentResult(AgentState.ASK, ask.question, decisions, run, FeedbackKind.AGENT_ASK, permit.elapsedMs)
                 }
                 is Act.GiveUp -> {
-                    if (!checkedGiveUp && acted && decisions < decisionLimit) {
+                    if (!checkedGiveUp && acted && decisions < MAX_DECISIONS) {
                         checkedGiveUp = true
                         history += Turn(decision, "Check current visible state before giving up. An unsent draft can be proved by the actual field value. Do not repeat an operation.")
                         view = look() ?: return unverified()
@@ -1920,7 +1774,7 @@ internal class AgentLoop(
                     if (planEnd) {
                         if (!permit.active()) return stopped()
                         if (request !== active) continue
-                        if (alone) onResearch(if (fresh == null) "move_end=planner" else "move_end=phone")
+                        if (alone) onEvent(if (fresh == null) "move_end=planner" else "move_end=phone")
                         if (alone && fresh == null) {
                             history += Turn(decision, "The step ran, but the phone cannot tell whether the screen stands as it should, so nothing was said. Check the picture. A Finish now names in evidence what it shows.")
                             view = look() ?: return unavailable()
@@ -1965,7 +1819,7 @@ internal class AgentLoop(
             if (early == null && !saved) touches(active, act)
             val stands = early == null && !saved && stands(active, act, view)
             val result = early ?: if (saved) Done.Refused(SAVED, untouched = true) else if (stands) Done.Changed(view) else executor.execute(active.goal, view, apps, decision, active.owner,
-                more = light, openOnly = openOnly, exact = research?.collecting == true) {
+                more = light, openOnly = openOnly) {
                 request === active && (decision.effect != Effect.COMMIT || speech == speechStarts())
             }
             onSay(TaskStep.Ended)
@@ -2039,7 +1893,7 @@ internal class AgentLoop(
             // planner gets the request after all.
             val handOver = own != null && (result is Done.Refused && (result.untouched || AgentWire.direct(act)) ||
                 result is Done.Unchanged && (act is Act.Tap || act == Act.Back) || (act as? Act.Tap)?.playbackPause != null)
-            if (handOver) onResearch("move=handed_over")
+            if (handOver) onEvent("move=handed_over")
             if (openOnly && !handOver && result is Done.Refused)
                 return end(AgentState.FAILED, if (result.reason == LaunchCheck.UNCONFIRMED) result.reason else "I couldn’t open the app.")
             // Report only the dispatched action. Never infer a destination or repeat a local tap.
@@ -2098,7 +1952,7 @@ internal class AgentLoop(
                 if (!permit.active()) return stopped()
                 val stands = result is Done.Changed && standing(active, act, view, result.view, repeat.move?.words.orEmpty()) != null
                 if (!permit.active()) return stopped()
-                onResearch("repeat=made whole=$stands")
+                onEvent("repeat=made whole=$stands")
                 if (repeat.ends && stands) {
                     if (!closing(active)) continue
                     return end(AgentState.FINISH, "Scrolled ${repeat.move?.say?.substringAfter(' ')?.lowercase()}.", FeedbackKind.AGENT_VISIBLE).copy(quiet = true)

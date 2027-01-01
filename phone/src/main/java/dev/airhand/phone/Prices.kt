@@ -7,14 +7,13 @@ import java.time.LocalDate
  * Checked against the pages of OpenAI and Anthropic on December 27, 2026. Bring it up to date before each version, and docs/costs.md with it.
  */
 internal object Prices {
-    /** [input], [output]: a million tokens at the regular speed. Input read from the cache costs a twentieth. [task]: a short task in the lab, on average.
-     * [searches], [thinking]: the two parts of a deep question, for a model that can be the researcher. Searches cost the same at every speed. */
-    class Model(val input: Double, val output: Double, val task: Double, val searches: Double = 0.0, val thinking: Double? = null)
+    /** [input], [output]: a million tokens at the regular speed. Input read from the cache costs a twentieth. [task]: a short task in the lab, on average. */
+    class Model(val input: Double, val output: Double, val task: Double)
 
     private val models = mapOf(
-        Sol.MODEL to Model(2.0, 10.0, task = 0.045, searches = 0.05, thinking = 0.32 / 3),
+        Sol.MODEL to Model(2.0, 10.0, task = 0.045),
         AgentBudget.ASTRA to Model(8.0, 40.0, task = 0.14),
-        ClaudeProfile.OPUS.model to Model(4.0, 20.0, task = 0.07, searches = 0.03, thinking = 0.39),
+        ClaudeProfile.OPUS.model to Model(4.0, 20.0, task = 0.07),
         ClaudeProfile.SONNET.model to Model(2.0, 10.0, task = 0.035))
     fun of(model: String) = models[model]
 

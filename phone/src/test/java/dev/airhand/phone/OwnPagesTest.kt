@@ -140,13 +140,12 @@ class OwnPagesTest {
         assertFalse("a tap takes nothing", kept("Save", field("Save the seeds"), Act.Tap(1)))
     }
 
-    @Test fun whatRestsOnAFileIsNoResearchersFromThePageEither() {
+    @Test fun privateChatMessagesAndFilesAreMarkedApartOnScreen() {
         for (id in listOf("chat_private", "chat_file")) {
             assertTrue(OwnPages.apart(view(item(1, id))))
             assertFalse(OwnPages.apart(view(item(1, id), app = "shop")))
         }
         assertFalse(OwnPages.apart(view(item(1, "chat_web"))))
-        assertTrue("goes to a researcher" in ResearchPicture().refusal(view(item(1, "chat_web")))!!)
         val told = mutableListOf<ScreenView>()
         val inner = object : Brain { override val info = EngineInfo(Part.BRAIN, "fake", "Test", Runs.PHONE); override fun next(goal: String, view: ScreenView, history: List<Turn>, apps: List<String>, permit: AccessWindow, run: String) = Decision(Act.GiveUp("Stopping"), "Stopping") }
         MemoryBrain(inner, MemoryTurn.Use("Look", emptyList(), PersonalMemory(java.io.File("unused"), object : Sealer { override fun seal(plain: ByteArray) = plain; override fun open(sealed: ByteArray) = sealed }, { true }) { emptyList() }), seen = told::add).next("Look", view(item(1, "chat_file")), emptyList(), emptyList(), AccessWindow.agent({ 0L }) { true }, "run")

@@ -658,7 +658,7 @@ class SettingsActivity : Screen() {
             // Model, speed and effort are three lists in one section, in this order. A box for each AI.
             heading("Planner")
             gap(4)
-            label("The AI that works out the steps on your phone and does them.", 14, quiet)
+            label("The AI that works out the steps on your phone, does them and looks things up on the web.", 14, quiet)
             val current = LineProfile.find(choice?.brain)
             val models = Engines.plannerModels()
             gap(16)
@@ -701,10 +701,7 @@ class SettingsActivity : Screen() {
             }
         }, -1, -2)
         gap(12)
-        addView(jobCard(Job.RESEARCHER, "Researcher", "The AI that looks things up on the web for the planner."), -1, -2)
-        gap(12)
-        addView(jobCard(Job.HELPER, "Helper", "The AI for small jobs in the background: it finds pictures, sums up long conversations, and sorts what " +
-            "you add while a task is running. It uses low effort."), -1, -2)
+        addView(helperCard(), -1, -2)
         gap(12)
         if (QuickChoice.ON) {
             addView(quickCard(), -1, -2)
@@ -719,44 +716,23 @@ class SettingsActivity : Screen() {
         // There is no “Check recipients” switch: every final action is announced aloud with its Stop window.
     }
 
-    /** The researcher or the helper: its model and the speeds of that model. */
-    private fun jobCard(job: Job, name: String, about: String) = card().apply {
-        val now = phone.chosen(job)
-        heading(name)
+    private fun helperCard() = card().apply {
+        heading("Helper")
         gap(4)
-        label(about, 14, quiet)
+        label("The AI that finds pictures, sums up long conversations and sorts what you add while a task is running. It uses low effort.", 14, quiet)
         gap(16)
         subheading("Model")
         gap(6)
-        dropdown("$name model", job.models.map { it.title }, { job.models.indexOf(now.model) }) {
-            val next = job.models[it]
-            if (PhoneService.active?.inSession == true) status.tell("End the call to change the model.")
-            else confirm("Use ${next.title}?", "Use ${name.lowercase()}", "${next.slot.provider} receives your questions, the conversation around them and, " +
-                "when needed, a picture of your screen.") {
-                phone.choose(job, next)
-                show(Page.ASSISTANT)
-            }
-        }
+        label(OpenAiProfile.SOL_LOW.title, 16)
         gap(16)
         subheading("Speed")
-        val own = ChatGpt.running(now).model
-        val plan = own.slot == KeySlot.CHATGPT
-        label(if (plan) EngineCopy.SUBSCRIPTION else EngineCopy.speedNote(own.speeds), 14, quiet)
+        val plan = Helper.current.slot == KeySlot.CHATGPT
+        val speeds = ServiceTier.entries
+        label(if (plan) EngineCopy.SUBSCRIPTION else EngineCopy.speedNote(speeds), 14, quiet)
         gap(6)
-        dropdown("$name speed", own.speeds.map { if (plan) EngineCopy.speedName(it) else EngineCopy.speed(job, now.model, it) }, { own.speeds.indexOf(ChatGpt.running(phone.chosen(job)).speed) }) {
-            phone.choose(job, now.model, own.speeds[it])
+        dropdown("Helper speed", speeds.map { if (plan) EngineCopy.speedName(it) else EngineCopy.helperSpeed(it) }, { speeds.indexOf(phone.helperSpeed) }) {
+            phone.helperSpeed = speeds[it]
             if (PhoneService.active?.inSession == true) status.tell("The new speed starts with your next request.", link)
-        }
-        if (job == Job.RESEARCHER) {
-            val choices = ResearchSettings.efforts
-            gap(16)
-            subheading("Effort")
-            label("Higher effort thinks longer before it answers.", 14, quiet)
-            gap(6)
-            dropdown("Researcher effort", choices.map { it.replaceFirstChar(Char::uppercase) }, { choices.indexOf(phone.researcherEffort) }) {
-                phone.researcherEffort = choices[it]
-                if (PhoneService.active?.inSession == true) status.tell("The new effort starts with your next request.", link)
-            }
         }
     }
 
@@ -917,7 +893,7 @@ class SettingsActivity : Screen() {
             heading("API key or subscription")
             gap(4)
             label("Choose what your AI models run on.", 14, quiet)
-            val users = EngineCopy.users(LineProfile.find(choice?.brain)?.provider?.slot, phone.chosen(Job.RESEARCHER).model.slot, phone.chosen(Job.HELPER).model.slot)
+            val users = EngineCopy.users(LineProfile.find(choice?.brain)?.provider?.slot, KeySlot.OPENAI)
             users[KeySlot.OPENAI]?.let { names ->
                 divider()
                 subheading("OpenAI models")
@@ -1120,7 +1096,7 @@ class SettingsActivity : Screen() {
             Grant.CONTROLS -> if (on) "On · Accessibility" else "Enable in Accessibility"
             Grant.MEDIA -> if (on) "On · Manage notification access" else grant.use
             Grant.ASSISTANT -> if (on) "$APP_NAME · Change assistant" else grant.use
-            Grant.SCREEN -> EngineCopy.recipients(choice).let {
+            Grant.SCREEN -> EngineCopy.recipient(choice).let {
                 getString(if (Pictures.allowed) R.string.share_screen_detail_pictures else R.string.share_screen_detail, it, if (" and " in it) "get" else "gets")
             }
             else -> when {

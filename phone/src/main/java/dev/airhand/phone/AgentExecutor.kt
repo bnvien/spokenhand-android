@@ -445,8 +445,8 @@ internal class AgentExecutor(
         if (step.act is Act.Type && (view.secret || view.items.any { it.ref == step.act.ref && it.secret }) ||
             step.act is Act.Paste && (view.secret || view.items.any { it.ref == step.act.ref && it.secret }))
             return Done.Refused(AgentGate.HANDOVER, untouched = true)
-        // Only the loop has the active investigation and can approve a research step.
-        if (step.research != null && !exact) return Done.Refused(AgentGate.HANDOVER, untouched = true)
+        // Only the loop can show a saved answer.
+        if (step.showAnswer) return Done.Refused(AgentGate.HANDOVER, untouched = true)
         val live = approval
         val controls = live?.controls ?: actions.controls
         fun sameRequest() = current() && (live == null || live.controls === controls)
@@ -454,7 +454,7 @@ internal class AgentExecutor(
         // Live owns this reservation across runs. The panel shares it only within one run.
         val scope = if (live == null) run else ""
         val words = ownerWords.joinToString("\n")
-        // A preview or research step is already bound to its checked target.
+        // A preview is already bound to its checked target.
         // Never reinterpret it here, even if a launcher choice has changed.
         if (!exact) {
             cited(view, step)?.let { person ->
@@ -490,7 +490,7 @@ internal class AgentExecutor(
         if (!active() || goal.isBlank() || ownerWords.isEmpty() || ownerWords.any { it.isBlank() })
             return Done.Refused("No active instruction.")
         if (step.following.isNotEmpty() || step.act is Act.Ask || step.act is Act.GiveUp || step.act is Act.Finish ||
-            step.act is Act.Point || step.act is Act.Lookup || step.act is Act.LookCloser)
+            step.act is Act.Point || step.act is Act.FindPictures || step.act is Act.LookCloser)
             return Done.Refused("Pass one screen action.")
         actions.observeNotices(view)
         // PhoneHands also rechecks this callback at the actual dispatch boundary.

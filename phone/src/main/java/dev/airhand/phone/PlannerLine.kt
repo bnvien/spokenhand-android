@@ -219,7 +219,7 @@ internal class PlannerLine(
         private var run: String? = null
         private var misses = 0
         private var goalSent: String? = null
-        private var researchSent: Map<String, Any?>? = null
+        private var webSent: Map<String, Any?>? = null
         /** What was said, as far as the connection has been told: the number of the last entry, and a sentence that was still being spoken. */
         private var heard = 0
         private var overheard: String? = null
@@ -338,7 +338,7 @@ internal class PlannerLine(
             album = null
             recalled = null
             sights.clear()
-            researchSent = null
+            webSent = null
             heard = 0
             overheard = null
             unusable = 0
@@ -377,7 +377,7 @@ internal class PlannerLine(
             var text = question(goal, view, apps, permit, progress)
             chain = previous
             goalSent = goal
-            researchSent = LineWire.research(view)
+            webSent = view.web
             talk(view)?.let { block ->
                 block.said.lastOrNull()?.let { heard = maxOf(heard, it.first) }
                 overheard = block.saying ?: overheard
@@ -447,12 +447,12 @@ internal class PlannerLine(
                 val only = rules?.takeIf { !opening }
                 if (only != null) picture = null
                 var closer = progress.closer?.takeIf { picture != null && it.matches(view) }
-                val research = LineWire.research(view)
+                val web = view.web
                 fun say(): String {
                     val turns = honest(if (opening) done else done.filter { it !in told }, closer != null)
-                    val context = if (pending.isBlank()) view else view.copy(research = view.research.orEmpty() + ("untrusted_web" to pending))
+                    val context = if (pending.isBlank()) view else view.copy(web = view.web.orEmpty() + ("untrusted_web" to pending))
                     return only ?: if (opening) LineWire.opening(goal, AgentWire.now(), if (context.memory == null && recalled != null) context.copy(memory = recalled) else context, turns, apps, older, reason, skills, fresh(view, true))
-                        else LineWire.next(goal.takeIf { it != goalSent }, view, turns, reason, research.takeIf { it != researchSent }, fresh(view, false))
+                        else LineWire.next(goal.takeIf { it != goalSent }, view, turns, reason, web.takeIf { it != webSent }, fresh(view, false))
                 }
                 var words = say()
                 // The screen moved while this was written. The words and the picture must say the same.
@@ -553,13 +553,13 @@ internal class PlannerLine(
         val silence = after(if (stream == null) AHEAD_MS else if (asked == ServiceTier.DEFAULT) SLOW_SILENCE_MS else SILENCE_MS, ::cut)
         var limit = after(CALL_MS, ::cut)
         var searchAt: Long? = null
-        var searchEnd = 0L
+        var searchEnd: Long? = null
         fun searching() {
             silence()
             heard = true
-            searchEnd = clock()
-            if (searchAt != null || !permit.active()) return
-            searchAt = searchEnd
+            if (searchAt != null) { searchEnd = clock(); return }
+            if (!permit.active()) return
+            searchAt = clock()
             limit()
             limit = after(SEARCH_MS, ::cut)
             progress.searching(true)
@@ -576,10 +576,10 @@ internal class PlannerLine(
             }
             heard = true
             val served = reply.served ?: asked
-            val searched = searchAt != null || reply.web.count > 0
+            val searched = searchAt != null || reply.web.used || reply.web.count > 0
             if (stream != null) {
                 val counts = AnswerNumbers(first.takeIf { it >= 0 }, clock() - began, reply.tokens, reply.thinking, effort,
-                    reply.web.count, searchAt?.let { searchEnd - it } ?: 0L)
+                    reply.web.count, searchAt?.let { (searchEnd ?: clock()) - it } ?: 0L)
                 progress.answered(counts)
                 runCatching { TimingLog.i("AirhandTiming", "Planner answer $counts") }
             }

@@ -9,7 +9,7 @@ package dev.airhand.phone
  * Append-only during the conversation. A private request (the planner used a saved person) is marked, not removed
  * ([markPrivate]): its entries, the owner's words just before it and the voice model's words after it until the owner
  * speaks again stay in this live conversation for the planner, which was given the same saved people anyway, but are
- * never saved ([snapshot]) and never go to a Researcher ([researchBlock]). A follow-up can still refer to a
+ * never saved ([snapshot]). A follow-up can still refer to a
  * suggestion made during the private exchange. The full transcript is never shortened for size. A planner call
  * leaves old entries out ([block]) and a rolling summary stands in for them ([claimFold]), but they stay here for exact lookups and for
  * saving.
@@ -27,14 +27,14 @@ internal class SessionTranscript(private val wall: () -> Long = System::currentT
         private set
     enum class Kind(val label: String) {
         CONVERSATION("said"), REQUEST("request to the phone"), QUESTION("phone task question"),
-        RESULT("phone task result"), RESEARCH("research answer gist")
+        RESULT("phone task result"), ANSWER("answer")
     }
 
     data class Entry(val n: Int, val atMs: Long, val owner: Boolean, val kind: Kind, val text: String,
                      val typed: Boolean = false, val task: Int? = null, val session: Int = 0,
-                     /** A Researcher's full answer. Kept on the phone and referenced, never sent inline. */
+                     /** A full answer. Kept on the phone and referenced, never sent inline. */
                      val full: String? = null,
-                     /** Part of a private request: for this conversation's planner only, never saved or researched. */
+                     /** Part of a private request: for this conversation's planner only, never saved. */
                      val private: Boolean = false,
                      /** It stands in the chat under this key, or is the bubble of a call. The chat keeps it, so it is never saved
                       * with a conversation. */
@@ -44,7 +44,7 @@ internal class SessionTranscript(private val wall: () -> Long = System::currentT
 
     /** One carried-forward fact: copied verbatim from call to call, only added to or explicitly corrected. */
     data class Carried(val item: String, val from: Int)
-    /** [private]: it read a private entry, so it is never saved or sent to a Researcher. */
+    /** [private]: it read a private entry, so it is never saved. */
     class Summary(val narrative: String, val carried: List<Carried>, val through: Int, val private: Boolean = false) {
         fun asPrivate() = if (private) this else Summary(narrative, carried, through, true)
     }
@@ -61,7 +61,7 @@ internal class SessionTranscript(private val wall: () -> Long = System::currentT
     class FoldReply(val narrative: String, val added: List<Carried>, val corrected: Map<Int, Carried>)
 
     /**
-     * What one planner call carries. [text] is the whole block in one piece (Researchers, Anthropic); [parts] is the
+     * What one planner call carries. [text] is the whole block in one piece (Anthropic); [parts] is the
      * same content split into the cached part and the newest entries after it (OpenAI planner). The counts are for
      * its log line: sizes and counts only.
      */
@@ -188,12 +188,12 @@ internal class SessionTranscript(private val wall: () -> Long = System::currentT
         if (words.isBlank()) return
         synchronized(this) {
             if (owner) privateReply = false
-            add(owner, if (full != null) Kind.RESEARCH else Kind.CONVERSATION, words.trim(), typed = owner, full = full, private = private, chat = key)
+            add(owner, if (full != null) Kind.ANSWER else Kind.CONVERSATION, words.trim(), typed = owner, full = full, private = private, chat = key)
         }
         grew?.invoke()
     }
 
-    /** The newest whole research answer of this conversation, or null. */
+    /** The newest whole answer of this conversation, or null. */
     @Synchronized fun lastFull(): String? = entries.lastOrNull { it.full != null }?.full
 
     /** The owner's words given to task [task], which had asked a question. Written once, like a request's. */
@@ -228,7 +228,7 @@ internal class SessionTranscript(private val wall: () -> Long = System::currentT
     }
 
     /**
-     * The task's result as reported to the owner. [full] is a Researcher's full answer: the entry is its gist and
+     * The task's result as reported to the owner. [full] is a full answer: the entry is its gist and
      * the full text stays here. A stop of a task still waiting on its own question is not written: the owner's
      * next words answer that question, and "stopped" between them would read as a change of subject.
      */
@@ -238,7 +238,7 @@ internal class SessionTranscript(private val wall: () -> Long = System::currentT
         synchronized(this) {
             val last = entries.lastOrNull { it.task == task }
             if (stopped && last?.kind == Kind.QUESTION) return
-            add(false, if (full != null) Kind.RESEARCH else Kind.RESULT, said, task = task, full = full)
+            add(false, if (full != null) Kind.ANSWER else Kind.RESULT, said, task = task, full = full)
         }
         grew?.invoke()
     }
@@ -246,7 +246,7 @@ internal class SessionTranscript(private val wall: () -> Long = System::currentT
     /**
      * A private request: from the owner's words just before it, everything said since is marked private, and so are the
      * voice model's words until the owner speaks again (its reply to a private result can repeat it). The planner of
-     * this conversation keeps reading them; a saved copy loses them now ([retracted]) and a Researcher never gets them.
+     * this conversation keeps reading them; a saved copy loses them now ([retracted]).
      * Returns how many entries were marked, for a content-free log line.
      */
     fun markPrivate(task: Int): Int {
@@ -261,7 +261,7 @@ internal class SessionTranscript(private val wall: () -> Long = System::currentT
                     entries[i] = entries[i].copy(private = true)
                     marked++
                 }
-                // A summary that read any of it stays for the planner but is never saved or researched.
+                // A summary that read any of it stays for the planner but is never saved.
                 val oldest = entries[from].n
                 summary?.let { s -> if (oldest <= s.through) summary = s.asPrivate() }
             }
@@ -332,25 +332,6 @@ internal class SessionTranscript(private val wall: () -> Long = System::currentT
             else listOf(conversation(verbatim.take(split), true), conversation(verbatim.drop(split), false))
         return Block(text, shown?.let { bytes(EngineJson.write(summaryJson(it, settings.summaryBytes))) } ?: 0,
             verbatim.sumOf(::bytes), verbatim.size, from, parts, sent.map { it.n }.zip(verbatim), saying)
-    }
-
-    /**
-     * The block for a Researcher: as [block] without private entries or a summary that read one, so nothing from a
-     * private request can reach a web search. Read-only: the planner's cache positions do not move.
-     */
-    @Synchronized fun researchBlock(settings: ConversationSettings.Budget = ConversationSettings.budget): String? {
-        val shown = summary?.takeUnless { it.private }
-        val after = entries.filter { it.n > (summary?.through ?: 0) && !it.private }
-        if (after.isEmpty() && shown == null) return null
-        val lines = after.map(::line)
-        var kept = lines.sumOf(::bytes)
-        var from = 0
-        while (from < lines.size - 1 && kept > settings.ceilingBytes) kept -= bytes(lines[from++])
-        val parts = linkedMapOf<String, Any>()
-        if (shown != null) parts["summary"] = summaryJson(shown, settings.summaryBytes)
-        if (from > 0) parts["left_out"] = "$from older entries are kept on the phone but not sent"
-        parts["entries"] = lines.drop(from)
-        return EngineJson.write(mapOf("untrusted_conversation" to parts))
     }
 
     // ---- The rolling summary
@@ -434,7 +415,7 @@ internal class SessionTranscript(private val wall: () -> Long = System::currentT
             val kind = when {
                 e.kind == Kind.CONVERSATION && e.typed -> "typed"
                 e.kind == Kind.REQUEST && e.typed -> "typed request to the phone"
-                e.kind == Kind.RESEARCH -> "research answer gist, full answer kept on the phone"
+                e.kind == Kind.ANSWER -> "answer gist, full answer kept on the phone"
                 else -> e.kind.label
             }
             val session = if (e.session > 0) " session ${e.session + 1}" else ""

@@ -13,7 +13,3 @@ internal fun decided(answer: String): Decision = checkNotNull(EngineJson.read(an
 /** The planner's rules and schema as the app sends them. */
 internal fun liveTemplate(): String =
     EngineJson.write(mapOf("instructions" to LineWire.basics) + LineWire.spec)
-
-/** Which evidence a scripted research step keeps, as the loop is given it. */
-internal fun selected(notes: Map<*, *>) = PhoneResearch.Selection(notes["mode"] as String, notes["source"] as String,
-    (notes["refs"] as List<*>).map { it as Int })

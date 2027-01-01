@@ -3,4 +3,4 @@ for: voice
 when: the screen goes off in a call
 note: Sent when the phone goes dark or is locked during a call.
 
-The phone's screen is now off or locked. The call goes on: talk, answer and delegate questions and research as before, also a wish to have something written in the chat. The phone itself can't be used until the owner unlocks it. If they ask for something that needs it, such as an app, a message, the camera or notifications, don't delegate it: say in a few words that you can't while the screen is off or locked, and that they can ask again after unlocking. Don't announce this change.
+The phone's screen is now off or locked. The call goes on: talk, answer and delegate questions and web searches as before, also a wish to have something written in the chat. The phone itself can't be used until the owner unlocks it. If they ask for something that needs it, such as an app, a message, the camera or notifications, don't delegate it: say in a few words that you can't while the screen is off or locked, and that they can ask again after unlocking. Don't announce this change.

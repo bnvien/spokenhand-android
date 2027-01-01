@@ -21,7 +21,7 @@ class LiveVoiceQuickTest {
         }
     }
 
-    private class Run(extend: Boolean = false) {
+    private class Run {
         val clock = Clock()
         val quick = mutableListOf<String>()
         val requests = mutableListOf<String>()
@@ -36,7 +36,7 @@ class LiveVoiceQuickTest {
         val turns = LiveVoiceTurns(clock::later, { _, _ -> }, { _, _ -> }, { _, words -> requests += words }, { cancels++ }, { clarifications += it }, duplicate = { duplicates += it },
             farewell = { farewells += it },
             shortcutSilence = { local }, idle = { local != null }, speaking = { speaking }, clockMs = { clock.time },
-            quick = { quick += it }, adopt = { adopted += it }, now = { 2_000L }, canExtend = { extend })
+            quick = { quick += it }, adopt = { adopted += it }, now = { 2_000L })
 
         /** Microphone frames and Android callbacks on the same simulated clock as Live's pieces. */
         fun listen(words: String = "scroll down", at: Long = 1100, lastSound: Long = 980, until: Long = 2400): ShortcutSilence {
@@ -159,33 +159,6 @@ class LiveVoiceQuickTest {
             assertEquals(listOf("Scroll down"), run.quick)
         }
     }
-
-    @Test fun reopenedGrantIsLimitedToOverlappingUnansweredResearchSpeech() {
-        fun run(research: Boolean, extend: Boolean, start: Int, end: Int): Run {
-            val run = Run(extend)
-            run.turns.researchOnly = research
-            run.turns.words(LiveVoiceWire.Words(true, "What would it cost", 100, 700), false)
-            run.turns.created(LiveVoiceWire.Delegate("first", 800))
-            run.clock.advance(300)
-            run.turns.words(LiveVoiceWire.Words(true, " with taxes", start, end), false)
-            run.clock.advance(300)
-            return run
-        }
-        val first = listOf("What would it cost")
-        assertEquals(first, run(false, true, 700, 1100).requests)
-        assertEquals(first, run(true, false, 700, 1100).requests)
-        assertEquals(first, run(true, true, 801, 1100).requests)
-        assertEquals(first, run(true, true, 700, 2001).requests)
-        assertEquals(first, run(true, true, 700, 800).requests)
-        val recovered = run(true, true, 700, 1100)
-        assertEquals(first + "with taxes", recovered.requests)
-        recovered.turns.created(LiveVoiceWire.Delegate("duplicate", 1100))
-        recovered.clock.advance(1500)
-        assertEquals(first + "with taxes", recovered.requests)
-        assertTrue(recovered.clarifications.isEmpty())
-    }
-
-    // ---- Live can send one more piece without a word long after the last word, and only then hand the request over.
 
     @org.junit.Ignore("known: an empty piece soon after the words makes them younger")
     @Test fun thirdReviewBlanksDoNotCarryAnExpiredRequestIntoTheNextOne() {

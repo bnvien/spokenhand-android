@@ -31,9 +31,7 @@ internal interface SessionHost {
     fun beginSpoken(retry: SpokenResume.Retry): Boolean = false
     fun liveFollowUp(words: String): Boolean = false
     fun answer(words: String): Boolean
-    val pendingResearchAnswer: Boolean get() = false
-    /** Any question of a task whose run still waits, research or not. */
-    val pendingAnswer: Boolean get() = pendingResearchAnswer
+    val pendingAnswer: Boolean get() = false
     /** Whether the waiting run can take [words]. Otherwise they start a new request. */
     fun canAnswer(words: String): Boolean = true
     /** Read the screen now and keep the reading for a request that may follow. Nothing leaves the phone. */

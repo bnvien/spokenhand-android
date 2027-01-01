@@ -132,7 +132,7 @@ class ChatFilesTest {
         assertArrayEquals("A successful send lost the file", data(10), open(id))
     }
 
-    @Test fun quotingAPrivateAnswerKeepsItOutOfResearchAfterDeletion() {
+    @Test fun quotingAPrivateAnswerKeepsItPrivateAfterDeletion() {
         val answer = ChatItem(ChatItem.fresh(), 6, ChatItem.Kind.ANSWER, "The flag is saffron.", private = true)
         assertTrue(chat.add(answer))
         val reply = ChatItem(ChatItem.fresh(), 7, ChatItem.Kind.TYPED, "Tell me more.",
@@ -145,8 +145,7 @@ class ChatFilesTest {
         val q = checkNotNull(saved.quote)
         val thread = SessionTranscript({ 0 }, { 0 })
         thread.chat(saved.key, true, "[replying to ${q.who}: “${q.text}”] ${saved.text}", private = ChatScreen.private(saved, of = chat::item))
-        val packet = HostedSearch.request(Act.Research("What is a kite?"), conversation = thread.researchBlock())
-        assertFalse("The research request includes the private quotation", packet.contains(answer.text))
+        assertTrue(thread.snapshot().entries.isEmpty())
     }
 
     @org.junit.Ignore("known: after a failed send a removed file can still be named to a planner until the next start")
@@ -166,7 +165,7 @@ class ChatFilesTest {
         assertFalse("The next planner question still lists the removed file", packet.contains(id))
     }
 
-    /** The ordinary case beside it: a reply to an answer of the web is told to a researcher, also after that answer was deleted. */
+    /** The ordinary case beside it: a reply to an answer of the web stays public, also after that answer was deleted. */
     @Test fun aReplyKnowsWhetherItsQuoteWasPrivateWhateverIsDeletedLater() {
         fun answer(private: Boolean) = ChatItem(ChatItem.fresh(), 6, ChatItem.Kind.ANSWER, "Kites are old.", private = private).also { assertTrue(chat.add(it)) }
         fun reply(to: ChatItem.Quote) = ChatItem(ChatItem.fresh(), 7, ChatItem.Kind.TYPED, "How old?", ChatScreen.marked(to, chat::item)).also { assertTrue(chat.add(it)) }

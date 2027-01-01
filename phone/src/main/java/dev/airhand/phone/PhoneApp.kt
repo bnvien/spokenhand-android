@@ -52,7 +52,7 @@ internal class PhoneApp : Application() {
     fun lend(slot: KeySlot, use: (ByteArray) -> Unit) = call.key(slot, use) || typing.key(slot, use)
     /** The screen can be used, or a call is open and goes on without it. Only for what needs no screen. */
     fun reachable() = screenAvailable() || call.open
-    val model by lazy { OpenAI(vault, NextNetwork.of(this), DeviceKey(this, KeySlot.ANTHROPIC), DeviceKey(this, KeySlot.GOOGLE), subscription.plan, ::googleRefused) }
+    val model by lazy { OpenAI(vault, NextNetwork.of(this), DeviceKey(this, KeySlot.GOOGLE), subscription.plan, ::googleRefused) }
     @Volatile private var googleTold = false
     /** Said once, until there is another key. */
     @Synchronized private fun googleRefused(words: String) { if (!googleTold) { googleTold = true; tell(words) } }
@@ -143,7 +143,7 @@ internal class PhoneApp : Application() {
         return if (kept.isEmpty()) ChatPhotos.NO_ROOM else null
     }
 
-    /** The page with the drawing on it, as a photo of the chat: on this phone only, and no researcher is told of it. Null once it is there, else what to say. */
+    /** The page with the drawing on it, as a photo of the chat: on this phone only. Null once it is there, else what to say. */
     internal fun putDrawing(picture: ByteArray): String? {
         val photo = try { chatPhotos.add(picture, ChatPhotos.DRAWING_BYTES) } catch (_: ChatPhotos.Full) { return ChatPhotos.NO_ROOM } catch (_: Exception) { return AgentLoop.NOT_IN_CHAT }
         val item = ChatItem(ChatItem.fresh(), System.currentTimeMillis(), ChatItem.Kind.FROM_CALL, "", photo = photo, private = true)
@@ -163,13 +163,11 @@ internal class PhoneApp : Application() {
             android.os.SystemClock::elapsedRealtime), ChatPictures::anew, ChatPictures::sheet, android.os.SystemClock::elapsedRealtime) { TimingLog.i("AirhandTiming", it) }
     }
 
-    /** One question to a researcher. Of a search for pictures, what it found is loaded too. */
-    internal fun lookUp(step: Act.Lookup, permit: AccessWindow, progress: (String) -> Unit, picture: ResearchPicture.Attachment?,
-                        conversation: String?, firstLine: ((String) -> Unit)? = null): WebEvidence? {
-        val test = PhoneService.testSearch
-        val found = if (test != null) test(step, permit, picture) else model.search(step, permit, progress, picture, conversation, firstLine)
-        return if (step !is Act.FindPictures || found == null) found else found.copy(album = webPictures.album(found.pictures, found.pages, permit))
+    internal fun findPictures(step: Act.FindPictures, permit: AccessWindow): Album? {
+        val found = (PhoneService.testSearch ?: model::pictures)(step, permit) ?: return null
+        return webPictures.album(found.pictures, found.pages, permit)
     }
+
     /** Closes remembered conversations when the phone locks. Its own thread: the summary worker can be in a long call. */
     private val lockWorker = Executors.newSingleThreadScheduledExecutor()
     private val lockWatch = LockWatch({ lockWorker.execute(it) },
@@ -242,30 +240,26 @@ internal class PhoneApp : Application() {
         get() = Engines.storedPlanner(preferences.getString("engine_planner", null))
         set(value) { preferences.edit().putString("engine_planner", value).apply() }
 
-    /** AI Models › Researcher and Helper. Each model keeps the speed that was chosen for it. */
-    internal fun chosen(job: Job) = job.choice(preferences.getString("${job.key}_model", null)) { preferences.getString("${job.key}_speed_${it.id}", null) }
-    /** From the next question on. */
-    internal fun choose(job: Job, model: SearchModel, speed: ServiceTier? = null) {
-        require(model in job.models && (speed == null || speed in model.speeds))
-        preferences.edit().putString("${job.key}_model", model.id).apply { if (speed != null) putString("${job.key}_speed_${model.id}", speed.wire) }.apply()
-        loadModels()
-    }
-    internal var researcherEffort: String
-        get() = preferences.getString("researcher_effort", null)?.takeIf { it in ResearchSettings.efforts } ?: ResearchSettings.DEFAULT_EFFORT
+    internal var helperSpeed: ServiceTier
+        get() = Helper.current.speed
         set(value) {
-            preferences.edit().putString("researcher_effort", value).apply()
-            loadModels()
+            preferences.edit().putString(Helper.SPEED_KEY, value.wire).apply()
+            loadHelper()
         }
-    private fun loadModels() = ResearchSettings.use(ChatGpt.running(chosen(Job.RESEARCHER)), ChatGpt.running(chosen(Job.HELPER)), researcherEffort)
+
+    private fun loadHelper() {
+        Helper.current = Helper.chosen(preferences.getString(Helper.SPEED_KEY, null), onSubscription)
+    }
+
     /** The owner's ChatGPT subscription. */
     val subscription by lazy { ChatGptDesk(this) }
-    /** AI Models › API key or subscription: what OpenAI's planner, researcher and helper run on. The key is where everybody starts, and only the owner changes it. */
+    /** AI Models › API key or subscription: what OpenAI's planner and helper run on. The key is where everybody starts, and only the owner changes it. */
     var onSubscription: Boolean
         get() = preferences.getBoolean("openai_on_subscription", false)
         set(value) {
             preferences.edit().putBoolean("openai_on_subscription", value).remove("subscription_limit").apply()
             ChatGpt.on = value
-            loadModels()
+            loadHelper()
             subscription.tell()
         }
     /** The subscription's limit was met, and no request has worked on it since. */
@@ -280,7 +274,7 @@ internal class PhoneApp : Application() {
         get() = QuickModel.stored(preferences.getString("quick_model", null))
         set(value) { preferences.edit().putString("quick_model", value.id).apply() }
     /** The keys a call or a typed message can need. */
-    internal fun slots(brain: String?) = setOfNotNull(KeySlot.OPENAI, LineProfile.find(brain)?.let(ChatGpt::running)?.provider?.slot, ResearchSettings.researcher.model.slot, ResearchSettings.helper.model.slot, quickModel.slot)
+    internal fun slots(brain: String?) = setOfNotNull(KeySlot.OPENAI, LineProfile.find(brain)?.let(ChatGpt::running)?.provider?.slot, Helper.current.slot, quickModel.slot)
 
     /** AI Models › GPT Live eagerness: "low" (default), "medium" or "high". Next call. */
     var liveEagerness: String
@@ -442,6 +436,8 @@ internal class PhoneApp : Application() {
             runCatching { recorder.crashed() }
             before?.uncaughtException(thread, e)
         }
+        val obsolete = preferences.all.keys.filter(Helper::obsolete)
+        if (obsolete.isNotEmpty()) preferences.edit().apply { obsolete.forEach { remove(it) } }.apply()
         OldRoutes.wipe(this, preferences)
         Shortcuts.load(preferences)
         OwnName.given = preferences.getString("assistant_name", "").orEmpty()
@@ -451,7 +447,7 @@ internal class PhoneApp : Application() {
         PlannerLine.medium = plannerMedium
         ChatGpt.on = onSubscription
         ChatGpt.limit = ::limit
-        loadModels()
+        loadHelper()
         lockWatch.start(this)
         // Exports are for one plug-in: a day later the app deletes them.
         io.execute {

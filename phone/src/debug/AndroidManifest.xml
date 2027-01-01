@@ -1,11 +1,4 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <permission android:name="dev.airhand.phone.testbed.READ_RESEARCH" android:protectionLevel="signature"/>
-    <uses-permission android:name="dev.airhand.phone.testbed.READ_RESEARCH"/>
-    <!-- Lab only: the stand-in provider on the Mac is on the emulator's local network. Granted by tools/network_change.py. -->
-    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK"/>
-    <queries>
-        <intent><action android:name="dev.airhand.lab.SEARCH_RESEARCH"/></intent>
-    </queries>
     <application>
         <!-- Shell only. Synthetic PCM on an explicitly selected testbed, with the mic denied. -->
         <activity android:name=".FoldListenActivity" android:exported="true"
@@ -22,10 +15,5 @@
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|fontScale|keyboard|keyboardHidden"
             android:theme="@android:style/Theme.Material.Light.NoActionBar"
             android:windowSoftInputMode="adjustNothing|stateAlwaysHidden"/>
-        <provider android:name="dev.airhand.discovery.ResearchProvider"
-            android:authorities="${applicationId}.research" android:process=":research"
-            android:permission="dev.airhand.phone.testbed.READ_RESEARCH" android:exported="true">
-            <intent-filter><action android:name="dev.airhand.lab.SEARCH_RESEARCH"/></intent-filter>
-        </provider>
     </application>
 </manifest>

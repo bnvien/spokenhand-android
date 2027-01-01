@@ -67,10 +67,6 @@ class PhoneProbe : Instrumentation() {
             // Cleanup checks the nonce and only erases. It must still run after a lock.
             if (mode != "cleanup") check(targetContext.screenAvailable())
             when (mode) {
-                "continuous", "spoken", "discovery", "milestones" -> MilestoneProbe(ui, ::shell, report, this, checkNotNull(nonce))
-                    .run(checkNotNull(options.getString("scenario")), mode != "milestones", mode == "spoken" || mode == "continuous",
-                        mode == "continuous", options.getString("noise") == "yes", options.getString("early"))
-                "phone-research" -> ComparisonProbe(ui, ::shell, report).phoneResearch()
                 "comparison-large" -> ComparisonProbe(ui, ::shell, report).run(large = true)
                 "comparison-large-host" -> ComparisonProbe(ui, ::shell, report, this, checkNotNull(nonce))
                     .run(large = true, followUps = options.getString("followUps") == "true",
@@ -165,9 +161,6 @@ class PhoneProbe : Instrumentation() {
                 "event-timing" -> EventTimingProbe(this, ui, report, ::shell, options.getString("only")).run()
                 "system-windows" -> SystemWindowsProbe(this, ::shell, report, options.getString("only")?.split(",")?.toSet(),
                     options.getString("acts")?.split("+")?.filter { it.contains("=") }?.associate { it.substringBefore("=") to it.substringAfter("=") }.orEmpty()).run()
-                "research-network" -> ResearchNetworkProbe(this, ::shell, report, checkNotNull(options.getString("port")).toInt(),
-                    checkNotNull(options.getString("cert"))).run()
-                "researchers" -> ResearcherProbe(targetContext.applicationContext as PhoneApp, report).run()
                 "looser-screen" -> LooserScreenProbe(this, ui, ::shell, report, options.getString("times")?.toInt() ?: 40).run(options.getString("only"))
                 "passing-panel" -> PassingPanelProbe(this, ::shell, report).run(options.getString("only"))
                 "swap-field" -> SwapFieldProbe(report, ::shell).run(checkNotNull(options.getString("field")), options.getString("text"))
