@@ -42,7 +42,7 @@ class ScreenReaderTest {
             // The window stays on the phone, so the saved view has none. Whether a list has more is not saved either,
             // nor which apps hold an unsaved edit: that never leaves the phone.
             assertEquals(name, v.copy(id = 0, blocks = emptyMap(), cut = emptySet(), beyond = emptyList(), window = "", under = "", front = emptyList(),
-                edits = emptySet(), foreign = false,
+                edits = emptySet(), foreign = false, listEntries = emptyMap(),
                 items = v.items.map { it.copy(truncated = it.truncated || it.ref in v.cut, rowInfo = null, more = false, viewId = "", overlay = false, descriptionLabel = false, held = false) }), ScreenJson.readView(json).copy(appName = v.appName))
         }
     }

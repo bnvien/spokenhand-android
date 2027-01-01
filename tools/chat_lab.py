@@ -4369,6 +4369,8 @@ def main():
     import os
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--no-restart", action="store_true")
+    parser.add_argument("--headers", nargs="+", type=Path, metavar="CHAT.windows.json",
+                        help="only replay recorded Messages chats with a saved contact and draft, offline without an emulator")
     parser.add_argument("--main", action="store_true", help="only the scenes that belong to none of the parts below")
     parser.add_argument("--page", action="store_true", help="only the look of the page and dictation")
     parser.add_argument("--search", action="store_true", help="only the search in the chat, a part of --page")
@@ -4397,6 +4399,12 @@ def main():
     parser.add_argument("--large", action="store_true", help="with a file of 50 MB, and what it takes")
     parser.add_argument("--pictures", type=Path, help="a folder for screenshots of those scenes")
     args = parser.parse_args()
+    if args.headers:
+        recordings = os.pathsep.join(str(path.resolve(strict=True)) for path in args.headers)
+        subprocess.run(["tools/android", "./gradlew", "--max-workers=2", ":phone:testDebugUnitTest",
+                        "--tests", "*RecordedHeaderReplayTest", "--rerun"], cwd=ROOT, check=True,
+                       env=dict(os.environ, AIRHAND_CHAT_HEADERS=recordings))
+        return
     # Without a part, everything runs. Parts can run on several labs at the same time.
     only = [name for name in ("main", "page", "search", "typed", "repairs", "voice", "early", "web", "files", "setup", "models", "first", "name", "lists", "shop", "skills", "instructions", "map", "maps", "press", "stay", "several", "owner", "in_step", "goodbye") if getattr(args, name) not in (None, False)]
     PICTURES = args.pictures

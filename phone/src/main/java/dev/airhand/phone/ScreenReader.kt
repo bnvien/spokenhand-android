@@ -257,6 +257,7 @@ internal object ScreenReader {
             dialog = !popup && (front.kind == "dialog" || area(front) < screenArea * 85 / 100 &&
                 !(front === base && scaledToDisplay(front, width, height))),
             blocks = if (popup || partial) emptyMap() else blocks(front.root!!, all),
+            listEntries = if (items.any { it.editable }) listEntries(all) else emptyMap(),
             cut = all.indices.filter { !all[it].first.editable && all[it].second in cut }.map { it + 1 }.toSet(), beyond = beyond,
             window = front.app + "#" + front.id, under = if (popup) base.app + "#" + base.id else "", front = page.bounds, identifiers = everyApp.any(DeviceIdentifiers::visible),
             foreign = panels.isNotEmpty() || other, onlyPanels = panels.isNotEmpty() && !other,
@@ -365,6 +366,17 @@ internal object ScreenReader {
             result[i + 1] = numbers.getOrPut(block) { numbers.size }
         }
         return result
+    }
+
+    // A scrolling page around the editor can hold the title too. Only mark separate lists.
+    private fun listEntries(all: List<Pair<ScreenItem, RawNode>>): Map<Int, Int> {
+        val entries = mutableMapOf<RawNode, Int>()
+        all.forEachIndexed { i, (item, node) ->
+            if (!item.scrollable || item.axis == "horizontal") return@forEachIndexed
+            val children = walk(node).drop(1).toList()
+            if (children.none { it.editable }) children.forEach { entries[it] = i + 1 }
+        }
+        return all.mapIndexedNotNull { i, (_, node) -> entries[node]?.let { i + 1 to it } }.toMap()
     }
 
     private val controls = setOf("button", "switch", "checkbox", "radio")

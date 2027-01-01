@@ -73,6 +73,8 @@ internal data class ScreenView(
     /** Plain text items by ref, with a number for the block of text they stand in. Empty unless the whole page was read
      * from one window. Only for joining neighbouring lines of a copied text. Never sent to a model. */
     val blocks: Map<Int, Int> = emptyMap(),
+    /** Local only. Each item's ref to the ref of its scrolling list, apart from pages around the editor. */
+    val listEntries: Map<Int, Int> = emptyMap(),
     /** Refs of labels cut to fit. [ScreenItem.truncated] is for a field's text and stops a final action, which one long
      * list row elsewhere on the page must not do. A cut label is only barred from standing for the whole text. */
     val cut: Set<Int> = emptySet(),
