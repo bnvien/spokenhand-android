@@ -716,8 +716,11 @@ internal class AgentLoop(
         private fun current() = request === active && permit.active()
         override val said get() = active.owner
         override fun needs() = quickAsked?.needs()
+        override fun web() = quickAsked?.web()
         var links: List<java.net.URI>? = null
         override fun found(links: List<java.net.URI>) { this.links = links }
+        var finding = ""
+        override fun finding(text: String) { finding = text }
         override fun searching(active: Boolean) {
             searchingWeb = active
             if (active && !current()) { asking?.close(); return }
@@ -1193,6 +1196,7 @@ internal class AgentLoop(
                 declined.clear()
                 acted = false
                 shortcutTried = false
+                hands.renewed()
                 refusedFinal = null
                 progress = "No result was verified."
                 visits.clear()
@@ -1426,7 +1430,7 @@ internal class AgentLoop(
                 }
                 checkNotNull(batch)
                 preview.links?.let { links ->
-                    val text = (batch.act as? Act.Finish)?.summary ?: batch.notes
+                    val text = (batch.act as? Act.Finish)?.summary ?: preview.finding
                     if (text.isNotBlank()) web?.found(text, links)
                 }
                 // A contradictory tail cannot downgrade a deferred action to navigation.
@@ -1870,6 +1874,8 @@ internal class AgentLoop(
                 if (!executor.declined && !executor.phoneRefused) return end(AgentState.FAILED, result.reason, FeedbackKind.AGENT_FAILED)
                 declined[key to act.reviewTarget(view)] = result.reason
             }
+            // The owner or another window came in between. Another look would only try it again on a page that is theirs now.
+            if (Scrolling.taken(act, result)) return if (closing(active)) end(AgentState.FAILED, Scrolling.TAKEN) else continue
             // If typed text cannot be read back, let the planner handle the refusal like any other.
             // A drag that may have started cannot be checked from here. One that never started is the planner's to rethink.
             // Nor can a final swipe that was cut short: it must not be made twice.

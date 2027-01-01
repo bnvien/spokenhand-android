@@ -47,7 +47,13 @@ internal object FasterPlanner {
     }
 
     private fun make(phone: PhoneApp, profile: LineProfile, reach: () -> Boolean, sets: () -> SkillSet = Skills::now) =
-        ChatGpt.running(profile).let { own -> PlannerLine(own, sets = sets) { connect(phone, own, reach) } }
+        ChatGpt.running(profile).let { own ->
+            fun line(one: LineProfile, search: PlannerLine?) = PlannerLine(one, sets = sets, search = search) { connect(phone, one, reach) }
+            line(own, own.searching()?.let { line(it, null) })
+        }
+
+    /** This planner has a second connection for the web, as it is set up now. */
+    fun splits(brain: String?) = LineProfile.find(brain)?.let(ChatGpt::running)?.searching() != null
 
     /** [line] runs on what the owner has chosen for this planner: the key or the subscription. */
     fun fits(line: PlannerLine, brain: String) = line.provider === LineProfile.find(brain)?.let(ChatGpt::running)?.provider

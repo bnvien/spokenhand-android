@@ -307,7 +307,7 @@ class SkillsTest {
     @Test fun shoppingOpensItsOwnRulesAndThePlannerCanSearch() {
         for (profile in companies) {
             val link = Link(answer(skills = listOf("shopping")), answer(home))
-            line(profile, link).Request().ask()
+            line(profile.searching() ?: profile, link).Request().ask()
             assertEquals(2, link.packets.size)
             assertTrue(told("shopping") in link.rules(1).single())
             assertTrue(link.packets.all { "web_search" in it.toString() })
@@ -370,7 +370,7 @@ class SkillsTest {
             val link = Link(answer(copy, skills = listOf("copying")), answer(home, skills = listOf("choosing")), answer(put))
             val line = line(profile, link)
             line.open(permit)
-            assertEquals(listOf(LineWire.instructions) + Skills.all.filter { it.ahead }.map(Skills::told), link.rules(0))
+            assertEquals(listOf(LineWire.instructions(Skills.now(), profile.searches)) + Skills.all.filter { it.ahead }.map(Skills::told), link.rules(0))
             val brain = line.Request()
             val early = Early()
             assertEquals(Act.Copy(1), brain.ask(early = early).act)
@@ -484,7 +484,7 @@ class SkillsTest {
         return PlannerLine(profile, { false }, { "image/jpeg" }, { time }, { _, _ -> {} }, sets) { left.removeAt(0) }
     }
     /** The rules a conversation begins with when it has the present choice. */
-    private fun fresh() = Skills.now().let { listOf(LineWire.instructions(it)) + it.library }
+    private fun fresh(of: LineProfile) = Skills.now().let { listOf(LineWire.instructions(it, of.searches)) + it.library }
 
     @Test fun theOwnersChoiceStandsAboveTheFileAndOutlivesTheApp() {
         Skills.way = Skills.Way.MIXED
@@ -543,7 +543,7 @@ class SkillsTest {
             val link = if (stands) Link(answer(copy, skills = listOf("copying")), answer(home)) else Link(answer(copy, skills = listOf("copying")), answer(copy), answer(home))
             val line = asIs(link, profile = profile)
             line.open(permit)
-            assertEquals(fresh(), link.rules(0))
+            assertEquals(fresh(profile), link.rules(0))
             val brain = line.Request()
             assertEquals(Act.Copy(1), brain.ask().act)
             brain.ask(history = done)
@@ -563,7 +563,7 @@ class SkillsTest {
             val brain = asIs(link, profile = profile).Request()
             brain.ask(view.copy(files = listOf("Budget"), call = true))
             brain.ask(view.copy(files = listOf("Budget"), call = true), history = done)
-            assertEquals(fresh(), link.rules(0))
+            assertEquals(fresh(profile), link.rules(0))
             assertEquals(emptyList<String>(), link.rules(1))
             for (name in listOf("files", "call")) assertEquals(1, link.rules(0).count { it == told(name) })
             assertEquals(listOf("files", "call"), EngineJson.read(link.data(0).lines().first { it.startsWith("{") })!!["open_skills"])
@@ -580,7 +580,7 @@ class SkillsTest {
             val second = Link(answer(home), answer(home))
             val line = asIs(first, second, profile = profile)
             val old = Skills.now()
-            val given = fresh()
+            val given = fresh(profile)
             val brain = line.Request()
             brain.ask()
             assertEquals(given, first.rules(0))
@@ -605,7 +605,7 @@ class SkillsTest {
             assertEquals(Skills.now(), line.holds)
             time += Skills.RECENT_MS + 1
             line.Request().ask(run = "next")
-            assertEquals(fresh(), second.rules(1))
+            assertEquals(fresh(profile), second.rules(1))
             assertNotEquals(given, second.rules(1))
             time = 0
         }
@@ -621,13 +621,13 @@ class SkillsTest {
             line.open(permit)
             if (pictured) line.show(view, permit)
             val warm = link.packets.size
-            val old = fresh()
+            val old = fresh(profile)
             assertEquals(old, link.rules(0))
             choose("chat")
             assertEquals(Act.PutInChat("Tea"), line.Request().ask().act)
             // All of the new rules, nothing that leans on the old ones, and the screen's picture with them.
             assertEquals(warm + 1, link.packets.size)
-            assertEquals(fresh(), link.rules(warm))
+            assertEquals(fresh(profile), link.rules(warm))
             assertFalse("previous_response_id" in link.packets[warm] || "previous_message_id" in EngineJson.write(link.packets[warm]))
             assertTrue("image" in EngineJson.write(link.packets[warm]["input"] ?: link.packets[warm]["messages"]))
             for (name in listOf("copying", "memory")) assertFalse(told(name) in link.rules(warm))
@@ -638,7 +638,7 @@ class SkillsTest {
             assertEquals(if (profile is ClaudeProfile) warm + 1 else warm + 2, again)
             time += Skills.RECENT_MS + 1
             line.Request().ask(run = "next")
-            assertEquals(if (profile is ClaudeProfile) fresh() else emptyList(), link.rules(again))
+            assertEquals(if (profile is ClaudeProfile) fresh(profile) else emptyList(), link.rules(again))
             time = 0
         }
     }
@@ -656,7 +656,7 @@ class SkillsTest {
             choose()
             line.open(permit)
             assertEquals(2, link.packets.size)
-            assertEquals(fresh(), link.rules(1))
+            assertEquals(fresh(profile), link.rules(1))
         }
     }
 
@@ -671,7 +671,7 @@ class SkillsTest {
             line.Request().ask(run = "one")
             choose("answer")
             line.Request().ask(run = "two")
-            assertEquals(fresh(), link.rules(1))
+            assertEquals(fresh(profile), link.rules(1))
             assertTrue(told("answer") in link.rules(1) && told("copying") !in link.rules(1))
         }
     }
@@ -683,7 +683,7 @@ class SkillsTest {
             choose("copying")
             ClaudeLine.forget()
             val call = Skills.now()
-            val given = fresh()
+            val given = fresh(profile)
             val link = Link(answer(home), answer(copy, skills = listOf("copying")))
             val line = asIs(link, profile = profile, sets = { call })
             line.Request().ask(run = "one")

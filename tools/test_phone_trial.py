@@ -7,16 +7,23 @@ import phone_trial as trial
 
 
 class TrialTests(unittest.TestCase):
-    def test_only_the_two_library_address_constants_are_allowed(self):
-        use = b'123: 1a00 |0010: const-string v0, "127.0.0.1" // string@0d9b'
-        kit = b"1: |[1] com.google.android.gms.internal.mlkit_genai_speech.zzfp.<clinit>:()V"
-        common = b"2: |[2] com.google.common.net.InetAddresses.<clinit>:()V"
-        app = b"3: |[3] dev.airhand.phone.PhoneService.bridge:()V"
-        safe = [kit, use, common, use]
+    def test_only_the_address_of_the_sign_in_is_allowed(self):
+        use = b'123: 1a00 |0010: const-string v0, "http://127.0.0.1:" // string@0d9b'
+        sign_in = b"1: |[1] dev.airhand.phone.ChatGptSignIn.<init>:(Ljava/lang/String;I)V"
+        safe = [sign_in, use]
         self.assertTrue(trial.address_constants(safe))
-        for lines in [[], [kit, use], [app, use] + safe, safe + [app, use], safe + [use],
-                      [kit, use.replace(b"127.", b"http://127."), common, use]]:
-            self.assertFalse(trial.address_constants(lines))
+        for why, lines in {
+                "missing": [], "missing there": [sign_in], "twice": safe + [use],
+                "twice in the class": safe + [b"2: |[2] dev.airhand.phone.ChatGptSignIn.start:()V", use],
+                "elsewhere in the class": [b"2: |[2] dev.airhand.phone.ChatGptSignIn.start:()V", use],
+                "in another class": [b"3: |[3] dev.airhand.phone.PhoneService.<init>:()V", use],
+                "in another class too": safe + [b"3: |[3] dev.airhand.phone.PhoneService.bridge:()V", use],
+                "in a library": safe + [b"4: |[4] com.google.common.net.InetAddresses.<clinit>:()V", use.replace(b"http://", b"").replace(b"1:", b"1")],
+                "the plain number": [sign_in, use.replace(b"http://", b"").replace(b".1:", b".1")],
+                "with a port": [sign_in, use.replace(b".1:", b".1:7777")],
+                "with more before it": [sign_in, use.replace(b"http:", b"ws:")],
+                "a longer number": [sign_in, use.replace(b".1:", b".10:")]}.items():
+            self.assertFalse(trial.address_constants(lines), why)
         with self.assertRaises(RuntimeError):
             trial.check_loopback(b"127.0.0.1 127.0.0.1")
 

@@ -68,7 +68,7 @@ class CallLab : BroadcastReceiver() {
             "google" -> DeviceKey(phone, KeySlot.GOOGLE).save(("AQ.lab" + "0".repeat(40)).toByteArray())
             "forget" -> for (slot in KeySlot.entries) DeviceKey(phone, slot).eraseStoredKey()
             // One real question that costs nothing: the lab's key is none, so the company refuses it.
-            "quick" -> phone.model.prepareChoices(phone.quickModel, Skills.now())
+            "quick" -> phone.model.prepareChoices(phone.quickModel, Skills.now(), FasterPlanner.splits(phone.liveChoice()?.brain))
             // AI Models as stored, and what the next question uses. "reset": as an owner who has chosen nothing.
             "models" -> {
                 if (words == "gemini") phone.quickModel = QuickModel.GEMINI
@@ -250,7 +250,7 @@ internal class LabBrain(private val asked: String) : Brain {
     override fun next(goal: String, view: ScreenView, history: List<Turn>, apps: List<String>, permit: AccessWindow, run: String, progress: BrainProgress): Decision {
         if (asked.startsWith("atlas ")) {
             CallLab.log("planner #1 dark=${view.dark}")
-            return PlannerLine(OpenAiProfile.SOL_LOW) { Atlas(Goodbye.mentioned(asked), view.chat) }.use {
+            return PlannerLine(OpenAiProfile.SOL_LOW.searching()) { Atlas(Goodbye.mentioned(asked), view.chat) }.use {
                 it.Request().next(goal, view, history, apps, permit, run, progress)
             }
         }

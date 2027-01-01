@@ -21,12 +21,15 @@ internal class PreparedLine(answers: List<String>, faults: Map<Int, Fault> = emp
     val sent = CopyOnWriteArrayList<JSONObject>()
     /** The same as they left the phone, to put them to a real provider later. */
     val raw = CopyOnWriteArrayList<String>()
-    val lines = CopyOnWriteArrayList<Line>()
+    private val all = CopyOnWriteArrayList<Line>()
+    /** The connections the steps go over. OpenAI's planner has one more, for the web ([searching]). */
+    val lines get() = all.filter { it.used && !it.web }
+    val searching get() = all.filter { it.web }
     /** For each question, how long after the answer before it (or after the start) it came. */
     val gaps = CopyOnWriteArrayList<Long>()
     private var free = android.os.SystemClock.uptimeMillis()
-    val open get() = lines.count { !it.closed }
-    val ahead get() = sent.count { it.has("generate") }
+    val open get() = all.count { !it.closed }
+    val ahead get() = sent.count { it.has("generate") && !it.has("tools") }
     /** A question that only brings the rules of a skill belongs to the one before it. */
     val questions get() = sent.filter { !it.has("generate") && !lacked(it) }
     private fun lacked(packet: JSONObject) = LineWire.LACKED in words(packet)
@@ -34,6 +37,8 @@ internal class PreparedLine(answers: List<String>, faults: Map<Int, Fault> = emp
     val skills get() = questions(sent).flatMap { Regex("(?m)^Skill ([a-z]+)$").findAll(it).map { m -> m.groupValues[1] } }
     private fun questions(packets: List<JSONObject>) = packets.flatMap(::content).filter { it.startsWith("From the phone, open until") }
     private var screen: JSONObject? = null
+    /** A connection that can search the web does so before it answers. */
+    @Volatile var searches = false
     /** Whether a spot refused for want of a picture, or an enlarged area that could not be taken, is asked for again. */
     var again = true
     /** A newly opened shop can still be moving. Repeat only a refused edit, once, on the new screen. */
@@ -42,7 +47,7 @@ internal class PreparedLine(answers: List<String>, faults: Map<Int, Fault> = emp
     private var asked = 0
     private var ids = 0
 
-    fun line() = Line().also { lines += it }
+    fun line() = Line().also { all += it }
 
     private fun content(packet: JSONObject): List<String> {
         val input = packet.getJSONArray("input")
@@ -109,6 +114,12 @@ internal class PreparedLine(answers: List<String>, faults: Map<Int, Fault> = emp
         /** The provider ends a line at rest: this shows only when it is used. */
         fun drop() { gone = true; waiting.put("") }
         @Volatile private var gone = false
+        /** Something was sent on it. The one for the web is opened ahead and says nothing until it is asked. */
+        @Volatile var used = false
+            private set
+        /** Its packets offer a web search. */
+        @Volatile var web = false
+            private set
         /** The packets on this line are Claude's, so the answers are too. */
         private var claude = false
         override fun receive(): String = waiting.take().ifEmpty { throw EOFException() }
@@ -117,6 +128,8 @@ internal class PreparedLine(answers: List<String>, faults: Map<Int, Fault> = emp
             if (gone) return
             raw += text
             val packet = JSONObject(text).let { if (it.has("messages")) { claude = true; plain(it) } else it }
+            used = true
+            web = packet.has("tools")
             check(packet.getString("type") == "response.create" && !packet.getBoolean("store")) { "Not to be kept" }
             val before = packet.optString("previous_response_id").ifEmpty { null }
             check(before == null || before == last) { "Not the last answer" }
@@ -152,6 +165,7 @@ internal class PreparedLine(answers: List<String>, faults: Map<Int, Fault> = emp
             // A spot sent without a picture is refused with that reason. As a real planner would, it is given again to the next question.
             if (again && "\"TapAt\"" in said && "\"input_image\"" !in packet.toString()) next--
             val answer = numbered(JSONObject(said), screen).toString()
+            if (searches && packet.has("tools")) waiting.put("""{"type":"response.web_search_call.searching"}""")
             if (fault == Fault.DROP_LATE) {
                 val first = JSONObject(answer).getJSONArray("steps").getJSONObject(0).toString()
                 delta("""{"steps":[$first,""")

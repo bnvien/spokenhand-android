@@ -6,7 +6,7 @@ import org.junit.Rule
 import org.junit.Test
 
 /**
- * Every packet the planner's line sends for a set of fixed screens, byte for byte: both companies, opening and following
+ * Every packet the planner's line sends for a set of fixed screens, byte for byte: both companies, for OpenAI both of its connections, opening and following
  * questions, with a picture, history, memory, the session's thread and the camera. Only the clock is replaced.
  * After a wanted change of the rules or the wire, write the new list with AIRHAND_UPDATE_GOLDEN=1. AIRHAND_PACKETS names a
  * folder for the packets themselves, to compare two versions.
@@ -109,6 +109,7 @@ class PlannerLineBytesTest {
         CameraSight.clock = { 0L }
         try {
             scenes("openai", OpenAiProfile.SOL_LOW_ULTRAFAST)
+            scenes("openai-search", OpenAiProfile.SOL_LOW_ULTRAFAST.searching())
             scenes("claude", ClaudeProfile.OPUS)
         } finally { CameraSight.source = null; CameraSight.forget(); CameraSight.clock = clock; ClaudeLine.forget() }
         System.getenv("AIRHAND_PACKETS")?.let { folder ->

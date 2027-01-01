@@ -199,7 +199,8 @@ internal sealed interface Act {
     }
     data class LongPress(val ref: Int) : Act
     data class Type(val ref: Int, val text: String, val submit: Boolean = false) : Act
-    data class Scroll(val ref: Int?, val direction: Direction) : Act
+    /** [far]: on and on, to the top or the bottom of the page. Only the phone itself chooses that, never the planner. */
+    data class Scroll(val ref: Int?, val direction: Direction, val far: Boolean = false) : Act
     /** A named target or an empty point. Undoing a move is an ordinary drag the planner chooses from its context. */
     data class DragDrop(val from: Int, val to: Int? = null, val spot: DropSpot? = null) : Act
     data class Zoom(val direction: ZoomDirection) : Act
@@ -360,8 +361,8 @@ internal data class Cite(val fact: String, val textMessage: Boolean)
 /** What actually happened, observed after the action. */
 internal sealed interface Done {
     /** [report]: what a direct request or system control did, in the phone's words, for the planner. */
-    data class Changed(val view: ScreenView, val report: String = "") : Done
-    /** [ended]: a finger swiped up or down, and the list says that it goes no further that way. Never told to the planner. */
+    data class Changed(val view: ScreenView, val report: String = "", val ended: Boolean = false) : Done
+    /** [ended]: the page was to move up or down, and its list says that it goes no further that way. Never told to the planner. */
     data class Unchanged(val view: ScreenView, val report: String = "", val ended: Boolean = false,
                          val contact: ContactDetails.Match? = null) : Done
     /** [untouched]: refused before anything was dispatched, so nothing on the screen may have happened. */
@@ -421,12 +422,16 @@ internal interface BrainProgress {
     val said: List<String> get() = emptyList()
     /** What a small model chose for this request, if it is in by now ([QuickChoice]). Only the first question asks. */
     fun needs(): QuickChoice.Needs? = null
+    /** Whether it says that the web comes first. Waits a moment for that. Null: not known. */
+    fun web(): Boolean? = null
     fun note(note: String)
     fun first(step: Decision)
     /** The provider's whole answer is in, also one that cannot be used. */
     fun answered(numbers: AnswerNumbers) = Unit
     fun searching(active: Boolean) = Unit
     fun found(links: List<java.net.URI>) = Unit
+    /** What the web said, without what the planner had noted before it. */
+    fun finding(text: String) = Unit
     fun tidied(counts: Tidied) = Unit
 
     data object Silent : BrainProgress {
@@ -474,6 +479,8 @@ internal interface Hands {
     val soundPlays: Boolean get() = false
     /** What works now, told before it plans ([PlannerLimits.available]). */
     val availableNow: String get() = ""
+    /** New words of the owner take the place of the request. What they touched before belongs to the old one. */
+    fun renewed() = Unit
     /** Names of apps the person can open. */
     fun apps(): List<String>
     /** Resolve a publisher-qualified launcher name locally. Package names stay on the phone. */

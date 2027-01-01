@@ -111,6 +111,8 @@ class LogPrivacyTest {
             "read.end|read.pieces.size|read.text.length|read.returned|read.loose",
             "followed", // a slider set to a value: whether it stands there
             // A sideways step: finger or action, a fixed word for why, a length in pixels and times.
+            // All the way up or down: up, down, forward or backward, how many steps, how it ended as one of three fixed words, and a time.
+            "way|steps|end|SystemClock.uptimeMillis() - started",
             "stands|told", // whether a page that reads otherwise after a scroll still stands where it stood, and whether its app said that it scrolled
             "used|why|if (finger) strokeLength else 0|if (finger) strokeMs else 0", "SystemClock.uptimeMillis() - lifted"),
         // Why a page has no picture: fixed words, Android's error number and counts, reviewed through pictureNote below.
@@ -123,7 +125,9 @@ class LogPrivacyTest {
         // An unusable answer adds the name of its reason, from a closed set.
         // Which skills opened: names of the app's own files and who opened them.
         // why: what ended a connection: silence, refused, connection or answer. Fixed words only.
-        "PlannerLine" to listOf("why", "event.name.lowercase()|ms|bytes|first|reason?.name?.lowercase()|served|wished", "fresh.joinToString(\"+\") { it.name }|by|ahead.way.name.lowercase()",
+        "PlannerLine" to listOf("why", "event.name.lowercase()|ms|bytes|first|reason?.name?.lowercase()|served|wished|life|which",
+            // Which of two lines is asked next, and who said so: fixed words.
+            "if (line === search) \"search\" else \"steps\"|why", "fresh.joinToString(\"+\") { it.name }|by|ahead.way.name.lowercase()",
             // Conversation reset counts, then planner timing, token and search counts.
             "counts", "counts",
             // The map of an app: its name from the app's own files, and a yes or no.

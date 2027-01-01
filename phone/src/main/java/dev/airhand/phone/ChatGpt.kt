@@ -143,6 +143,7 @@ internal class ChatGpt(private val vault: Vault, private val web: ChatGptWeb, pr
 
     private data class OnSubscription(private val own: OpenAiProfile) : LineProfile by own {
         override val provider: LineProvider get() = ChatGptLine
+        override fun searching() = SearchingProfile(this)
     }
 }
 

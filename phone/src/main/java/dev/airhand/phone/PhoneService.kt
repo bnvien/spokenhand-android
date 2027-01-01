@@ -598,7 +598,7 @@ class PhoneService : AccessibilityService() {
         // Before all the rest, because nothing waits for it. A spoken retry of a final action asks nobody, and a request that rests on
         // something private stays with the planner.
         val quick = (if (testBrain != null) testQuick else if (retry != null || context.privateRequest || !phone.providerReady(phone.quickModel.slot)) null
-            else QuickChoice.create(phone.model, phone.quickModel, FasterPlanner.holds ?: Skills.now(), dark, moves = session != null, apps = { PhoneHands.apps(this) }))
+            else QuickChoice.create(phone.model, phone.quickModel, FasterPlanner.holds ?: Skills.now(), dark, moves = session != null, web = FasterPlanner.splits(brain.info.id), apps = { PhoneHands.apps(this) }))
         fun askQuick(goal: String, words: List<String>) = quick?.begin(goal, words, { if (dark) "" else frontTitle() }, record.moves, permit.child())
         val quickAsked = askQuick(goal, words)?.also { quickAt = phone.quickModel to SystemClock.uptimeMillis() }
         lateinit var run: AgentRun
@@ -1046,7 +1046,7 @@ class PhoneService : AccessibilityService() {
         if (!QuickChoice.ON || quickAt?.let { (last, at) -> last == model && now - at < QUICK_RESTS_MS } == true || BuildConfig.DEBUG && (testBrain != null || QuickChoice.testOff) ||
             !phone.providerReady(model.slot)) return
         quickAt = model to now
-        phone.model.prepareChoices(model, Skills.now())
+        phone.model.prepareChoices(model, Skills.now(), FasterPlanner.splits(sessionChoice?.brain))
     }
 
     /** Prepares the brain's connection off the main thread. Sends no key, screen or words. */

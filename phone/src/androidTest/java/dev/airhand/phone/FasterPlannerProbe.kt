@@ -987,6 +987,125 @@ internal class FasterPlannerProbe(private val host: Instrumentation, private val
         }
     }
 
+    /** All the way up and down. The page itself says where it is, and whether a finger loaded it anew. */
+    private fun farScenes() = with(LineAnswers) {
+        val up = "take me back to the top"; val down = "go right down to the end"
+        fun page() = shell("logcat -d -v brief -s AirhandLabPage").lines().mapNotNull { line -> line.substringAfter("): ", "").trim().ifEmpty { null } }
+        fun place() = page().lastOrNull { "place=" in it }?.substringAfter("place=")
+        fun hands() = shell("logcat -d -v brief -s AirhandHands").lines().filter { "Scroll far" in it }.map { it.substringAfter("): ") }
+        fun far(name: String, start: String, takes: Long = 200, work: () -> Unit) = scene("far: $name", List(4) { answer(giveUp()) }, start = ".LongActivity $start", thinking = 2_500) {
+            lunaTakes = takes
+            lunaSays[up] = "to_top" to null; lunaSays[down] = "to_bottom" to null
+            lunaSays["a bit more"] = "scroll_down" to null
+            Thread.sleep(2_000)
+            work()
+            expect("never loaded anew, never another tab", page().none { it == "loaded anew" || it == "next tab" || it == "cards moved" }, page().filter { "place=" !in it })
+        }
+        fun go(words: String, at: String?, told: String, quiet: Boolean) {
+            val done = acts().size
+            this@FasterPlannerProbe.quiet.result = null
+            val began = SystemClock.uptimeMillis()
+            say(words); ended()
+            val result = this@FasterPlannerProbe.quiet.result
+            lines += "  \"$words\": ${SystemClock.uptimeMillis() - began} ms, ${place()}, ${hands().lastOrNull()}, ${result?.summary}"
+            expect("$words: one step", acts().drop(done) == listOf(if (words == up) "Scroll:UP" else "Scroll:DOWN"), acts().drop(done))
+            if (at != null) expect("$words: there", place() == at, place())
+            expect("$words: told as it is", result?.state == AgentState.FINISH && result.summary == told && result.quiet == quiet, "${result?.state} ${result?.quiet} ${result?.summary}")
+        }
+        for (kind in listOf("list", "text", "web", "web --ei screens 80", "web --ez cards true", "box", "pager")) far("$kind, both ways", "--es kind $kind --ez low true") {
+            go(up, "top", "You’re at the top.", true)
+            Thread.sleep(400)
+            go(up, "top", "You’re already at the top.", false)
+            go(down, "bottom", "You’re at the bottom.", true)
+            go(down, "bottom", "You’re already at the bottom.", false)
+            lines += "  planner questions begun: ${far.questions.size}"
+        }
+        far("Android's settings", "--es kind still") {
+            shell("am start -S -W -a android.settings.SETTINGS"); rests("com.android.settings"); Thread.sleep(1_000)
+            fun ends(way: AccessibilityNodeInfo.AccessibilityAction): Boolean {
+                val all = ArrayDeque(listOfNotNull(ui.rootInActiveWindow)); var lists = 0; var more = false
+                while (all.isNotEmpty()) { val n = all.removeFirst(); if (n.isScrollable) { lists++; more = more || way in n.actionList }; for (i in 0 until n.childCount) n.getChild(i)?.let(all::add) }
+                return lists > 0 && !more
+            }
+            go(down, null, "You’re at the bottom.", true)
+            expect("there", ends(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_FORWARD))
+            go(up, null, "You’re at the top.", true)
+            expect("there", ends(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_BACKWARD))
+            shell("am force-stop com.android.settings")
+        }
+        far("a feed without an end", "--es kind feed") {
+            go(down, null, "Scrolled down, but the page goes on.", false)
+            val at = page().size
+            Thread.sleep(1_500)
+            expect("it rests", page().size == at, page().size - at)
+            go(up, "top", "You’re at the top.", true)
+        }
+        // One second for each part it fetches, which is no end, and longer than the phone waits for.
+        for (wait in listOf(1_000, 2_500)) far("a slow feed, $wait ms", "--es kind feed --ei screens 1 --ei wait $wait --ez wheel true") {
+            go(down, null, "Scrolled down, but the page goes on.", false)
+        }
+        far("a list that refuses in the middle", "--es kind refuses") {
+            go(down, "between", "Scrolled down, but the page goes on.", false)
+            // Now it takes no step at all, though it offers them.
+            quiet.result = null
+            say(up); ended()
+            expect("the planner's", far.questions.isNotEmpty() && quiet.result?.state == AgentState.GIVEUP && place() == "between", "${far.questions.size} ${quiet.result?.summary} ${place()}")
+        }
+        for ((kind, why) in listOf("still" to "nothing scrolls", "sheet" to "a sheet over a feed")) far(why, "--es kind $kind") {
+            val before = page().size
+            say(down); ended()
+            expect("the planner's", acts().isEmpty() && far.questions.isNotEmpty() && page().size == before, "${acts()} ${far.questions.size}")
+        }
+        // In between the choice of the move and its first step, at different moments of it. The early way and the one beside the planner.
+        for (takes in listOf(60L, 1_500L)) for ((name, comes) in listOf("a touch" to "input tap 300 900", "another app" to "am start -W -a android.settings.SETTINGS",
+            "a dialog" to "am start -W --activity-single-top -n dev.airhand.lab/.LongActivity")) far("before the first step: $name, ${if (takes < 1_000) "early" else "beside the planner"}", "--es kind web --ei screens 80", takes) {
+            val watched = PhoneHands.testAllow
+            val before = page().size
+            PhoneHands.testAllow = { act, view -> watched?.invoke(act, view) != false && true.also { shell(comes) } }
+            quiet.result = null
+            say(down); ended()
+            val asked = far.questions.size
+            Thread.sleep(3_000)
+            PhoneHands.testAllow = watched
+            lines += "  ${hands().lastOrNull()}, ${quiet.result?.state} ${quiet.result?.summary}, questions $asked"
+            expect("ended", quiet.result?.state == AgentState.FAILED && quiet.result?.summary == "I stopped before scrolling.", quiet.result?.summary)
+            expect("tried once and left alone", acts() == listOf("Scroll:DOWN") && page().size == before && far.questions.size == asked && asked <= 1, "${acts()} ${page().size - before} ${far.questions.size}")
+            shell("am force-stop com.android.settings")
+        }
+        // The touch falls somewhere between the choice and the jump. Once the jump is made, it may be too late.
+        for (after in listOf(40L, 120L, 200L, 280L, 360L)) far("a touch $after ms before a jump", "--es kind web --ei screens 80") {
+            val watched = PhoneHands.testAllow
+            PhoneHands.testAllow = { act, view -> watched?.invoke(act, view) != false && true.also { thread { Thread.sleep(after); shell("input tap 300 900") } } }
+            quiet.result = null
+            say(down); ended()
+            PhoneHands.testAllow = watched
+            val jumped = hands().lastOrNull()?.contains("steps=0") == false
+            lines += "  ${hands().lastOrNull()}, ${place()}, ${quiet.result?.summary}"
+            expect("no jump after the touch", jumped && after > 120 || place() == null && quiet.result?.summary == "I stopped before scrolling.", "${place()} ${quiet.result?.summary}")
+            expect("never the planner", far.questions.isEmpty(), far.questions.size)
+        }
+        // Each while it is on its way through a page far longer than the time allows.
+        for ((name, stop) in listOf<Pair<String, () -> Unit>>("Stop" to { onUi { quiet.host.stopTask() } }, "the end of the call" to { onUi { service.endSession() } },
+            "a tap on the icon" to { checkNotNull(overlay?.buttonsAt?.firstOrNull()) { "no icon" }.let { shell("input tap ${it.centerX} ${it.centerY}") } },
+            "a touch on the page" to { shell("input tap 300 900") }, "another page" to { shell("am start -n dev.airhand.lab/.NotesActivity") },
+            "another app" to { shell("am start -a android.settings.SETTINGS") }, "a dialog" to { shell("am start --activity-single-top -n dev.airhand.lab/.LongActivity") },
+            "new words" to { onUi { quiet.host.spoken(); quiet.host.liveFollowUp("what is this") } })) far("ended by $name", "--es kind list --ei screens 400 --ez low true") {
+            val before = page().size
+            quiet.result = null
+            if (name == "new words") PhoneService.testRouter = correcting
+            say(up)
+            expect("on its way", until(5_000) { page().size > before + 10 }, page().size - before)
+            stop()
+            val from = SystemClock.uptimeMillis()
+            var seen = page().size; var last = from
+            while (SystemClock.uptimeMillis() - from < 3_000) { page().size.let { if (it != seen) { seen = it; last = SystemClock.uptimeMillis() } }; Thread.sleep(40) }
+            lines += "  moved on for ${last - from} ms, ${hands().lastOrNull()}, ${quiet.result?.state} ${quiet.result?.summary}"
+            PhoneService.testRouter = null
+            expect("it stands at once", last - from < 900 && place() == "between", "${last - from} ${place()}")
+            expect("and nobody is told that it is at the top", quiet.result?.summary != "You’re at the top.")
+        }
+    }
+
     /** Requests in words that no pattern knows, with prepared answers of the decision model. One after the other in one call: words, its answer, the step, and the words of a right ending. */
     private fun lunaScenes() = with(LineAnswers) {
         class Wish(val words: String, val move: String, val act: String, val quiet: Boolean, val told: String = "", val app: String? = null)
@@ -2207,14 +2326,93 @@ internal class FasterPlannerProbe(private val host: Instrumentation, private val
         }
     }
 
+    /** OpenAI's planner, with a key and on a subscription: steps on one connection, the web on another. Nothing real is asked. */
+    private fun twoLineScenes() = with(LineAnswers) {
+        val price = "Price 34 credits"
+        val search = answer(step(op("SearchWeb"), note = "Looking it up"))
+        fun told(words: String) = answer(step(op("Finish", "text" to words, "evidence" to "", "announce" to true)))
+        fun finding(answer: String, notes: String) = JSONObject(answer).put("notes", notes).toString()
+        val closes = told("It closes at 5 PM.")
+        val goal = "When does the Lab Museum close?"
+        /** What the decision model says about the web: sure from 0 to 1, or nothing in time. */
+        fun lines(name: String, answers: List<String>, web: Double?, faults: Map<Int, PreparedLine.Fault> = emptyMap(), session: Boolean = true, work: () -> Unit) = listOf(false, true).forEach { plan ->
+            ChatGpt.on = plan
+            try { scene("lines: $name${if (plan) ", on a subscription" else ""}", answers, faults, session = session) {
+                far.searches = true
+                PhoneService.testQuick = QuickChoice(emptyList(), { emptyList() }, false, web = true) { _, permit ->
+                    if (web == null) { while (permit.active()) Thread.sleep(20); error("late") }
+                    mapOf("answers" to listOf(mapOf("type" to "predicate", "name" to "web", "probability" to web))) }
+                if (session) expect("both open, and only the steps sent their rules", until(3_000) { far.ahead == 1 && far.open == 2 } && far.sent.size == 1, "${far.ahead} ${far.open} ${far.sent.size}")
+                work()
+            } } finally { ChatGpt.on = false }
+        }
+        fun asked() = far.questions.joinToString("") { if (it.has("tools")) "W" else "s" }
+        fun chosen() = shell("logcat -d -v raw -s AirhandTiming").lines().filter { "Planner line asks=" in it }.map { it.substringAfter("asks=") }
+        lines("a question for the web", listOf(closes), 0.9) {
+            say(goal); ended()
+            expect("asked on the search line alone", asked() == "W" && state() == "FINISH" && "5 PM" in quiet.result!!.summary, "${asked()} ${quiet.result?.summary}")
+            expect("why is in the log", chosen() == listOf("search why=quick", "steps why=found"), chosen())
+            expect("no other line was opened", far.open == 2 && far.lines.size == 1, far.open)
+        }
+        lines("the web, then steps", listOf(finding(answer(app("Lab Market")), "The red kettle is the best one."), answer(tap("Red kettle"), finish(price))), 0.9) {
+            say("Find the best kettle and open it in Lab Market"); ended()
+            expect("the steps went on, on the quick line", asked() == "Ws" && state() == "FINISH", "${asked()} ${quiet.result?.summary}")
+            val next = far.words(far.questions.last())
+            expect("with the goal, what was done and what was found", listOf("Find the best kettle", "Opening|Working", "The red kettle is the best one.", "already under way").all { any -> any.split('|').any { it in next } }, next.takeLast(900))
+        }
+        lines("a phone task", listOf(answer(app("Lab Market"), tap("Red kettle"), finish(price))), 0.1) {
+            say("Open the red kettle in Lab Market"); ended()
+            expect("nothing on the search line", asked() == "s" && state() == "FINISH", asked())
+        }
+        for ((name, web) in listOf("missed" to 0.1, "the decision model is late" to null)) lines(name, listOf(search, closes), web) {
+            val before = SystemClock.elapsedRealtime()
+            say(goal)
+            until(5_000) { far.questions.isNotEmpty() }
+            lines += "  first question after ${SystemClock.elapsedRealtime() - before} ms"
+            ended()
+            expect("passed on and answered", asked() == "sW" && "5 PM" in quiet.result?.summary.orEmpty(), "${asked()} ${quiet.result?.summary}")
+            expect("nothing touched, and only the search is said", acts().isEmpty() && quiet.told.toList() == listOf(TaskStep.WEB.words), "${acts()} ${quiet.told}")
+            expect("why is in the log", chosen() == listOf("steps why=${if (web == null) "late" else "quick"}", "search why=planner", "steps why=found"), chosen())
+        }
+        lines("missed in the middle", listOf(answer(app("Lab Market"), step(op("SearchWeb"))), finding(answer(tap("Red kettle")), "Red is the newest."), answer(finish(price))), 0.1) {
+            say("Open Lab Market and show me the newest kettle"); ended()
+            expect("first the step, then the web, then the steps", asked() == "sWs" && state() == "FINISH", "${asked()} ${quiet.result?.summary}")
+            expect("the web line knew the page", "Red kettle" in far.words(far.questions[1]))
+        }
+        lines("the search line is lost", listOf(closes), 0.9, mapOf(0 to PreparedLine.Fault.DROP)) {
+            say(goal); ended()
+            expect("asked again on a new one", asked() == "WW" && far.searching.size == 2 && far.lines.size == 1 && "5 PM" in quiet.result?.summary.orEmpty(), "${asked()} ${far.searching.size}")
+        }
+        lines("typed", listOf(closes), 0.9, session = false) {
+            onUi { phone.lastAgent = null; service.beginAgent(goal, Engines.brain(planner, phone)) }
+            until(45_000) { phone.lastAgent != null && !service.busy }
+            expect("only the line it needed", asked() == "W" && far.lines.isEmpty() && "5 PM" in phone.lastAgent?.summary.orEmpty(), "${asked()} ${far.lines.size} ${phone.lastAgent?.summary}")
+        }
+        lines("typed in the chat", listOf(closes, search, closes), 0.9) {
+            fun ask(words: String): String {
+                phone.desk.send(words)
+                Thread.sleep(1_000)
+                until(30_000) { phone.desk.work == null && !phone.typing.open }
+                return phone.chat.page().orEmpty().mapNotNull { it.item }.last().text
+            }
+            val kept = phone.chat.page().orEmpty().mapNotNull { it.item?.key }.toSet()
+            try {
+                expect("answered", "5 PM" in ask(goal) && asked() == "W", asked())
+                PhoneService.testQuick = null
+                expect("without the decision model too", "5 PM" in ask("When does it open again?") && asked() == "WsW", asked())
+            } finally { phone.chat.page().orEmpty().mapNotNull { it.item }.filter { it.key !in kept }.forEach(phone.chat::delete) }
+        }
+    }
+
     private fun all() = with(LineAnswers) {
+        if (checkNotNull(LineProfile.find(planner)) is OpenAiProfile) twoLineScenes()
         drawScenes()
         swipeScenes()
         ownScenes()
         mapScenes()
         learnScenes()
         priceScenes()
-        if (luna) { shortcutTimes(); loadingScenes(); movingScenes(); lunaScenes() }
+        if (luna) { shortcutTimes(); loadingScenes(); movingScenes(); farScenes(); lunaScenes() }
         commandScenes()
         pageScenes()
         textScenes()
@@ -2251,7 +2449,7 @@ internal class FasterPlannerProbe(private val host: Instrumentation, private val
             until(3_000) { far.ahead == 1 }
             onUi { phone.shareScreen = false; quiet.host.spoken() }
             Thread.sleep(1_500)
-            expect("nothing more went ahead", far.sent.size == 1, far.sent.size)
+            expect("nothing more went ahead", far.ahead == 1 && far.sent.none { "input_image" in it.toString() }, far.sent.size)
             expect("no request", !say("Open the red kettle in Lab Market") && far.questions.isEmpty())
         }
         scene("Share screen off from the start", listOf(red)) {
@@ -2287,7 +2485,8 @@ internal class FasterPlannerProbe(private val host: Instrumentation, private val
             until(5_000) { far.questions.size == 1 }
             shell("input keyevent KEYCODE_SLEEP")
             Thread.sleep(1_500)
-            expect("the line closed", far.open == 0)
+            // The one for the web was not in use. It holds the rules alone and rests until its time is over.
+            expect("the line that was asked closed", far.lines.none { !it.closed })
             val count = far.sent.size
             onUi { runCatching { quiet.host.spoken() } }
             Thread.sleep(1_000)
@@ -3074,7 +3273,7 @@ internal class FasterPlannerProbe(private val host: Instrumentation, private val
         }
         if (options.getString("rest") == "yes") scene("the line rests", listOf(red)) {
             say("Open the red kettle in Lab Market"); ended()
-            expect("open just after", far.open == 1)
+            expect("open just after", far.open == if (checkNotNull(LineProfile.find(planner)).searching() == null) 1 else 2)
             expect("closed after a minute", until(63_000) { far.open == 0 })
             expect("no thread left", until(8_000) { threads() == 0 }, threads())
         }

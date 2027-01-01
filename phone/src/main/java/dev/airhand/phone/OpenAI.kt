@@ -42,8 +42,8 @@ internal class OpenAI(private val vault: DeviceKey, private val network: NextNet
     }
 
     /** Wakes the Decisions API for the first request of a call ([QuickChoice.ready]). Nobody waits for it, and a failure means nothing. */
-    fun prepareChoices(model: QuickModel, set: SkillSet) {
-        warmup.execute { runCatching { choose(QuickChoice.ready(set, model), AccessWindow.agent(SystemClock::elapsedRealtime) { true }) } }
+    fun prepareChoices(model: QuickModel, set: SkillSet, web: Boolean) {
+        warmup.execute { runCatching { choose(QuickChoice.ready(set, model, web), AccessWindow.agent(SystemClock::elapsedRealtime) { true }) } }
     }
 
     /** One small question to the helper, answered as an object. A refused, rate-limited or overloaded speed gives way to the next slower

@@ -2,6 +2,12 @@
 
 Newest first.
 
+## Unreleased
+
+- With OpenAI’s planner, each step of a task is faster: by more than a second on a ChatGPT subscription and by about 0.4 seconds with an API key. Steps now use a connection without web search, and a second connection is ready for questions that need the web. It costs nothing until you ask one. SpokenHand picks the right one by itself, also for messages you type.
+- After a web search, the steps that follow no longer search again for the same fact.
+- Say "go all the way up" or "take me to the bottom of the page" in your own words, and SpokenHand scrolls there by itself, without waiting for the planner. It uses the app's own scrolling, so nothing reloads at the top. Say "Stop", tap the floating icon or touch the page to end it. On a page that goes on and on it stops after a few seconds and tells you so.
+
 ## 4.27.4 — January 1, 2027
 
 "Swipe right" on an app's first page opens its side menu again, also in apps that offer to turn the page there and then don't.

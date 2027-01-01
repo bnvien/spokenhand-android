@@ -72,8 +72,12 @@ def standing(rules, way=WAY, every=None, early=None):
 
 
 def question(planner, words, picture=None, way=WAY):
-    """The first question of a conversation: the rules, the words and the picture, if there is one."""
+    """The first question of a conversation: the rules, the words and the picture, if there is one. OpenAI's goes to the connection without web search."""
     rules, model = instructions.rules(), PLANNERS[planner]
+    if not planner.startswith("claude-"):
+        other, acts = rules["elsewhere"], rules["schema"]["$defs"]["act"]["anyOf"]
+        rules["instructions"] = rules["instructions"].replace(instructions.texts()["lookup"][0], other["rule"])
+        rules["schema"]["$defs"]["act"]["anyOf"] = acts + [other["act"]]
     parts = standing(rules, way)
     # The end of the rules and the end of the skills are kept by the provider.
     kept = {0, len(parts) - 1}
@@ -91,7 +95,6 @@ def question(planner, words, picture=None, way=WAY):
     if picture:
         content.append(dict(type="input_image", detail="high", image_url="data:image/jpeg;base64," + picture))
     return dict(type="response.create", model=model, store=False, max_output_tokens=768, reasoning={"effort": "low"},
-                tools=[dict(type="web_search", search_context_size="low")], tool_choice="auto", max_tool_calls=6, include=["web_search_call.action.sources"],
                 text={"format": dict(type="json_schema", name="android_step", strict=True, schema=rules["schema"])},
                 prompt_cache_key="airhand-line-step-v1", prompt_cache_options=ends,
                 input=[dict(role="developer", content=[dict(type="input_text", text=part, **({"prompt_cache_breakpoint": ends} if i in kept else {}))

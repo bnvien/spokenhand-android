@@ -27,9 +27,22 @@ internal object LineWire {
     /** The rules every request needs, from their files. */
     val basics by lazy { Instructions.start(Instruction.Reader.PLANNER) }
     /** What stands before everything else in a conversation that has [set]. */
-    fun instructions(set: SkillSet): String = basics + set.menu + OwnName.line +
+    fun instructions(set: SkillSet, searches: Boolean = true): String = (if (searches) basics else apart) + set.menu + OwnName.line +
         ThisPhone.line.ifEmpty { null }?.let { "\n$it" }.orEmpty()
     val schema: Map<*, *> get() = spec.getValue("schema") as Map<*, *>
+
+    /** What differs on a connection that cannot search the web: one rule, and one step more with which the planner says that it needs to. */
+    private val elsewhere get() = spec.getValue("elsewhere") as Map<*, *>
+    val apart by lazy { basics.replace(Instructions.of(Instruction.Reader.PLANNER).first { it.name == "lookup" }.parts.first(), elsewhere["rule"] as String) }
+    val apartSchema: Map<*, *> by lazy {
+        val defs = schema["\$defs"] as Map<*, *>
+        val acts = (defs["act"] as Map<*, *>)["anyOf"] as List<*>
+        schema + ("\$defs" to defs + ("act" to mapOf("anyOf" to acts + elsewhere["act"])))
+    }
+    private const val SEARCH = "SearchWeb"
+    /** What stands in place of a screen in the chat and on a dark phone, as it is true on a connection that cannot search. */
+    fun apart(view: ScreenView): ScreenView = if (!view.chat && !view.dark) view else view.copy(items = view.items.map {
+        if (it.text == ChatScreen.NOTE || it.text == CallScreen.NOTE) it.copy(text = it.text.replace("web_search", SEARCH)) else it })
 
     /** The first message of a request: all it needs beside the picture. */
     fun opening(goal: String, now: String, view: ScreenView, history: List<Turn>, apps: List<String>, older: Int = OLDER,
@@ -172,12 +185,13 @@ internal object LineWire {
     /** What an answer comes to. [opens]: skills it names that were not open. [lacks]: the skill of its first step whose rules the planner has not
      * read. The steps before that one are kept. [decision] is null when none is left: then the planner is asked again with the rules. */
     class Answer(val decision: Decision?, val opens: List<Skill>, val lacks: Skill?, val notes: String, /** Those the steps that run belong to. */ val used: List<Skill> = emptyList(),
-                 /** Why a later step was not usable. Those before it are kept, and the planner hears of it with its next question. */ val flaw: Reason? = null) {
+                 /** Why a later step was not usable. Those before it are kept, and the planner hears of it with its next question. */ val flaw: Reason? = null,
+                 /** After these steps, or at once without any, it needs the web, which its connection does not have. */ val search: Boolean = false) {
         val told get() = decision?.let { flaw?.told(1 + it.following.size) }
     }
 
-    /** As [decode], for a request with the skills [open] that may still open [left], in a conversation that has [set]. */
-    fun answer(text: String, shown: ScreenView, pictured: Boolean, final: Boolean, open: Set<Skill>, left: Int, set: SkillSet): Answer = try { read(text, shown, pictured, final, open, left, set) } catch (problem: Unusable) { throw problem } catch (problem: Exception) {
+    /** As [decode], for a request with the skills [open] that may still open [left], in a conversation that has [set]. [searches]: on a connection that can. */
+    fun answer(text: String, shown: ScreenView, pictured: Boolean, final: Boolean, open: Set<Skill>, left: Int, set: SkillSet, searches: Boolean = true): Answer = try { read(text, shown, pictured, final, open, left, set, searches) } catch (problem: Unusable) { throw problem } catch (problem: Exception) {
         throw Unusable(Reason.FORM, problem)
     }
 
@@ -239,12 +253,17 @@ internal object LineWire {
         return decision
     }
 
-    private fun read(text: String, shown: ScreenView, pictured: Boolean, final: Boolean, open: Set<Skill>, left: Int, set: SkillSet): Answer {
+    private fun read(text: String, shown: ScreenView, pictured: Boolean, final: Boolean, open: Set<Skill>, left: Int, set: SkillSet, searches: Boolean): Answer {
         val answer = runCatching { EngineJson.read(text, strict = true) }.getOrNull() ?: throw Unusable(Reason.JSON)
         require(answer.keys - "skills" == setOf("steps", "notes"))
         val opens = opens(answer["skills"], open, left, set)
-        val given = requireNotNull(answer["steps"] as? List<*>).map { requireNotNull(it as? Map<*, *>) }
-        require(given.size <= MOST)
+        val all = requireNotNull(answer["steps"] as? List<*>).map { requireNotNull(it as? Map<*, *>) }
+        require(all.size <= MOST)
+        fun op(step: Map<*, *>) = (step["act"] as? Map<*, *>)?.get("op")
+        val search = !searches && all.any { op(it) == SEARCH }
+        // An ending before it would be one without what is still to be looked up.
+        val given = if (search) all.takeWhile { op(it) != SEARCH && op(it) !in ENDS } else all
+        if (search && given.isEmpty()) return Answer(null, opens, null, requireNotNull(answer["notes"] as? String).take(1_000), search = true)
         val raw = given.takeWhile { allowed(it, open, opens, set) }.toMutableList()
         val lacks = given.getOrNull(raw.size)?.let { Skills.of((it["act"] as? Map<*, *>)?.get("op")) }?.takeIf { it !in open && it !in opens && !set.stands(it) }
         val notes = requireNotNull(answer["notes"] as? String).take(1_000)
@@ -282,7 +301,12 @@ internal object LineWire {
             flaw = problem as? Unusable ?: Unusable(Reason.FORM, problem)
             break
         }
-        while (steps.isNotEmpty()) try { check(steps); break } catch (problem: Unusable) {
+        while (steps.isNotEmpty()) try {
+            check(steps)
+            // The search is one more step behind these. A final one and a lock stand alone.
+            if (search && flaw == null) ensure(call == null && steps.none { it.effect() == Effect.COMMIT || it.op == "Lock" }, Reason.BATCH)
+            break
+        } catch (problem: Unusable) {
             if (flaw == null) flaw = problem
             steps = steps.dropLast(1).toMutableList()
         }
@@ -299,7 +323,7 @@ internal object LineWire {
             }
         }
         val following = if (call != null) listOf(call) else bound.drop(1)
-        return Answer(bound.first().copy(following = following, notes = notes), opens, lacks, notes, steps.mapNotNull { Skills.of(it.op) }, flaw?.reason)
+        return Answer(bound.first().copy(following = following, notes = notes), opens, lacks, notes, steps.mapNotNull { Skills.of(it.op) }, flaw?.reason, search && flaw == null)
     }
 
     /** The first complete step of an answer still arriving, matched on [shown]. [names]: the skills that stood before it. Null when it cannot be
@@ -362,7 +386,7 @@ internal object LineWire {
 
     // ---- The Responses request, whole, as it leaves the phone.
 
-    private fun rules(set: SkillSet) = listOf(message("developer", listOf(text(instructions(set), cached = true)) +
+    private fun rules(profile: LineProfile, set: SkillSet) = listOf(message("developer", listOf(text(instructions(set, profile.searches), cached = true)) +
         set.library.let { parts -> parts.mapIndexed { i, it -> text(it, cached = i == parts.lastIndex) } }))
     private fun said(view: ScreenView): List<Any?> =
         conversation(view).takeIf { it.isNotEmpty() }?.let { parts -> listOf(message("user", parts.map { text(it) })) }.orEmpty()
@@ -370,7 +394,7 @@ internal object LineWire {
     /** What can go out before a request is known: the rules, a picture of the screen, or both. It asks for no answer. */
     fun ahead(profile: LineProfile, picture: Pair<ByteArray, String>?, previous: String?, tier: ServiceTier? = profile.speed,
               effort: String = profile.effort, set: SkillSet): Map<String, Any?> =
-        envelope(profile, (if (previous == null) rules(set) else emptyList()) + listOfNotNull(picture?.let { (bytes, mime) ->
+        envelope(profile, (if (previous == null) rules(profile, set) else emptyList()) + listOfNotNull(picture?.let { (bytes, mime) ->
             message("user", listOf(text("The screen before the next request."), picture(bytes, mime))) }), previous, tier, effort) + ("generate" to false)
 
     /** One question. [words] is [opening] or [next]; [picture] the current screen, already through the picture rules, or null
@@ -387,7 +411,7 @@ internal object LineWire {
             sight?.let { s -> listOfNotNull(s.framed?.let { text(it) }) + s.pictures.flatMap { (label, page) -> listOf(text(label), picture(page, "image/jpeg", AgentBudget.CLOSER_DETAIL)) } }.orEmpty())
         // The app's own words, so they come as its rules do and never among what the user's message carries.
         val more = listOfNotNull(skills?.let { message("developer", listOf(text(it))) })
-        return envelope(profile, (if (previous == null) rules(set) else emptyList<Any?>()) + more + (if (opening) said(view) else emptyList()) + step,
+        return envelope(profile, (if (previous == null) rules(profile, set) else emptyList<Any?>()) + more + (if (opening) said(view) else emptyList()) + step,
             previous, tier, effort)
     }
 
@@ -399,12 +423,12 @@ internal object LineWire {
         "image_url" to "data:$mime;base64," + Base64.getEncoder().encodeToString(bytes))
 
     private fun envelope(profile: LineProfile, input: List<Any?>, previous: String?, tier: ServiceTier?, effort: String): Map<String, Any?> =
-        linkedMapOf<String, Any?>("model" to profile.model, "store" to false, "max_output_tokens" to Sol.MAX_OUTPUT,
+        (linkedMapOf<String, Any?>("model" to profile.model, "store" to false, "max_output_tokens" to Sol.MAX_OUTPUT) + (if (!profile.searches) emptyMap() else linkedMapOf(
             "tools" to listOf(mapOf("type" to "web_search", "search_context_size" to "low")),
-            "tool_choice" to "auto", "max_tool_calls" to 6, "include" to listOf("web_search_call.action.sources"),
+            "tool_choice" to "auto", "max_tool_calls" to 6, "include" to listOf("web_search_call.action.sources"))) + linkedMapOf(
             "reasoning" to mapOf("effort" to effort),
-            "text" to mapOf("format" to linkedMapOf("type" to "json_schema", "name" to "android_step", "strict" to true, "schema" to schema)),
-            "prompt_cache_key" to "airhand-line-step-v1", "prompt_cache_options" to mapOf("mode" to "explicit"), "input" to input).apply {
+            "text" to mapOf("format" to linkedMapOf("type" to "json_schema", "name" to "android_step", "strict" to true, "schema" to if (profile.searches) schema else apartSchema)),
+            "prompt_cache_key" to "airhand-line-step-v1", "prompt_cache_options" to mapOf("mode" to "explicit"), "input" to input)).toMutableMap().apply {
             tier?.let { put("service_tier", it.wire) }
             previous?.let { put("previous_response_id", it) }
         }

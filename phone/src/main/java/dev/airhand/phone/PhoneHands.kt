@@ -1218,6 +1218,8 @@ internal class PhoneHands(
         if (finalStep && pause.paused) return Done.Refused(Hands.NOT_SENT, untouched = true)
         // After the person's touch, an ordinary step carries on only through the fresh look in performNow: the
         // same app, dialog and control must still be there. A refusal here would count as a repeat and end the request.
+        // A move all the way is not taken up again. The windows are noted before the page is read for it.
+        if (act is Act.Scroll && act.far) { if (pause.since(askedAt)) return Done.Refused(Scrolling.TAKEN, untouched = true); windowsThen = windowIds() }
         if (hold()) onResumed()
         val started = SystemClock.uptimeMillis()
         if (act !is Act.Wait && !AgentLoop.offScreen(act)) onWork()
@@ -1334,7 +1336,8 @@ internal class PhoneHands(
             }
         }
         if (!firstActLogged) { firstActLogged = true; TimingLog.i("AirhandTiming", "first action +${actStarted - born}") }
-        pause.actingUntil = SystemClock.uptimeMillis() + 60_000
+        // No finger goes out for a move all the way, so every touch is the owner's.
+        pause.actingUntil = if (act is Act.Scroll && act.far) 0L else SystemClock.uptimeMillis() + 60_000
         if (act is Act.Scroll && (act.direction == Direction.UP || act.direction == Direction.DOWN)) notes?.step(null, false, scroll = true)
         try { return act(act, view, before, ::target, moved, readStart, readEnd, openOnly) } finally {
             // A cancelled or refused swipe never reaches afterInput.
@@ -1844,6 +1847,7 @@ internal class PhoneHands(
             }
             is Act.Scroll -> {
                 began = null
+                if (act.far) return toEnd(act, view, before)
                 val found = act.ref?.let(target)?.takeIf { it.first.scrollable && it.first.enabled }
                 val sources = before.summary.sources
                 val taps = fresh.items.filter { it.tappable && !it.scrollable }.map { it.area }
@@ -2262,7 +2266,8 @@ internal class PhoneHands(
             is Act.Zoom -> PreciseScroll.pane(view).let { (l, t, r, b) -> Aim(box(listOf(l + (r - l) * 45 / 100, t + (b - t) * 35 / 100, l + (r - l) * 55 / 100, t + (b - t) * 65 / 100))) }
             is Act.ScrollBy -> Aim(box(Panes.page(view.panes, WHOLE_PAGE)),
                 if (act.direction == Direction.DOWN) Aim.Touch.SWIPE_UP else Aim.Touch.SWIPE_DOWN)
-            is Act.Scroll -> when (act.direction) {
+            // No finger goes there, so the floating icon keeps its place and can be tapped.
+            is Act.Scroll -> if (act.far) null else when (act.direction) {
                 Direction.DOWN -> Aim(box(area(act.ref) ?: Panes.page(view.panes, WHOLE_PAGE)), Aim.Touch.SWIPE_UP)
                 Direction.UP -> Aim(box(area(act.ref) ?: Panes.page(view.panes, WHOLE_PAGE)), Aim.Touch.SWIPE_DOWN)
                 Direction.RIGHT -> Aim(box(area(act.ref) ?: Panes.page(view.panes, WHOLE_PAGE)), Aim.Touch.SWIPE_LEFT)
@@ -2694,6 +2699,48 @@ internal class PhoneHands(
         val range = found.range ?: return no(CopyText.missed(checkNotNull(found.miss)))
         if (PageText.touched(read.pieces, range).any { it in read.stale }) return no(CopyText.CHANGED)
         return read.text.substring(range) to ""
+    }
+
+    /** When the owner asked for what is done now. A touch since then ends a move all the way. */
+    @Volatile private var askedAt = born
+    override fun renewed() { askedAt = SystemClock.uptimeMillis() }
+    /** The windows before such a move. Any other one that comes ends it. */
+    private var windowsThen = emptySet<Int>()
+    private fun windowIds() = service.windows.filter { it.type != android.view.accessibility.AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY }.map { it.id }.toSet()
+
+    /** All the way up or down by the list's own action, which ends by itself. A finger that pulls a page down at its top would load it anew. */
+    private fun toEnd(act: Act.Scroll, view: ScreenView, before: Look): Done {
+        val list = Scrolling.source(act, view, before.summary, null)
+        val way = list?.let { Scrolling.onward(it, act.direction) }
+        val node = list?.let(before.nodes::get)
+        if (way == null || node == null || Scrolling.multiplePanels(before.summary.view)) return Done.Refused(Scrolling.UNSURE, untouched = true)
+        val id = when (way) {
+            "down" -> AccessibilityAction.ACTION_SCROLL_DOWN; "up" -> AccessibilityAction.ACTION_SCROLL_UP
+            "forward" -> AccessibilityAction.ACTION_SCROLL_FORWARD; else -> AccessibilityAction.ACTION_SCROLL_BACKWARD
+        }.id
+        val started = SystemClock.uptimeMillis()
+        var steps = 0
+        fun free() = !pause.since(askedAt) && windowsThen.containsAll(windowIds()) &&
+            service.rootInActiveWindow?.let { it.windowId == node.windowId && it.packageName?.toString() == view.app } == true
+        // Asked once more on the thread that does it, so nothing comes between the question and the step.
+        fun go(on: AccessibilityNodeInfo, action: Int) = dispatch { free() && on.performAction(action) }.also { if (it) steps++ }
+        // A web page holds all of its words. Its first or last ones out of sight are shown at once, and steps go the rest of the way.
+        val web = node.onWebPage()
+        val words = if (web) Scrolling.farthest(list, act.direction)?.let(before.nodes::get) else null
+        if (words != null && go(words, AccessibilityAction.ACTION_SHOW_ON_SCREEN.id)) SystemClock.sleep(Scrolling.pace(web))
+        val end = Scrolling.toEnd(Scrolling.limit(act.direction), if (Scrolling.ends(list, act.direction)) 0L else Scrolling.rest(act.direction), Scrolling.pace(web),
+            may = { available() && requestCurrent() && mayDispatch() && free() },
+            offers = { if (node.refresh() && node.isVisibleToUser && node.isEnabled) node.actionList.any { it.id == id } else null },
+            step = { go(node, id) }, moved = { scrolledAt }, now = SystemClock::uptimeMillis, sleep = SystemClock::sleep)
+        TimingLog.i("AirhandHands", "Scroll far way=$way steps=$steps end=$end ms=${SystemClock.uptimeMillis() - started}")
+        if (steps == 0 && end == Scrolling.Way.TAKEN) return Done.Refused(Scrolling.TAKEN, untouched = true)
+        val done = if (steps == 0) Done.Unchanged(before.summary.view) else afterAction(act, before, true)
+        // Only the list itself, read anew, can say that it is at its end.
+        val now = if (steps == 0) look() else last
+        val ended = now != null && now.summary.view.let { it.app == view.app && it.window == view.window } &&
+            Scrolling.source(act, view, now.summary, null)?.let { Scrolling.there(it, act.direction, end, web) } == true
+        if (steps == 0 && !ended) return Done.Refused(Scrolling.UNSURE, untouched = true)
+        return when (done) { is Done.Changed -> done.copy(ended = ended); is Done.Unchanged -> done.copy(ended = ended); is Done.Refused -> done }
     }
 
     /** Keep captures paused across intermediate tree reads. The usual afterInput/observe path

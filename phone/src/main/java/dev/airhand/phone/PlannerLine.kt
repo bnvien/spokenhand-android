@@ -12,6 +12,9 @@ internal class MissedPicture : Exception()
  * on it, so a step sends only what is new: its results, a fresh picture and the screen data. [LineProvider] holds what differs
  * between OpenAI and Anthropic.
  *
+ * Where web search slows every step, this line has none, and [search] is a second connection of the same planner that has it. A [Request]
+ * asks that one when it needs the web and goes on here with what was found.
+ *
  * What is known before a request is sent ahead without asking for an answer: the rules when the session opens, and the
  * current screen when the owner starts to speak, where that saves time.
  *
@@ -26,6 +29,8 @@ internal class PlannerLine(
     private val after: (Long, () -> Unit) -> () -> Unit = ::later,
     /** The skills to have ahead, asked whenever a request begins. A call gives the same ones to its end. */
     private val sets: () -> SkillSet = Skills::now,
+    /** Never held while it waits for this line, so this one may wait for it. */
+    internal val search: PlannerLine? = null,
     private val socket: () -> ModelLink
 ) : AutoCloseable {
     /** For the timing log: what happened on the line, never what was said. */
@@ -60,7 +65,10 @@ internal class PlannerLine(
         private set
 
     /** Another speed of the same model, for the next request. Never waits for a running one. */
-    fun speed(next: LineProfile) { if (next.model == profile.model && next.provider === provider) wanted = next }
+    fun speed(next: LineProfile) {
+        if (next.model == profile.model && next.provider === provider) wanted = next
+        next.searching()?.let { search?.speed(it) }
+    }
 
     /** The skills this conversation has ahead: in the rules that went out, in what is still to be sent and in what an answer may do. */
     @Volatile private var ahead = sets()
@@ -85,8 +93,8 @@ internal class PlannerLine(
     override fun close() {
         if (closed) return
         closed = true
-        rest?.invoke()
-        rest = null
+        search?.close()
+        awake()
         val open = link
         link = null
         open?.close()
@@ -100,8 +108,8 @@ internal class PlannerLine(
      * request is asked on it. This waits for a call that runs, so not on a thread that somebody needs. */
     fun keyChanged(slot: KeySlot) {
         if (provider.slot != slot) return
-        spent = link ?: return
-        synchronized(this) { if (!working) retire() }
+        val lines = listOfNotNull(this, search).filter { line -> line.link?.also { line.spent = it } != null }
+        for (line in lines) synchronized(line) { if (!line.working) line.retire() }
     }
     private fun retire() {
         if (link != null && link === spent) { forget(); note(Event.CLOSED) }
@@ -120,10 +128,14 @@ internal class PlannerLine(
         sent = null
     }
 
-    /** An open line with nothing to do closes by itself. The next words open another. */
-    private fun rest() {
+    private fun awake() {
         rest?.invoke()
         rest = null
+    }
+
+    /** An open line with nothing to do closes by itself. The next words open another. */
+    private fun rest() {
+        awake()
         if (closed || link == null) return
         val use = ++uses
         rest = after(REST_MS) {
@@ -138,8 +150,16 @@ internal class PlannerLine(
         if (closed) rest?.invoke()
     }
 
-    /** Opens the connection and sends the rules. Off the main thread. A failure costs only the head start. */
-    fun open(permit: AccessWindow) = quietly(permit) {
+    /** Opens the connection and sends the rules. Off the main thread. A failure costs only the head start. The one for the web is only opened: its rules go
+     * with its first question, so they cost nothing where none is asked. */
+    fun open(permit: AccessWindow) {
+        ready(permit)
+        search?.dial(permit)
+    }
+
+    private fun dial(permit: AccessWindow) = quietly(permit) { connection(permit).ping() }
+
+    private fun ready(permit: AccessWindow) = quietly(permit) {
         if (previous != null) return@quietly
         // The first use of the clock and the writer costs a fifth of a second on a cold start. Spend it here.
         LineWire.opening("", AgentWire.now(), ScreenView("", "", emptyList()), emptyList(), emptyList())
@@ -151,7 +171,12 @@ internal class PlannerLine(
 
     /** Sends the screen the owner is looking at as they start to speak. [view] gives a picture only if it may be shown, and
      * is asked again at the moment of sending. */
-    fun show(view: ScreenView, permit: AccessWindow) = quietly(permit) {
+    fun show(view: ScreenView, permit: AccessWindow) {
+        ahead(view, permit)
+        search?.dial(permit)
+    }
+
+    private fun ahead(view: ScreenView, permit: AccessWindow) = quietly(permit) {
         if (sent != null) return@quietly
         // Nothing of the screen leaves the phone early where that saves no time. The connection is made ready.
         if (!provider.picturesAhead) { if (link == null) connection(permit).ping(); return@quietly }
@@ -164,28 +189,43 @@ internal class PlannerLine(
         note(Event.PICTURE, clock() - began, picture.size)
     }
 
+    /** What goes ahead on this line right now. */
+    @Volatile private var warming: AccessWindow? = null
+
+    /** Takes this line for a question. What goes ahead on it is waited for, and gives way as soon as the question ends. */
+    private fun <T> held(permit: AccessWindow, work: () -> T): T {
+        permit.bind { warming?.let { it.close(); link?.close() } }
+        return synchronized(this) { permit.unbind(); work() }
+    }
+
     private fun quietly(permit: AccessWindow, send: () -> Unit) = synchronized(this) {
+        warming = permit
+        try { prepare(permit, send) } finally { warming = null }
+    }
+
+    private fun prepare(permit: AccessWindow, send: () -> Unit) {
         if (!working) retire()
         adopt()
         // A line at rest may have been closed by the other side. That shows only when it is used, so then try a new one once.
         for (attempt in 1..2) {
-            if (closed || !permit.active()) return@synchronized
+            if (closed || !permit.active()) return
             val reused = link != null
             try {
                 send()
-                return@synchronized rest()
+                return rest()
             } catch (_: MissedPicture) {
-                return@synchronized rest()
+                return rest()
             } catch (_: Exception) {
                 note(Event.LOST)
                 forget()
-                if (!reused) return@synchronized
+                if (!reused) return
             }
         }
     }
 
     /** The request is over. The next one starts from the rules again, not from this one's screens. */
     @Synchronized fun finished() {
+        search?.takeIf { it.working }?.finished()
         working = false
         retire()
         clear()
@@ -214,7 +254,39 @@ internal class PlannerLine(
      */
     inner class Request : Brain {
         override val info = wanted.describe(Part.BRAIN)
-        override fun warm() = open(AccessWindow.agent(clock) { !closed })
+        override fun warm() = ready(AccessWindow.agent(clock) { !closed })
+
+        /** The line its next question goes to. */
+        private var on = this@PlannerLine
+        /** The goal for which that was chosen, and what the decision model said of it. */
+        private var chosen: String? = null
+        private var said: Boolean? = null
+        /** The last question was given up, so it is chosen for anew. */
+        private var dropped = false
+        /** The last answer needs the web, and what the planner had noted beside that. Both belong to its question alone. */
+        private var wanting = false
+        private var carried = ""
+
+        /** The decision model says whether the web comes first. Not known: the planner says so itself if it needs it. */
+        private fun choose(goal: String, progress: BrainProgress) {
+            if (search == null || chosen == goal && !dropped) return
+            if (chosen != goal) said = progress.web()
+            chosen = goal
+            dropped = false
+            wanting = false
+            carried = ""
+            turn(if (said == true) search else this@PlannerLine, if (said == null) "late" else "quick")
+        }
+
+        /** The next question goes to [line], which is told everything. What the other one was told of this request ends there. */
+        private fun turn(line: PlannerLine, why: String) {
+            if (line !== on) {
+                if (on !== this@PlannerLine) on.finished() else if (goalSent != null) clear()
+                goalSent = null
+                on = line
+            }
+            runCatching { TimingLog.i("AirhandTiming", "Planner line asks=${if (line === search) "search" else "steps"} why=$why") }
+        }
 
         private var run: String? = null
         private var misses = 0
@@ -240,7 +312,14 @@ internal class PlannerLine(
             next(goal, view, history, apps, permit, run, BrainProgress.Silent)
 
         override fun next(goal: String, view: ScreenView, history: List<Turn>, apps: List<String>, permit: AccessWindow, run: String,
-                          progress: BrainProgress): Decision = synchronized(this@PlannerLine) {
+                          progress: BrainProgress): Decision {
+            var answered = false
+            try { return held(permit) { answer(goal, view, history, apps, permit, run, progress) }.also { answered = true } }
+            finally { if (!answered && !permit.active()) dropped = true }
+        }
+
+        private fun answer(goal: String, view: ScreenView, history: List<Turn>, apps: List<String>, permit: AccessWindow, run: String,
+                           progress: BrainProgress): Decision {
             if (this.run != run) begin(run)
             remember(history)
             var acted = false
@@ -249,10 +328,17 @@ internal class PlannerLine(
             }
             adopt()
             working = true
+            // A search can take longer than a line may rest, and the timer must not wait for it here.
+            awake()
+            choose(goal, watched)
             val began = clock()
             try {
                 while (true) try {
-                    return@synchronized ask(goal, view, apps, permit, watched).also { asked(); losses = 0; unusable = 0 }
+                    val answer = if (on === this@PlannerLine) ask(goal, view, apps, permit, watched) else on.used(permit) { ask(goal, view, apps, permit, watched) }
+                    asked(); losses = 0; unusable = 0
+                    if (wanting) turn(checkNotNull(search), "planner") else if (on !== this@PlannerLine) { carried = ""; turn(this@PlannerLine, "found") }
+                    wanting = false
+                    if (answer != null) return answer
                 } catch (problem: Lost) {
                     if (!permit.active()) throw problem
                     val harmless = problem.busy || problem.stale && !stale
@@ -269,7 +355,7 @@ internal class PlannerLine(
                     reason = problem.reason.told.takeUnless { acted }
                     note(Event.UNUSABLE, clock() - began, reason = problem.reason)
                     // Asked twice on one conversation without a usable answer: the next question starts a new one.
-                    if (++unusable % 2 == 0) forget()
+                    if (++unusable % 2 == 0) on.run { synchronized(this) { forget() } }
                     throw problem
                 }
                 @Suppress("UNREACHABLE_CODE") error("Unreachable")
@@ -327,6 +413,9 @@ internal class PlannerLine(
 
         private fun begin(run: String) {
             this.run = run
+            if (on !== this@PlannerLine) on.finished()
+            on = this@PlannerLine
+            chosen = null
             // Also when the request before it never said that it was over.
             retire()
             settle()
@@ -373,8 +462,9 @@ internal class PlannerLine(
             done += history.drop(shared)
         }
 
-        private fun ask(goal: String, view: ScreenView, apps: List<String>, permit: AccessWindow, progress: BrainProgress): Decision {
-            var text = question(goal, view, apps, permit, progress)
+        /** Null: no step, it needs the web first. */
+        private fun ask(goal: String, view: ScreenView, apps: List<String>, permit: AccessWindow, progress: BrainProgress): Decision? = with(on) {
+            var text = question(goal, view, apps, permit, progress, pending = carried)
             chain = previous
             goalSent = goal
             webSent = view.web
@@ -383,22 +473,27 @@ internal class PlannerLine(
                 overheard = block.saying ?: overheard
             }
             told += done
-            var notes = ""
+            var notes = carried
+            var fromWeb = ""
             while (true) {
-                val answer = LineWire.answer(text, view, pictured, final = done.any { it.decision.effect == Effect.COMMIT }, skills, left(), ahead)
+                val answer = LineWire.answer(text, view, pictured, final = done.any { it.decision.effect == Effect.COMMIT }, skills, left(), ahead, profile.searches)
                 opened += answer.opens.count { !ahead.stands(it) }
                 open(answer.opens, "planner")
                 open(listOfNotNull(answer.lacks), "step")
                 // Sent ahead, the rules of every skill can be read: one that was not named is only noted.
                 open(answer.used, "step")
                 // A skill without its own steps cannot signal use through a step. Keep it current across follow-ups while open.
-                for (skill in answer.opens + answer.used + skills.filter { it.steps.isEmpty() && it.adds == null }) recent[skill] = clock()
+                for (skill in answer.opens + answer.used + skills.filter { it.steps.isEmpty() && it.adds == null }) this@PlannerLine.recent[skill] = clock()
                 // A search ended its conversation. Keep plain findings, with addresses apart for follow-ups.
                 val searched = previous == null
                 val finding = if (searched) ChatText.withoutCitations(answer.notes) else answer.notes
-                notes = listOf(notes, finding).filter { it.isNotEmpty() }.joinToString("\n").take(1_000)
+                notes = Notes.join(notes, finding)
+                // What was noted before the search is no part of the web's answer.
+                if (searched) { fromWeb = Notes.join(fromWeb, finding); progress.finding(fromWeb) }
                 reason = answer.told
                 answer.flaw?.let { note(Event.UNUSABLE, reason = it) }
+                wanting = answer.search
+                if (answer.search && answer.decision == null) { carried = notes; return null }
                 answer.decision?.let {
                     val act = it.act
                     val plain = if (searched && act is Act.Finish) act.copy(summary = ChatText.withoutCitations(act.summary).ifBlank { act.summary }) else act
@@ -428,7 +523,7 @@ internal class PlannerLine(
         }
 
         /** [rules]: what goes along when the planner only waits for the rules of a skill. Then nothing else is said again. */
-        private fun question(goal: String, view: ScreenView, apps: List<String>, permit: AccessWindow, progress: BrainProgress, rules: String? = null, pending: String = ""): String {
+        private fun question(goal: String, view: ScreenView, apps: List<String>, permit: AccessWindow, progress: BrainProgress, rules: String? = null, pending: String = ""): String = with(on) {
             var picture = view.picture
             var older = LineWire.OLDER
             progress.photo?.let { album = it }
@@ -450,9 +545,10 @@ internal class PlannerLine(
                 val web = view.web
                 fun say(): String {
                     val turns = honest(if (opening) done else done.filter { it !in told }, closer != null)
-                    val context = if (pending.isBlank()) view else view.copy(web = view.web.orEmpty() + ("untrusted_web" to pending))
+                    val page = if (profile.searches) view else LineWire.apart(view)
+                    val context = if (pending.isBlank()) page else page.copy(web = view.web.orEmpty() + ("untrusted_web" to (view.web?.get("untrusted_web")?.let { listOf(it, pending) } ?: pending)))
                     return only ?: if (opening) LineWire.opening(goal, AgentWire.now(), if (context.memory == null && recalled != null) context.copy(memory = recalled) else context, turns, apps, older, reason, skills, fresh(view, true))
-                        else LineWire.next(goal.takeIf { it != goalSent }, view, turns, reason, web.takeIf { it != webSent }, fresh(view, false))
+                        else LineWire.next(goal.takeIf { it != goalSent }, page, turns, reason, web.takeIf { it != webSent }, fresh(view, false))
                 }
                 var words = say()
                 // The screen moved while this was written. The words and the picture must say the same.
@@ -506,6 +602,7 @@ internal class PlannerLine(
                 if (only == null) pictured = picture != null
                 return answer
             }
+            @Suppress("UNREACHABLE_CODE") error("Unreachable")
         }
     }
 
@@ -525,6 +622,14 @@ internal class PlannerLine(
     private fun size(body: Map<String, Any?>, picture: ByteArray?, crop: ByteArray? = null, extra: Int = 0, others: List<ByteArray> = emptyList()) =
         size(EngineJson.write(body), picture, crop, extra, others)
 
+    /** One question on this line for a request that began on another. */
+    private fun <T> used(permit: AccessWindow, ask: () -> T): T = held(permit) {
+        if (!working) retire()
+        adopt()
+        working = true
+        try { ask() } finally { rest() }
+    }
+
     /** One call. Returns the answer's text. [allowed] is asked at the moment of sending. A failure leaves no connection behind. */
     private fun exchange(permit: AccessWindow, body: Map<String, Any?>, picture: ByteArray?, stream: StepStream?,
                          crop: ByteArray? = null, extra: Int = 0, others: List<ByteArray> = emptyList(),
@@ -537,8 +642,7 @@ internal class PlannerLine(
         val bound = held + size(payload, picture, crop, extra, others)
         // The last line of defence, whatever was estimated before.
         RequestLimit.check(bound)
-        rest?.invoke()
-        rest = null
+        awake()
         uses++
         val asked = tier
         val began = clock()
@@ -569,7 +673,8 @@ internal class PlannerLine(
             if (!allowed()) throw MissedPicture()
             wire.send(payload)
             var first = -1L
-            val reply = receive(wire, permit, asked, ::searching) { delta ->
+            var life = -1L
+            val reply = receive(wire, permit, asked, { if (life < 0) life = clock() - began }, ::searching) { delta ->
                 if (first < 0) { heard = true; first = clock() - began }
                 silence()
                 if (delta != null) { spoke = true; if (searchAt == null) stream?.feed(delta) }
@@ -611,7 +716,7 @@ internal class PlannerLine(
             }
             if (stream == null) return ""
             val text = checkNotNull(reply.text)
-            note(Event.ANSWER, clock() - began, picture?.size ?: 0, first, speed = served, asked = asked)
+            note(Event.ANSWER, clock() - began, picture?.size ?: 0, first, speed = served, asked = asked, life = life)
             return text
         } catch (problem: Exception) {
             if (problem is MissedPicture || problem is LineWire.Unusable) throw problem
@@ -651,12 +756,14 @@ internal class PlannerLine(
         opened
     }
 
-    private fun receive(wire: ModelLink, permit: AccessWindow, asked: ServiceTier, searching: () -> Unit, heard: (String?) -> Unit): LineReply {
+    /** [alive]: anything at all came. */
+    private fun receive(wire: ModelLink, permit: AccessWindow, asked: ServiceTier, alive: () -> Unit, searching: () -> Unit, heard: (String?) -> Unit): LineReply {
         var room = 1_048_576
         var words = false
         val read = provider.reader()
         while (true) {
             val data = wire.receive()
+            alive()
             room -= data.length
             require(room >= 0)
             when (val event = read(checkNotNull(EngineJson.read(data)))) {
@@ -683,11 +790,14 @@ internal class PlannerLine(
     /** The provider answered with an error. [busy]: a slower tier is next. [gone]: only this connection is over. */
     private class Refused(val busy: Boolean, val gone: Boolean = false) : java.io.IOException("Refused")
 
+    /** For the timing log: one of two lines is the one for the web. */
+    private val which = if (profile is SearchingProfile) " line=search" else ""
+
     private fun note(event: Event, ms: Long = 0, bytes: Int = 0, first: Long = -1, reason: LineWire.Reason? = null,
-                     speed: ServiceTier? = null, asked: ServiceTier? = null) {
+                     speed: ServiceTier? = null, asked: ServiceTier? = null, life: Long = -1) {
         val served = speed?.wire ?: "none"
         val wished = asked?.wire ?: "none"
-        runCatching { TimingLog.i("AirhandTiming", "Planner line ${event.name.lowercase()} ms=$ms picture_bytes=$bytes first_ms=$first reason=${reason?.name?.lowercase()} speed=$served asked=$wished") }
+        runCatching { TimingLog.i("AirhandTiming", "Planner line ${event.name.lowercase()} ms=$ms picture_bytes=$bytes first_ms=$first reason=${reason?.name?.lowercase()} speed=$served asked=$wished life_ms=$life$which") }
     }
 
     companion object {

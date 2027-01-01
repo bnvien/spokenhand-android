@@ -95,7 +95,7 @@ internal class ReadPage(private val page: ScreenView) {
                 else -> "The phone did not take this step."
             }
         }
-        return Moved(if (done is Done.Refused && done.untouched) null else end(move, done, after), report, refused = after == null) { moves, words, run ->
+        return Moved(if (done is Done.Refused && done.untouched && !Scrolling.taken(act, done)) null else end(move, done, after), report, refused = after == null) { moves, words, run ->
             if (after != null && LastMove.repeatable(move.step)) moves.made(act, page, after, words, run, quiet = true, again = false)
         }
     }
@@ -118,7 +118,7 @@ internal class ReadPage(private val page: ScreenView) {
             is Act.OpenApp -> if (after?.appName == act.name) good("${act.name} is open.")
                 else failed(if (after != null || (done as Done.Refused).reason == LaunchCheck.UNCONFIRMED) LaunchCheck.UNCONFIRMED else "I couldn’t open the app.")
             is Act.Scroll -> when {
-                after == null -> failed("I couldn’t scroll here.")
+                after == null -> failed(if (Scrolling.taken(act, done)) Scrolling.TAKEN else "I couldn’t scroll here.")
                 done is Done.Changed && after.app == page.app && after.window == page.window && after.dialog == page.dialog && !after.unreadable &&
                     after.items != page.items -> good("Scrolled ${act.direction.name.lowercase()}.")
                 done is Done.Unchanged && done.ended -> good("You’re already at the ${if (act.direction == Direction.UP) "top" else "bottom"}.", quiet = false)

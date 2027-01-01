@@ -17,6 +17,9 @@ internal enum class OpenAiProfile(
 
     override val speed get() = tier ?: ServiceTier.DEFAULT
     override val provider: LineProvider get() = OpenAiLine
+    /** An attached web search makes each of OpenAI's answers slower, with a key by about 0.4 s and on a subscription by more than a second. So there are two connections. */
+    override val searches get() = false
+    override fun searching(): LineProfile = SearchingProfile(this)
 
     override fun describe(part: Part) = EngineInfo(part, id, title, runs = Runs.CLOUD, provider = "OpenAI",
         sends = setOf(Sends.TRANSCRIPT, Sends.SCREEN), needsKey = true)
@@ -25,6 +28,12 @@ internal enum class OpenAiProfile(
         fun find(id: String?) = entries.singleOrNull { it.id == id }
         fun info(id: String): EngineInfo = entries.single { it.id == id }.describe(Part.BRAIN)
     }
+}
+
+/** [own] on the connection that has the web search. */
+internal data class SearchingProfile(private val own: LineProfile) : LineProfile by own {
+    override val searches get() = true
+    override fun searching() = null
 }
 
 /** Only this transport needs the Responses wrapper around the shared instructions and schema. One short question of the helper. */

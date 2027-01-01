@@ -45,7 +45,7 @@ class ChatGptTest {
 
     private val view = ScreenView("app", "Home", emptyList(), image = "one".toByteArray(), id = 1, thread = ThreadText(emptyList(), 0))
     private fun question(line: LineProvider, tier: ServiceTier) =
-        line.question(OpenAiProfile.SOL_LOW_ULTRAFAST, view, "words", "one".toByteArray(), null, tier, true, "image/jpeg", "low", null, set = Skills.now())
+        line.question(OpenAiProfile.SOL_LOW_ULTRAFAST.searching(), view, "words", "one".toByteArray(), null, tier, true, "image/jpeg", "low", null, set = Skills.now())
 
     @Test fun onlyWhatASubscriptionRefusesIsLeftOut() {
         val key = question(OpenAiLine, ServiceTier.ULTRAFAST)

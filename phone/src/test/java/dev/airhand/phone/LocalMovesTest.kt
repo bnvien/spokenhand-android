@@ -20,7 +20,8 @@ class LocalMovesTest {
 
     @Test fun eachKindIsOneOfTheAppsOwnSteps() {
         val expected = mapOf("back" to Act.Back, "home" to Act.Home, "scroll_down" to Act.Scroll(null, Direction.DOWN),
-            "scroll_up" to Act.Scroll(null, Direction.UP), "scroll_left" to Act.Scroll(null, Direction.LEFT),
+            "scroll_up" to Act.Scroll(null, Direction.UP), "to_top" to Act.Scroll(null, Direction.UP, far = true),
+            "to_bottom" to Act.Scroll(null, Direction.DOWN, far = true), "scroll_left" to Act.Scroll(null, Direction.LEFT),
             "scroll_right" to Act.Scroll(null, Direction.RIGHT), "lock" to Act.Lock,
             "recents" to Act.Own(OwnMove.RECENTS), "notifications" to Act.Own(OwnMove.NOTIFICATIONS), "screenshot" to Act.Own(OwnMove.SCREENSHOT),
             "zoom_in" to Act.Zoom(ZoomDirection.IN), "zoom_out" to Act.Zoom(ZoomDirection.OUT),
@@ -217,6 +218,8 @@ class LocalMovesTest {
         val steps = mutableListOf<String>()
         val records = mutableListOf<String>()
         val session = SessionActions()
+        var renewals = 0
+        override fun renewed() { renewals++ }
         override val setsBrightness = true
         override val soundPlays = true
         override val info = EngineInfo(Part.BRAIN, "fake", "Test", Runs.PHONE)
@@ -241,6 +244,53 @@ class LocalMovesTest {
         assertEquals("What the planner and the voice learn", listOf("Scrolled down"), run.steps)
         assertEquals("A later \"again\" knows it", Act.Scroll(null, Direction.DOWN), run.session.moves.get()?.act)
         assertEquals(listOf("quick=scroll_down while_thinking=false"), run.records)
+    }
+
+    @Test fun allTheWayUpSaysWhereItCameToAndIsNotRepeated() {
+        fun told(kind: String, done: (ScreenView) -> Done) = Run(quick = quickAnswer(kind), result = { _, v -> done(v) }).let { it.start("do it") to it }
+        val (top, run) = told("to_top") { Done.Changed(it, ended = true) }
+        assertEquals(listOf<Act>(Act.Scroll(null, Direction.UP, far = true)), run.acts)
+        assertEquals("You’re at the top.", top.summary)
+        assertTrue(top.quiet && run.plans.isEmpty())
+        assertNull("Nothing for \"again\" or \"a bit more\"", run.session.moves.get())
+        for ((kind, done, words) in listOf<Triple<String, (ScreenView) -> Done, String>>(Triple("to_bottom", { Done.Changed(it) }, "Scrolled down, but the page goes on."),
+            Triple("to_top", { Done.Unchanged(it, ended = true) }, "You’re already at the top."))) told(kind, done).let { (result, one) ->
+            assertEquals(words, result.summary)
+            assertFalse(words, result.quiet)
+            assertTrue(one.plans.isEmpty())
+        }
+        assertEquals("The list says nothing of itself", 1, told("to_top") { Done.Refused(Scrolling.UNSURE, untouched = true) }.second.plans.size)
+        assertEquals("lists", choose("to_top", view = page()).why)
+        assertEquals("lists", choose("to_bottom", view = page(list.copy(axis = "horizontal"))).why)
+        assertEquals("page", choose("to_top", view = plain.copy(keyboard = true)).why)
+    }
+
+    /** A sheet over a feed: nobody knows which of the two is meant. A pager and its feed are one place. */
+    @Test fun ofTwoListsTheWholeWayIsThePlanners() {
+        val sheet = list.copy(ref = 2, area = listOf(0, 400, 1000, 1000))
+        for (kind in listOf("to_top", "to_bottom")) {
+            assertEquals("lists", choose(kind, view = page(list, sheet)).why)
+            assertTrue(act(kind, view = page(list.copy(axis = "horizontal"), list.copy(ref = 2))) is Act.Scroll)
+        }
+    }
+
+    @Test fun aWholeWayThatWasInterruptedEndsTheRequest() {
+        for (why in listOf(Scrolling.TAKEN, Hands.CHANGED)) Run(quick = quickAnswer("to_top"), result = { _, _ -> Done.Refused(why, untouched = true) }).let { run ->
+            val result = run.start("do it")
+            assertEquals(AgentState.FAILED, result.state)
+            assertEquals("I stopped before scrolling.", result.summary)
+            assertEquals("Not tried again", 1, run.acts.size)
+            assertTrue("Never the planner's", run.plans.isEmpty())
+        }
+    }
+
+    @Test fun newWordsMakeAnEarlierTouchOld() {
+        lateinit var loop: AgentLoop
+        val run = Run(quick = quickAnswer("to_top"), result = { _, v -> loop.update("and what is this"); Done.Changed(v) })
+        loop = run.loop()
+        loop.start(AgentLoop.Request("do it"), "test")
+        assertEquals(1, run.renewals)
+        assertEquals(1, run.plans.size)
     }
 
     @Test fun endingsSayWhatThePhoneReadBack() {
