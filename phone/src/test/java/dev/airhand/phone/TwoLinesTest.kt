@@ -18,7 +18,14 @@ open class TwoLinesTest {
     private val jobs = mutableListOf<Job>()
 
     @Before fun choose() { CameraSight.clock = { 0L }; ChatGpt.on = subscription }
-    @After fun back() { ChatGpt.on = false }
+    /** A connection that was opened with the web search is slow for every step on it, so none ever carries both, also not after one was lost. */
+    @After fun noConnectionEverCarriesBoth() {
+        ChatGpt.on = false
+        if (claude) return
+        for (link in steps.links) assertTrue(link.searched.none { it })
+        for (link in web.links) assertTrue(link.searched.all { it })
+    }
+    private var claude = false
 
     private fun answer(op: String, more: String = "", notes: String = "", skills: String = "", then: String = "", note: String = "Working") =
         """{"skills":[$skills],"steps":[{"note":"$note","effect":"NONE","act":{"op":"$op"$more}}$then],"notes":"$notes"}"""
@@ -35,6 +42,7 @@ open class TwoLinesTest {
         inner class Link : ModelLink {
             override val lastReceived = 0L
             var closed = false
+            val searched = mutableListOf<Boolean>()
             private val waiting = ArrayDeque<String>()
             override fun connect() { links += this }
             override fun ping() = Unit
@@ -43,6 +51,7 @@ open class TwoLinesTest {
                 check(!closed)
                 val packet = checkNotNull(EngineJson.read(text, strict = true))
                 packets += packet
+                searched += packet["tools"] != null
                 val said = if (packet["generate"] == false) "" else answers.removeAt(0) ?: return
                 if (said.isNotEmpty()) waiting += """{"type":"response.output_text.delta","delta":${ScreenJson.quote(said)}}"""
                 if (said.isNotEmpty() && packet["tools"] != null) waiting.addFirst("""{"type":"response.web_search_call.in_progress"}""")
@@ -120,6 +129,7 @@ open class TwoLinesTest {
         }
         for (own in OpenAiProfile.entries) assertTrue(FasterPlanner.splits(own.id))
         steps.answers += home
+        claude = true
         val progress = Progress(true)
         runCatching { line(ClaudeProfile.OPUS).Request().ask(progress = progress) }
         assertFalse("nobody is asked about the web", "asked" in progress.told)
