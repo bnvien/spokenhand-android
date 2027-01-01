@@ -4378,7 +4378,6 @@ def main():
     parser.add_argument("--repairs", action="store_true", help="only what comes in between: a fold while sending, a second tap, a long chat, lent photos, a deleted message, a call, a text too long")
     parser.add_argument("--voice", action="store_true", help="only speaking up while the voice talks")
     parser.add_argument("--zoom", action="store_true", help="pinch a drawing with and without a panel")
-    parser.add_argument("--open-app", action="store_true", help="a disabled icon and a search page (build :lab:assembleDebugAndroidTest first)")
     parser.add_argument("--early", action="store_true", help="only an app that is opened while the owner is still speaking")
     parser.add_argument("--web", action="store_true", help="only pictures from the web")
     parser.add_argument("--files", action="store_true", help="only files on a message")
@@ -4408,7 +4407,7 @@ def main():
                        env=dict(os.environ, AIRHAND_CHAT_HEADERS=recordings))
         return
     # Without a part, everything runs. Parts can run on several labs at the same time.
-    only = [name for name in ("main", "page", "search", "typed", "repairs", "voice", "zoom", "open_app", "early", "web", "files", "setup", "models", "first", "name", "lists", "shop", "skills", "instructions", "map", "maps", "press", "stay", "several", "owner", "in_step", "goodbye") if getattr(args, name) not in (None, False)]
+    only = [name for name in ("main", "page", "search", "typed", "repairs", "voice", "zoom", "early", "web", "files", "setup", "models", "first", "name", "lists", "shop", "skills", "instructions", "map", "maps", "press", "stay", "several", "owner", "in_step", "goodbye") if getattr(args, name) not in (None, False)]
     PICTURES = args.pictures
     if PICTURES:
         PICTURES.mkdir(parents=True, exist_ok=True)
@@ -4443,15 +4442,6 @@ def main():
                 events = adb("logcat", "-d", "-v", "raw", "-s", "AirhandLabPage")
                 check(f"zoom {part}: scale decreased without a press", "scale=0." in events and "panel pressed" not in events, events)
                 check(f"zoom {part}: picture alone verified the change", result == "Changed same=true", result)
-        if args.open_app:
-            fixture = ROOT / "lab/build/outputs/apk/androidTest/debug/lab-debug-androidTest.apk"
-            if "Success" not in adb("install", "-r", str(fixture)):
-                raise SystemExit("Install the lab test APK")
-            home_screen()
-            result = answer("open-lab", "open-lab")
-            check("a search page is not offered as an app", "listed=false" in result, result)
-            check("a missing icon gives useful advice and leaves the page alone",
-                  "Check the name or look for its widget" in result and "launcher" in focus().lower(), result)
         if args.page:
             shell("input keyevent WAKEUP; wm dismiss-keyguard")
             looks()

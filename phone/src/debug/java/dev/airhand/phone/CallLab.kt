@@ -35,14 +35,6 @@ class CallLab : BroadcastReceiver() {
                 val after = (result as? Done.Changed)?.view
                 log("zoom-lab $words ${result.javaClass.simpleName} same=${after != null && ScreenReader.signature(before) == ScreenReader.signature(after)}")
             }
-            "open-lab" -> kotlin.concurrent.thread {
-                val hands = PhoneHands(checkNotNull(PhoneService.active), { true })
-                val name = "Lab Bluebell"
-                val listed = name in AgentWire.relevantApps("Open $name", hands.apps())
-                val result = hands.perform(Act.OpenApp(name), checkNotNull(hands.observe()))
-                val refusal = (result as? Done.Refused)?.takeIf { it.untouched }?.reason
-                log("open-lab $words listed=$listed $refusal")
-            }
             "arm" -> arm(phone)
             // After "|": what Live tells the owner as it hands the request over.
             "say" -> line?.owner(words.substringBefore('|'), handOff = true, words.substringAfter('|', ""))

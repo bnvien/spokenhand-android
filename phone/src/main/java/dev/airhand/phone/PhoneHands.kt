@@ -1626,7 +1626,7 @@ internal class PhoneHands(
                 val all = cachedLaunchers()
                 // Never resolve a disappeared or renamed launcher to a different, similar app at dispatch.
                 val entry = all.entries.singleOrNull { it.key.equals(act.name, true) }?.value
-                    ?: return Done.Refused("I can’t open an app by that name. Check the name or look for its widget.", untouched = true)
+                    ?: return Done.Refused("The app list changed. Choose the app again.", untouched = true)
                 // With several icons in one package, Android's event counts only when it names this very icon.
                 val check = LaunchCheck(act.name, entry.packageName, actStarted) { frontAt()?.takeIf { shown(entry.packageName) == act.name } }
                 opening = act.name to check

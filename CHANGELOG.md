@@ -5,7 +5,6 @@ Newest first.
 ## Unreleased
 
 - SpokenHand looks for room to zoom around controls and can confirm a zoom even when the words stay the same.
-- When SpokenHand can’t open an app by name, it suggests checking the name or looking for a widget.
 - For more than three items, SpokenHand announces the count while still naming everyone who receives something.
 
 ## 4.24.3 — December 31, 2026
