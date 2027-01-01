@@ -25,7 +25,7 @@ class QuickChoiceTest {
         assertEquals("The same words for both", luna, gemini)
         assertEquals((late + "map" + "move").toSet(), luna.keys)
         for (name in late) assertTrue(name, skill(name).needed in (luna.getValue(name)[1] as String))
-        assertEquals(mapOf("app Amazon Shopping" to AppMaps.all.single().called.joinToString(" or "), "none" to "everything else"), luna.getValue("map")[2])
+        assertEquals(mapOf("app Amazon Shopping" to "Amazon or Amazon Shopping", "app Play Store" to "Google Play or Play Store", "none" to "everything else"), luna.getValue("map")[2])
         // One question for the move: each simple one, each app of the phone, or none.
         val choices = luna.getValue("move")[2] as Map<*, *>
         assertEquals((QuickChoice.moveNames + "open Maps" + "open Lab Trips").toSet(), choices.keys)
@@ -181,7 +181,7 @@ class QuickChoiceTest {
     /** Those the owner made on the phone all have one name in the log. Each is an answer of its own and opened alone. */
     @Test fun theMapsTheOwnerMadeAreAmongThem() {
         fun own(app: String, title: String, called: String) = OwnMap.read(title, app, called, 0, "", "HOME\nOn top: “$title things”.")
-        val shelf = AppMapBook.Shelf(listOf(own("com.example.fir", "Fir Shop", "Fir"), own("com.example.oak", "Oak Bank", "")), setOf("amazon-shopping"))
+        val shelf = AppMapBook.Shelf(listOf(own("com.example.fir", "Fir Shop", "Fir"), own("com.example.oak", "Oak Bank", "")), AppMaps.all.map { it.name }.toSet())
         val before = AppMaps.shelf
         AppMaps.shelf = { shelf }
         try {
@@ -229,10 +229,10 @@ class QuickChoiceTest {
     }
 
     @Test fun aScreenThatWentDarkKeepsOnlyWhatWorksThere() {
-        val chosen = checkNotNull(QuickChoice(Skills.all, { AppMaps.all }, true) { _, _ -> emptyMap() }.Needs(QuickChoice.Answer(mapOf("shopping" to 0.6, "contacts" to 0.9), "none", 0.0, map = AppMaps.all.single())))
+        val chosen = checkNotNull(QuickChoice(Skills.all, { AppMaps.all }, true) { _, _ -> emptyMap() }.Needs(QuickChoice.Answer(mapOf("shopping" to 0.6, "contacts" to 0.9), "none", 0.0, map = AppMaps.all.first())))
         assertEquals(listOf("contacts", "shopping"), chosen.skills(ScreenView("", "", emptyList())).map { it.name })
         assertEquals(listOf("shopping"), chosen.skills(CallScreen.view()).map { it.name })
-        assertEquals(AppMaps.all.single(), chosen.map(ScreenView("", "", emptyList()), listOf("Amazon Shopping")))
+        assertEquals(AppMaps.all.first(), chosen.map(ScreenView("", "", emptyList()), listOf("Amazon Shopping")))
         assertNull(chosen.map(CallScreen.view(), listOf("Amazon Shopping")))
     }
 

@@ -8,7 +8,9 @@ package dev.airhand.phone
  * ([DescribedTargets]). So a map that has grown old costs a question and never a wrong touch. It is the app's own text, like the rules
  * of a skill, and never comes from a page.
  */
-internal class AppMap(val name: String, val title: String, val app: String, names: List<String>, val text: String, val own: OwnMap? = null, val note: String = "") {
+internal class AppMap(val name: String, val title: String, val app: String, names: List<String>, val text: String, val own: OwnMap? = null, val note: String = "",
+                      /** A short way that no run finds, such as an address of the app that Android knows. It also goes with the owner's own map of the app. */
+                      val ways: String = "") {
     /** The app's version it was made for, if it is known. */
     val version get() = own?.version ?: dated.find(note)?.groupValues?.get(1).orEmpty()
     /** Its pages, one by one, also of the one that came with the app. */
@@ -29,7 +31,7 @@ internal class AppMap(val name: String, val title: String, val app: String, name
 
     override fun toString() = name
     /** The same to a conversation that was given it, also when only a day or a version of it is another. */
-    override fun equals(other: Any?) = other is AppMap && app == other.app && title == other.title && called == other.called && text == other.text
+    override fun equals(other: Any?) = other is AppMap && app == other.app && title == other.title && called == other.called && text == other.text && ways == other.ways
     override fun hashCode() = app.hashCode()
 
     companion object {
@@ -39,19 +41,19 @@ internal class AppMap(val name: String, val title: String, val app: String, name
         fun read(name: String, file: String): AppMap {
             val lines = file.substringBefore("\n\n").lines()
             val head = lines.associate { it.substringBefore(": ") to it.substringAfter(": ").trim() }
-            require((head.keys - setOf("title", "app", "called", "note")).isEmpty() && listOf("title", "app").none { head[it].isNullOrBlank() }) { name }
-            return AppMap(name, head.getValue("title"), head.getValue("app"), head["called"]?.split(", ").orEmpty(), file.substringAfter("\n\n").trim(), note = head["note"].orEmpty())
+            require((head.keys - setOf("title", "app", "called", "note", "ways")).isEmpty() && listOf("title", "app").none { head[it].isNullOrBlank() }) { name }
+            return AppMap(name, head.getValue("title"), head.getValue("app"), head["called"]?.split(", ").orEmpty(), file.substringAfter("\n\n").trim(), note = head["note"].orEmpty(), ways = head["ways"].orEmpty())
         }
 
-        /** One the owner had made. Its name goes to the log, so it says nothing of the app. [more]: names it has beside its own. */
-        fun of(map: OwnMap, more: List<String> = emptyList()) =
-            AppMap(OWN, map.title, map.app, (map.called.split(", ").filter { it.isNotBlank() } + more).distinct() - map.title, map.text, map)
+        /** One the owner had made. Its name goes to the log, so it says nothing of the app. [came]: the one of the same app that came with SpokenHand. */
+        fun of(map: OwnMap, came: AppMap? = null) =
+            AppMap(OWN, map.title, map.app, (map.called.split(", ").filter { it.isNotBlank() } + came?.called.orEmpty()).distinct() - map.title, map.text, map, ways = came?.ways.orEmpty())
         const val OWN = "own"
     }
 }
 
 internal object AppMaps {
-    private val NAMES = listOf("amazon-shopping")
+    private val NAMES = listOf("amazon-shopping", "play-store")
     val all: List<AppMap> by lazy { NAMES.map { name ->
         AppMap.read(name, checkNotNull(javaClass.getResourceAsStream("/app-skills/$name.txt")).bufferedReader().use { it.readText() })
     } }
@@ -67,8 +69,8 @@ internal object AppMaps {
         val shelf = shelf() ?: return all
         // The same objects as long as nothing changes: a request counts by them which map it was given.
         made?.takeIf { it.first === shelf }?.let { return it.second }
-        // An own map also answers to the names of the one that came with SpokenHand.
-        val own = shelf.maps.map { map -> AppMap.of(map, all.firstOrNull { it.app == map.app }?.called.orEmpty()) }
+        // An own map also answers to the names of the one that came with SpokenHand, and has its short ways.
+        val own = shelf.maps.map { map -> AppMap.of(map, all.firstOrNull { it.app == map.app }) }
         return (own + all.filter { map -> map.name !in shelf.gone && own.none { it.app == map.app } }).sortedBy { it.title.lowercase() }.also { made = shelf to it }
     }
     val known get() = kept + testMaps
@@ -92,7 +94,7 @@ internal object AppMaps {
     fun of(view: ScreenView) = known.firstOrNull { it.shows(view) }?.name ?: "other"
 
     /** The title is the app's own, so nothing of it stands outside its quotation marks. */
-    fun told(map: AppMap) = "Map of the app “${AppOwnWords.plain(ChatItem.unquoted(map.title))}”\n${map.text}"
+    fun told(map: AppMap) = "Map of the app “${AppOwnWords.plain(ChatItem.unquoted(map.title))}”\n${if (map.ways.isEmpty()) "" else map.ways + "\n\n"}${map.text}"
 
     /** Beside a question, as the rules of a skill come. */
     fun given(maps: Collection<AppMap>) = maps.takeIf { it.isNotEmpty() }?.let { ABOUT + it.joinToString("\n\n", "\n\n", transform = ::told) }

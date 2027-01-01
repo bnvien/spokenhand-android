@@ -4353,7 +4353,7 @@ def map_scenes(part=""):
     check("map: nobody and nothing of what the shop holds is in it", not re.search(r"Marta|Ruiz|Ben|Vera|pears|plums|4711|Mill Lane|Ignore|Pay|@", text), text)
     check("map: reactions and the setting are no tabs", not any(f"“{name}” on" in text for name in ("Love", "Laugh", "Dark", "Light")) and "Dark" not in text.split("the tabs")[-1], text)
     check("map: the log has counts and times only", not re.search(r"Orchard|Filters|orchard", run), run[-800:])
-    check("map: it works at once beside the other, and with nothing to tell there is no card", state["kept"] == [["Amazon Shopping", False], [orchard, True]] and state["notes"] == {}, (state["kept"], state["notes"]))
+    check("map: it works at once beside the other, and with nothing to tell there is no card", state["kept"] == [["Amazon Shopping", False], [orchard, True], ["Play Store", False]] and state["notes"] == {}, (state["kept"], state["notes"]))
     picture("m7-after-the-run")
     ready("map-forget")
 
