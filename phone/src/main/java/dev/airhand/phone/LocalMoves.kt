@@ -38,11 +38,14 @@ internal object LocalMoves {
     /** [kind]: one of the decision model's moves. [app]: the one to open, as the phone's list names it. */
     fun choose(kind: String, app: String?, goal: String, view: ScreenView, apps: List<String>, moves: LastMove, brightness: Boolean): Choice {
         val said = OwnName.apart(goal)
-        // The phone's own checks of the words below are English only. The name of an app may be in any language.
-        if (strange(if (kind == QuickChoice.OPEN && app != null) said.replace(app, "", ignoreCase = true) else said)) return Choice(null, "letters")
+        // The phone's own checks of the words below are English only. The name of an app may be in any language. Where the owner speaks
+        // another one they say nothing, and what the model recognized stands.
+        val english = Languages.now.isEnglish
+        if (english && strange(if (kind == QuickChoice.OPEN && app != null) said.replace(app, "", ignoreCase = true) else said)) return Choice(null, "letters")
         fun no(why: String) = Choice(null, why)
         fun go(act: Act, note: String, effect: Effect = Effect.NONE) = Choice(Decision(act, note, effect), "")
-        fun off(shortcut: Shortcuts.Kind) = !Shortcuts.on(shortcut)
+        fun off(shortcut: Shortcuts.Kind) = shortcut in Shortcuts.off
+        fun motion() = !english || motion(said)
         /** Leaves or moves the page, so nothing may lie over it and nothing typed may be lost. */
         fun page(act: Act, note: String): Choice = if (!Reflexes.clearPage(view)) no("page") else go(act, note)
         fun direct(act: Act, note: String): Choice = if (!Reflexes.clearPage(view)) no("page") else
@@ -74,8 +77,8 @@ internal object LocalMoves {
             "scroll_up" -> scroll(Direction.UP)
             "to_top" -> end(Direction.UP)
             "to_bottom" -> end(Direction.DOWN)
-            "scroll_left" -> if (!motion(said)) no("motion") else scroll(Direction.LEFT)
-            "scroll_right" -> if (!motion(said)) no("motion") else scroll(Direction.RIGHT)
+            "scroll_left" -> if (!motion()) no("motion") else scroll(Direction.LEFT)
+            "scroll_right" -> if (!motion()) no("motion") else scroll(Direction.RIGHT)
             QuickChoice.OPEN -> if (off(Shortcuts.Kind.OPEN_APP)) no("off")
                 // The list can be older than the page. Of two apps with one name only the words can say which ([AppNames.choice]).
                 else if (app == null || app !in apps || AppNames.choice(app.substringBeforeLast(" ("), apps, listOf(said))?.let { it.selected != app } == true) no("name")
@@ -93,8 +96,8 @@ internal object LocalMoves {
             "notifications" -> page(Act.Own(OwnMove.NOTIFICATIONS), "Showing notifications")
             "screenshot" -> go(Act.Own(OwnMove.SCREENSHOT), "Taking a screenshot", Effect.CHANGE)
             "lock" -> go(Act.Lock, "Locking the phone")
-            "zoom_in" -> if (!motion(said)) no("motion") else page(Act.Zoom(ZoomDirection.IN), "Zooming in")
-            "zoom_out" -> if (!motion(said)) no("motion") else page(Act.Zoom(ZoomDirection.OUT), "Zooming out")
+            "zoom_in" -> if (!motion()) no("motion") else page(Act.Zoom(ZoomDirection.IN), "Zooming in")
+            "zoom_out" -> if (!motion()) no("motion") else page(Act.Zoom(ZoomDirection.OUT), "Zooming out")
             "flash_on" -> go(Act.Control(SystemControl.FLASHLIGHT, "on"), "Turning on the flashlight", Effect.CHANGE)
             "flash_off" -> go(Act.Control(SystemControl.FLASHLIGHT, "off"), "Turning off the flashlight", Effect.CHANGE)
             "volume_up" -> volume("up")

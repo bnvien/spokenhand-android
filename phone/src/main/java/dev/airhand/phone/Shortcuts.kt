@@ -57,7 +57,9 @@ internal object Shortcuts {
         }.getOrDefault(emptyList())
     }
 
-    fun on(kind: Kind) = kind !in off
+    /** Whether the fixed words of [kind] run by themselves. They are English: in another language the decision model recognizes the same wishes,
+     * and a switch in Setup holds for those too ([off]). The owner's own phrases work in every language. */
+    fun on(kind: Kind) = kind !in off && Languages.now.isEnglish
 
     fun set(kind: Kind, enabled: Boolean) {
         off = if (enabled) off - kind else off + kind
