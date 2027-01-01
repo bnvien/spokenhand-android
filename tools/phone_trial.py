@@ -58,29 +58,25 @@ def clean():
 
 
 def address_constants(lines):
-    """D8 interns equal strings. Check *every use*, even if Airhand shares the library literal."""
-    # The app must not open a loopback connection.
-    # ML Kit speech 1.0.0-beta1 and Guava 31.0.1 each parse this IPv4 constant
-    # once in static initialization. Keep every other location forbidden.
-    expected = {b"com.google.android.gms.internal.mlkit_genai_speech.zzfp.<clinit>:()V",
-                b"com.google.common.net.InetAddresses.<clinit>:()V"}
+    """D8 interns equal strings. Check *every use* of the address."""
+    # One use is expected, once: the address at which the app itself listens for the browser's answer when the owner signs in to ChatGPT.
+    # Nothing is sent there, and no API key comes near it. Any other place, any other address and any second use is refused.
+    expected = {b"dev.airhand.phone.ChatGptSignIn.<init>"}
     method = None
     for line in lines:
         if b"|[" in line:
-            method = line.rsplit(b"] ", 1)[-1].strip()
+            method = line.rsplit(b"] ", 1)[-1].strip().partition(b":")[0]
         elif b"Class descriptor" in line:
             method = None
         if b"127.0.0.1" in line:
             if method not in expected or not re.search(
-                    rb'\|[a-f0-9]+: const-string(?:/jumbo)? v\d+, "127\.0\.0\.1" // string@[a-f0-9]+\s*$', line):
+                    rb'\|[a-f0-9]+: const-string(?:/jumbo)? v\d+, "http://127\.0\.0\.1:" // string@[a-f0-9]+\s*$', line):
                 return False
             expected.remove(method)
     return not expected
 
 
 def check_loopback(data):
-    # ML Kit speech beta1 and its Guava dependency parse a numeric address in
-    # two static initializers. No URL, other class or extra use is allowed.
     if b"127.0.0.1" not in data:
         return
     sdk = Path(os.environ.get("ANDROID_HOME", Path.home() / "Library/Android/sdk"))
