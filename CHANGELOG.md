@@ -2,7 +2,7 @@
 
 Newest first.
 
-## Unreleased
+## 4.27.3 — January 1, 2027
 
 "Swipe left" and "swipe right" turn the page at once in apps that report a page and its feed as two lists of the same size.
 
