@@ -4,7 +4,8 @@ Newest first.
 
 ## Unreleased
 
-When you ask for a quick fact, SpokenHand can now say the answer as soon as it finds a source.
+- When you ask for a quick fact, SpokenHand can now say the answer as soon as it finds a source.
+- During a call, the voice can start giving you Sol’s summary while the rest of the answer is still coming in.
 
 ## 4.25.0 — December 31, 2026
 

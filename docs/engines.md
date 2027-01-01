@@ -14,7 +14,7 @@ The planner comes from OpenAI or Anthropic; hearing is Android's own on-device r
 
 ## How long a lookup can take
 
-The planner chooses a search budget and who should use the result in one `Research` step. With `answer=true`, a supported answer goes straight to the voice or chat. With `answer=false`, the findings come back to the planner for another step, a choice or a final goodbye. A failed search, an empty answer or a web result without citations also goes back while there is time. A calculation can stand on its own.
+The planner chooses a search budget and who should use the result in one `Research` step. With `answer=true`, a supported answer goes straight to the voice or chat. With `answer=false`, the findings come back to the planner for another step, a choice or a final goodbye. A failed search, an empty answer or a web result without citations also goes back while there is time. A calculation can stand on its own. Once the voice has started a summary, it gives only any remaining warning about a partial answer, missing sources or a failure. The planner does not answer again.
 
 The planner asks for one search for a quick fact, up to three for standard research and up to six for thorough research. It chooses thorough research when asked or when a mistake could be costly. The researcher gets the limit in words. A key also sends the provider’s tool limit. A ChatGPT subscription leaves that parameter out, so the model can go over the limit. A usable answer still counts.
 
@@ -36,7 +36,7 @@ A quick lookup can be silent until it ends. Its deadline stays below the call’
 ## Add a researcher or a helper
 
 1. Add a `SearchModel` with its title, prices, speeds and the room a question gets, and put it in the list of its `Job`. An OpenAI model needs nothing else.
-2. Another company as the researcher needs its request and a reader that puts its answer into the form of OpenAI's, as `ClaudeSearch.kt` does, and its address and key in `OpenAI.Company`. Limits, sources, the spoken first line, holds and the second try after a lost connection are shared. Then run the prepared answers: `am instrument -w -r -e case researchers` with `ResearcherProbe`.
+2. Another company as the researcher needs its request and a reader that puts its answer into the form of OpenAI's, as `ClaudeSearch.kt` does, and its address and key in `OpenAI.Company`. Limits, sources, holds and the second try after a lost connection are shared. During a call, Sol can send a short first line to the voice as soon as a newline arrives in a final assistant message marked `final_answer`. Claude waits for the full answer. Then run the prepared answers: `am instrument -w -r -e case researchers` with `ResearcherProbe`.
 
 ## Add a provider
 

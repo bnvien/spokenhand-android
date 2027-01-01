@@ -173,7 +173,9 @@ internal class LiveVoiceAgent(
     }
     private var clippedAudio = false
     private var ownerMayStart: Long? = null
-    private val updates: TaskUpdates = TaskUpdates(clockMs, later, current = { task }, busy = ::voiceTaken,
+    /** Set only when the summary went to Live. The task stays open for cancellation and the full answer. */
+    private var earlySummary: String? = null
+    private val updates: TaskUpdates = TaskUpdates(clockMs, later, current = { task.takeIf { earlySummary == null } }, busy = ::voiceTaken,
         drop = { if (asked?.reason == STEP) gate(true, "step_over") }) { line ->
         val id = task ?: return@TaskUpdates
         if (updates.level == UpdateLevel.QUIET) reportProgress(id, VoiceProgress.message(null, LiveVoiceWire::fits), "check_in")
@@ -440,12 +442,27 @@ internal class LiveVoiceAgent(
     private fun answer(id: String, outcome: VoiceOutcome, opening: Boolean = false) {
         if (id != replacedTask) questionAsked(outcome)
         if (notLives(id)) return decision("Live outcome unsaid reason=no_hand_off")
+        val early = earlySummary
+        if (early != null && outcome.fullAnswer != null && outcome.text.endsWith(early)) {
+            // The provider can report missing citations or a partial answer only at the end.
+            val caveat = outcome.text.removePrefix(VoiceOutcome.DONE).removeSuffix(early).trim()
+            if (caveat.isNotEmpty()) {
+                beginAnswer(opening)
+                update(id, caveat, spoken = true, result = true)
+            }
+            ResearchSpeech.details(outcome.fullAnswer) { update(id, it, false) }
+            return
+        }
+        beginAnswer(opening)
+        ResearchSpeech.live(placed(outcome)) { content, spoken -> update(id, content, spoken, result = spoken) }
+    }
+
+    private fun beginAnswer(opening: Boolean) {
         spokenTaskUpdate("outcome", outcome = true)
         overlapped = opening
         unheard = !muted()
         unheardSince = clockMs().takeIf { unheard }
         toldResultAt = clockMs()
-        ResearchSpeech.live(placed(outcome)) { content, spoken -> update(id, content, spoken, result = spoken) }
     }
 
     /** With the page it was found on, so that Live names what it is about. A question, a failure and the last words of a call stay as they are. */
@@ -1449,10 +1466,22 @@ internal class LiveVoiceAgent(
         rest()
     }
 
+    override fun firstLine(line: String): Boolean {
+        val id = task ?: return false
+        if (earlySummary != null || !screenOn || !ready || id == replacedTask || notLives(id) || voiceTaken(true) ||
+            announcing != null || asked?.let { clockMs() - it.at < TaskUpdates.ANSWER_MS } == true) return false
+        val note = ResearchSpeech.gist(line)
+        if (!LiveVoiceWire.fits(note)) return false
+        earlySummary = line
+        beginAnswer(opening = false)
+        update(id, note, true)
+        return true
+    }
+
     override fun sourceChange(note: String) {
         val id = task ?: return
         // Above Quiet the same move arrives as a step, at that level's times.
-        if (!stopped && updates.level == UpdateLevel.QUIET)
+        if (!stopped && earlySummary == null && updates.level == UpdateLevel.QUIET)
             reportProgress(id, VoiceProgress.message(note, LiveVoiceWire::fits), "source_change")
     }
 
@@ -1626,6 +1655,7 @@ internal class LiveVoiceAgent(
         else cancelTask()
         if (stopped) return
         task = id
+        earlySummary = null
         stoppedTask = null
         ending = null
         letFinish("task")

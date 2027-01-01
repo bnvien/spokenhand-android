@@ -475,6 +475,9 @@ internal class AgentLoop(
     private var locking = false
     /** A question to a researcher is out. It needs no screen. */
     private var researching = false
+    /** A direct answer only. Recheck the same request and speech boundary on the voice thread. */
+    @Volatile var directAnswer: PhoneResearch.FirstLine? = null
+        private set
     /** The request as it is asked about anew because the screen went away, not because of new words. */
     private var relook: Request? = null
     private var refusals = 0
@@ -1212,18 +1215,26 @@ internal class AgentLoop(
                 }
             }
             onLookup(batch.note)
+            val early = if (batch.act.answer && batch.act.detailed) PhoneResearch.FirstLine(::current) else null
             val status = try {
                 synchronized(this) { if (request !== active) return Again(view); researching = true }
-                research.lookup(batch.act, decisions, permit, picture, ::current)
+                directAnswer = early
+                research.lookup(batch.act, decisions, permit, picture, early, ::current)
             } catch (_: ResearchPicture.Unavailable) {
                 if (!permit.active()) return End(stopped())
                 if (!current()) return Again(view)
+                if (early?.sent != null) return End(end(AgentState.UNVERIFIED, ResearchPicture.UNAVAILABLE))
                 refusePicture(ResearchPicture.UNAVAILABLE)
                 return Again(look() ?: return End(unavailable()))
-            } finally { synchronized(this) { researching = false }; onSay(TaskStep.Ended) }
+            } finally {
+                directAnswer = null
+                synchronized(this) { researching = false }
+                onSay(TaskStep.Ended)
+            }
             if (!permit.active()) return End(stopped())
             if (!current()) return Again(view)
             if (!research.hasAnswer) {
+                if (early?.sent != null) return End(end(AgentState.UNVERIFIED, status))
                 if (batch.act is Act.FindPictures) savedPhoto = research.sheet()
                 history += Turn(batch, status)
                 keep(batch)

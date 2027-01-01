@@ -12,6 +12,19 @@ internal class PhoneResearch(
     /** Each excerpt as it is kept, for the record of what this request found. */
     private val onKept: (String) -> Unit = {}
 ) {
+    /** An offer on the voice thread must either finish before lookup returns or arrive too late. */
+    class FirstLine(private val current: () -> Boolean) {
+        private var closed = false
+        var sent: String? = null
+            private set
+
+        @Synchronized fun offer(line: String, speak: (String) -> Boolean) {
+            if (!closed && sent == null && current() && speak(line)) sent = line
+        }
+
+        @Synchronized fun close() { closed = true }
+    }
+
     data class Selection(val mode: String, val source: String, val refs: List<Int>)
     private data class Page(val label: String, val quote: String, val order: Int, val selection: String? = null,
                             val citations: List<java.net.URI> = emptyList(), val inline: Boolean = true)
@@ -215,7 +228,7 @@ internal class PhoneResearch(
     @Volatile private var searching: AccessWindow? = null
     fun cancelSearch() = searching?.close()
     fun lookup(step: Act.Lookup, used: Int, permit: AccessWindow,
-               picture: ResearchPicture.Attachment? = null, current: () -> Boolean): String {
+               picture: ResearchPicture.Attachment? = null, early: FirstLine? = null, current: () -> Boolean): String {
         val lookup = checkNotNull(search)
         check(collecting && used in 1..limit)
         invalidateAnswer()
@@ -240,6 +253,7 @@ internal class PhoneResearch(
             if (pictures && (!permit.active() || !current())) { finds--; tries--; return "Web search cancelled." }
             return if (pictures) "The search for pictures failed. $NO_PICTURE" else "Research failed. No web evidence saved."
         } finally {
+            early?.close()
             searching = null
             permit.unbind()
             scope.close()
@@ -258,6 +272,14 @@ internal class PhoneResearch(
             return "${found.size} pictures were found. They are numbered in the attached picture. ShowPictures puts those that clearly fit in the chat, here at most $wanted. If none does: $NO_PICTURE"
         }
         if (result == null) return "Research returned no usable answer."
+        // Even a retry with a different first line must not speak a second summary.
+        val sent = early?.sent
+        if (sent != null && result.draft != null) {
+            val prefix = DeepResearcher.caveat(result.draft.partial, result.searched && !result.cited)
+            direct = result.copy(draft = result.draft.copy(summary = prefix + sent))
+            wholeAnswer = result.draft.answer
+            return "Answer ready."
+        }
         val shown = ChatText.of(result.text)
         if (!LightResearcher.hasWords(shown)) return "Research returned no usable answer."
         val draft = result.draft

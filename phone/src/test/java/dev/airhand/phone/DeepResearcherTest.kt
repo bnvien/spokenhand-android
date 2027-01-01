@@ -111,7 +111,7 @@ class DeepResearcherTest {
     }
 
     @Test fun actualStreamProgressKeepsTheVoiceTaskAliveWithoutLeakingContent() {
-        val stream = DeepResearcher.Stream(engine, { now }, updates::add)
+        val stream = DeepResearcher.Stream(engine, { now }, progress = updates::add)
         fun tool(i: Int) = stream.event(mapOf("type" to "response.output_item.done", "item" to
             mapOf("id" to i, "type" to "shell_call", "status" to "completed", "output" to "Private")))
         assertTrue(engine.progressIntervalMs in 1 until STUCK_MS)
@@ -124,6 +124,58 @@ class DeepResearcherTest {
         now += engine.progressIntervalMs
         tool(4)
         assertEquals(listOf(engine.progress, engine.progress), updates)
+    }
+
+    @Test fun onlyAnExplicitFinalSolAssistantLineCanReachTheVoiceBeforeCompletion() {
+        val offered = mutableListOf<String>()
+        fun stream(engine: SearchEngine = step.engine) = DeepResearcher.Stream(engine, firstLine = offered::add)
+        fun DeepResearcher.Stream.start(id: String, phase: String?, role: String = "assistant", type: String = "message") =
+            event(mapOf("type" to "response.output_item.added", "item" to
+                mapOf("id" to id, "type" to type, "role" to role, "phase" to phase)))
+        fun DeepResearcher.Stream.more(id: String, text: String) =
+            event(mapOf("type" to "response.output_text.delta", "item_id" to id, "delta" to text))
+        for (phase in listOf("commentary", "other", null)) stream().apply { start("c", phase); more("c", "Aside.\n") }
+        stream().apply { start("r", "final_answer", type = "reasoning"); more("r", "Thinking.\n") }
+        stream().apply { start("u", "final_answer", "user"); more("u", "Owner.\n") }
+        stream(engine.copy(model = SearchModel.OPUS)).apply { start("a", "final_answer"); more("a", "Later.\n") }
+        for (invalid in listOf("", " ", "?", "x".repeat(320), "tel:12345", "雪".repeat(107), "A\u200Bword", "https://a.test", "Visit b.test.",
+                "WWW.example.org", "See [the page](https://example.org)", "name@example.org"))
+            stream().apply { start("a", "final_answer"); more("a", "$invalid\n"); more("a", "Never take the second line.\n") }
+        assertTrue(offered.toString(), offered.isEmpty())
+        for (slot in listOf(KeySlot.OPENAI, KeySlot.CHATGPT)) {
+            offered.clear()
+            stream(engine.copy(model = SearchModel.SOL.copy(slot = slot))).apply {
+                start("c", "commentary")
+                more("c", "Aside.\n")
+                start("a", "final_answer")
+                more("a", " The taller")
+                more("c", " wrong.\n")
+                assertTrue(offered.isEmpty())
+                more("a", " tree. \nFirst paragraph")
+                assertEquals(listOf("The taller tree."), offered)
+                more("a", "\nMore text.")
+                assertEquals("Partial answer. First paragraph\nMore text.", timeout()!!.draft!!.answer)
+                assertNull(parse(mapOf("status" to "failed")))
+                assertEquals(listOf("The taller tree."), offered)
+            }
+        }
+    }
+
+    @Test fun theVoiceGetsTheLineBeforeTheTerminalEventEvenIfTheStreamThenFails() {
+        val events = """
+            data: {"type":"response.output_item.added","item":{"type":"message","role":"assistant","phase":"final_answer","id":"a"}}
+
+            data: {"type":"response.output_text.delta","item_id":"a","delta":"Blue.\nThe long answer"}
+
+            data: {"type":"response.failed","response":{"status":"failed"}}
+        """.trimIndent() + "\n\n"
+        for (subscription in listOf(false, true)) {
+            val order = mutableListOf<String>()
+            val reader = DeepResearcher.Stream(engine, firstLine = { order += it })
+            ResponseStream.read(events.byteInputStream(), parts = subscription, deepResearcher = reader,
+                onTerminal = { order += "failed" }) { fail("Research must never preview planner actions") }
+            assertEquals(listOf("Blue.", "failed"), order)
+        }
     }
 
     @Test fun onlyFinalTextAndSuccessfulCalculationsSurviveTimeout() {
@@ -321,7 +373,12 @@ class DeepResearcherTest {
         var disconnected = false
         task = loop(search = {
             it.bind { disconnected = true }
+            val early = checkNotNull(task.directAnswer)
+            val offered = mutableListOf<String>()
+            early.offer("Before") { offered.add(it); false }
             assertTrue(task.update("New request"))
+            early.offer("After", offered::add)
+            assertEquals(listOf("Before"), offered)
             assertTrue(disconnected)
             draft
         })

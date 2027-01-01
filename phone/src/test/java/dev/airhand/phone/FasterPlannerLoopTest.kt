@@ -813,6 +813,70 @@ class FasterPlannerLoopTest {
         assertTrue("failed" in planner.histories[1].last().result)
     }
 
+    @Test fun onlyDirectStandardAndThoroughLookupsOfferAnEarlyLine() {
+        for (kind in ResearchKind.entries) for (direct in listOf(false, true)) {
+            lateinit var task: AgentLoop
+            val planner = Planner(lookup(kind, direct), answer(finish("Blue.", "x")))
+            val seen = mutableListOf<Boolean>()
+            task = AgentLoop(planner, Lab(), AccessWindow.agent({ time }) { true }, research = PhoneResearch(search = { step, _, _ ->
+                seen += task.directAnswer != null
+                fact.copy(draft = if (step.detailed) DeepResearcherDraft("Blue.", "Long", false) else null)
+            }))
+            task.start("Compare them", "run")
+            assertEquals(listOf(direct && kind != ResearchKind.QUICK), seen)
+            assertNull(task.directAnswer)
+        }
+    }
+
+    @Test fun onceTheVoiceTakesALineOnlyTheDetailsOrFailureCanFollow() {
+        for (kind in listOf(ResearchKind.STANDARD, ResearchKind.THOROUGH)) for (sent in listOf(false, true))
+            for (end in listOf("cited", "uncited", "partial", "partial uncited", "failed", "empty", "lost picture", "stop", "new")) {
+                val case = "$kind sent=$sent $end"
+                val planner = Planner(lookup(kind, true), answer(finish("Next request.", "x")))
+                lateinit var task: AgentLoop
+                lateinit var line: PhoneResearch.FirstLine
+                val heard = mutableListOf<String>()
+                val partial = "partial" in end
+                val missing = "uncited" in end
+                val prefix = (if (partial) "Partial answer. " else "") + (if (missing) "No web citations. " else "")
+                val book = PhoneResearch(search = { _, _, _ ->
+                    line = checkNotNull(task.directAnswer)
+                    line.offer("First.") { sent && heard.add(it) }
+                    when (end) {
+                        "failed" -> throw java.io.IOException()
+                        "empty" -> return@PhoneResearch null
+                        "lost picture" -> throw ResearchPicture.Unavailable()
+                        "stop" -> task.stop()
+                        "new" -> assertTrue(task.liveFollowUp("Look up something else instead"))
+                    }
+                    // A retry can start with different words. A late callback can also outlive this lookup.
+                    if (sent) line.offer("Retry.", heard::add)
+                    fact.copy(text = prefix + "Details.", links = if (missing) emptyMap() else fact.links,
+                        draft = DeepResearcherDraft(prefix + "Retry.", prefix + "Details.", partial))
+                })
+                task = AgentLoop(planner, Lab(), AccessWindow.agent({ time }) { true }, research = book,
+                    liveRouter = LiveFollowUp { _, _, _ -> LiveFollowUp.Intent.CORRECT })
+                val result = task.start("Compare them", "run")
+                line.offer("Too late.", heard::add)
+                assertEquals(case, if (sent) listOf("First.") else emptyList(), heard)
+                val failed = end == "failed" || end == "empty" || end == "lost picture"
+                val again = end == "new" || !sent && (missing || failed)
+                assertEquals(case, if (again) 2 else 1, planner.asked.size)
+                when {
+                    end == "stop" -> assertEquals(case, AgentState.STOPPED, result.state)
+                    again -> assertEquals(case, "Next request.", result.spoken)
+                    failed -> assertEquals(case, AgentState.UNVERIFIED, result.state)
+                    else -> {
+                        assertEquals(case, prefix + if (sent) "First." else "Retry.", result.spoken)
+                        assertEquals(case, prefix + "Details.", result.fullAnswer)
+                        assertEquals(case, result.fullAnswer, task.releasedResearch?.card?.text)
+                        continue
+                    }
+                }
+                assertNull(case, result.fullAnswer)
+            }
+    }
+
     @Test fun theDeepAnswerIsSpokenOrComesBackAsFindings() {
         val found = WebEvidence("Long", fact.links, draft = DeepResearcherDraft("The first one.", "The first one, because.", false))
         val direct = Planner(answer(deep(true)))

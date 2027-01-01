@@ -165,9 +165,9 @@ internal class PhoneApp : Application() {
 
     /** One question to a researcher. Of a search for pictures, what it found is loaded too. */
     internal fun lookUp(step: Act.Lookup, permit: AccessWindow, progress: (String) -> Unit, picture: ResearchPicture.Attachment?,
-                        conversation: String?): WebEvidence? {
+                        conversation: String?, firstLine: ((String) -> Unit)? = null): WebEvidence? {
         val test = PhoneService.testSearch
-        val found = if (test != null) test(step, permit, picture) else model.search(step, permit, progress, picture, conversation)
+        val found = if (test != null) test(step, permit, picture) else model.search(step, permit, progress, picture, conversation, firstLine)
         return if (step !is Act.FindPictures || found == null) found else found.copy(album = webPictures.album(found.pictures, found.pages, permit))
     }
     /** Closes remembered conversations when the phone locks. Its own thread: the summary worker can be in a long call. */
