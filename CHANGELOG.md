@@ -2,7 +2,7 @@
 
 Newest first.
 
-## Unreleased
+## 4.24.1 — December 31, 2026
 
 - Setup now tells you that OpenAI can get saved Memory details before a call.
 - The listener for a spoken "Stop" was trained again, with other voices.
