@@ -2366,7 +2366,8 @@ internal class FasterPlannerProbe(private val host: Instrumentation, private val
             until(5_000) { far.questions.size == 1 }
             shell("input keyevent KEYCODE_SLEEP")
             Thread.sleep(1_500)
-            expect("the line closed", far.open == 0)
+            // The one for the web was not in use. It holds the rules alone and rests until its time is over.
+            expect("the line that was asked closed", far.lines.none { !it.closed })
             val count = far.sent.size
             onUi { runCatching { quiet.host.spoken() } }
             Thread.sleep(1_000)
