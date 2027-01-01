@@ -8,6 +8,7 @@ Newest first.
 - Scrolling up or down works at once in apps that report a page and its feed as two lists of the same size.
 - "Check for app updates" takes fewer steps: SpokenHand opens the right page of the Play Store directly and has it look for updates again, so the answer isn't hours old. This also works if you had your own map made of the Play Store; your map stays as it is.
 - If you say more while SpokenHand is reading a page, it keeps what it has read and goes on from there.
+- In a call you can think for up to eight seconds in the middle of a sentence, and SpokenHand still hears it as one request.
 - "Zoom out again" and "a bit more" after a zoom work at once, as they do after a scroll.
 - SpokenHand now uses the map of an app from the start when your request can only be done there, even if you don't name the app.
 

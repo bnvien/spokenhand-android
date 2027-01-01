@@ -276,6 +276,10 @@ internal class LiveVoiceTurns(
         cancel()
     }
 
+    /** How long the owner may think in the middle of a sentence. Longer than five seconds only while nobody has answered or acted since. */
+    private fun pause(caption: Caption) = if (pending == null && replyStarted <= caption.start && caption.fired == null && quickCaption == null &&
+        !caption.control && !closes(caption)) PAUSE_MS else MAX_AGE_MS
+
     fun words(piece: LiveVoiceWire.Words, busy: Boolean) {
         if (piece.delta.isEmpty()) return
         val blank = piece.owner && piece.delta.isBlank()
@@ -304,6 +308,7 @@ internal class LiveVoiceTurns(
             // Live can send a piece without a word long after the last one, and hand the request over only then. As a caption of its
             // own it would stand in the place of the words. How old those are still counts from their own end.
             if (blank) return
+            val most = caption?.takeIf { event.owner }?.let(::pause) ?: MAX_AGE_MS
             caption?.finish()
             // Join genuine pauses, but never append a missed hand-off to a
             // request after a long gap or an intervening assistant response.
@@ -316,7 +321,7 @@ internal class LiveVoiceTurns(
                 replyStarted = maxOf(replyStarted, event.start.toLong())
                 earlier.clear()
             } else if (caption != null) {
-                if (caption.control || caption.overlap || event.start - caption.end > MAX_AGE_MS || answered) {
+                if (caption.control || caption.overlap || event.start - caption.end > most || answered) {
                     earlier.clear()
                     quickCaption = null
                 } else if (caption.text.isNotBlank()) {
@@ -328,7 +333,7 @@ internal class LiveVoiceTurns(
             }
             // A reply that starts inside the owner's turn clears [earlier], but does not split what was said.
             val lead = caption?.takeIf { event.owner && !it.overlap && !it.control &&
-                event.start - it.end <= if (answered) GAP_MS else MAX_AGE_MS.toLong() }
+                event.start - it.end <= if (answered) GAP_MS else most.toLong() }
                 ?.let { "${it.lead} ${it.rest.trim()}".trim().take(MAX_REQUEST) }.orEmpty()
             caption = Caption(event.start, if (overlap) overlapping else if (event.owner) heard else said)
             caption.continuation = earlier.isNotEmpty()
@@ -656,6 +661,7 @@ internal class LiveVoiceTurns(
         )
         private val followUp = Regex("""(?:^|\b)(?:again|one more|once more|another|same|instead|meant|that one|the other|keep going|more)\b|^(?:no|nope|actually|and|also|not|then|don t|dont|do not|but|just)\b""")
         private const val MAX_AGE_MS = 5_000
+        private const val PAUSE_MS = 8_000
         /** Live can begin its sign-off over the end of the owner's goodbye. */
         private const val REPLY_OVERLAP_MS = 600
         /** How long a Shortcut's words must hold still before it runs. */
