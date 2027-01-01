@@ -37,9 +37,9 @@ https://github.com/user-attachments/assets/d7660767-d382-4bb2-b17a-361540ba6d5a
 
 </div>
 
-<p align="center"><b>First, who does what.</b> The SpokenHand app on your phone has the ears, the eyes and the hands. The thinking is done by four AI models online. They never touch your phone: they only tell the app what to do next.</p>
+<p align="center"><b>First, who does what.</b> The SpokenHand app on your phone has the ears, the eyes and the hands. The thinking is done by three AI models online. They never touch your phone: they only tell the app what to do next.</p>
 
-<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/how-dark.svg"><img src="docs/media/how-light.svg" width="800" alt="You talk with the SpokenHand app on your phone. It shares parts of your request with AI models online. The diagram shows the four main jobs: voice, planning, research and quick moves. It gets answers and next steps back, and taps and types in your apps."></picture></p>
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/how-dark.svg"><img src="docs/media/how-light.svg" width="800" alt="You talk with the SpokenHand app on your phone. It shares parts of your request with AI models online. The diagram shows the three main jobs: voice, planning with web search, and quick moves. It gets answers and next steps back, and taps and types in your apps."></picture></p>
 
 <p align="center">Together, they solve five problems that voice assistants and AI agents usually have:</p>
 
@@ -109,15 +109,15 @@ https://github.com/user-attachments/assets/d7660767-d382-4bb2-b17a-361540ba6d5a
 
 </div>
 
-<p align="center">You pick the models for these four main jobs in Setup. The stars mark our picks for speed. An OpenAI helper also finds pictures, sums up long conversations and sorts out what you add while a task runs.</p>
+<p align="center">You pick the models for these three main jobs in Setup. The stars mark our picks for speed. An OpenAI helper also finds pictures, sums up long conversations and sorts out what you add while a task runs.</p>
 
-<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/models-dark.svg"><img src="docs/media/models-light.svg" width="830" alt="Voice model: GPT Live 1.2, the only one so far. Planner model: GPT-6.2 Sol (our pick, at Ultrafast), GPT-6.3 Astra, Claude Opus 5.6 or Claude Sonnet 5.6. Researcher model: GPT-6.2 Sol (our pick, at Ultrafast) or Claude Opus 5.6. Quick model: Gemini Decision 2 (our pick) or the OpenAI Decisions API."></picture></p>
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/models-dark.svg"><img src="docs/media/models-light.svg" width="620" alt="Voice model: GPT Live 1.2, the only one so far. Planner model: GPT-6.2 Sol (our pick, at Ultrafast), GPT-6.3 Astra, Claude Opus 5.6 or Claude Sonnet 5.6. Quick model: Gemini Decision 2 (our pick) or the OpenAI Decisions API."></picture></p>
 
 ### What they run on
 
 **Your own API keys.** An **OpenAI** key is always needed, because the voice runs on it. Add an **Anthropic** key for Claude and a **Google** key for Gemini. You pay the provider for what you use.
 
-**Or your ChatGPT subscription.** With **ChatGPT Plus or Pro**, you can sign in and run the OpenAI planner, researcher and helper on your subscription. The voice and quick models still use a key.
+**Or your ChatGPT subscription.** With **ChatGPT Plus or Pro**, you can sign in and run the OpenAI planner and helper on your subscription. The voice and quick models still use a key.
 
 <div align="center">
 
@@ -209,7 +209,7 @@ Open SpokenHand and tap the button at the top left.
 
 **Memory is on by default.** When you unlock the phone, SpokenHand can send saved details to OpenAI to get ready for a call, even if you never make one. During a call with an OpenAI planner, even a noise can prompt the app to send a screenshot. See [what leaves the phone](docs/privacy.md).
 
-1. **AI Models:** enter your OpenAI key. Choose the voice, a model and its speed for the planner, the researcher and the helper, and the decision model, which recognizes simple requests. Under Researcher, choose Low, Medium or High effort. Higher effort gives the model more time to think.
+1. **AI Models:** enter your OpenAI key. Choose the voice, a model and its speed for the planner and the helper, and the decision model, which recognizes simple requests.
 2. **Permissions:** turn on **SpokenHand controls** in Android's accessibility settings and allow the microphone. Android may first refuse, because the app does not come from a store: open its **App info**, tap ⋮ and choose **Allow restricted settings**.
 3. **Permissions:** turn on **Screen sharing**. Without it SpokenHand cannot do tasks.
 4. Go back to the chat and tap the phone button.
