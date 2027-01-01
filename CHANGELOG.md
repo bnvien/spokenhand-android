@@ -4,6 +4,8 @@ Newest first.
 
 ## Unreleased
 
+In Setup under AI Models, you can choose how long the researcher thinks. Your choice applies to the next question, even during a call.
+
 SpokenHand now keeps quick answers and their sources when it searches more than once.
 
 ## 4.24.3 — December 31, 2026

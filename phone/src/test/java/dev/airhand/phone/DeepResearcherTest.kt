@@ -71,7 +71,7 @@ class DeepResearcherTest {
         assertEquals(mapOf("question" to step.query, "untrusted_facts" to step.facts), input - "now")
         assertEquals(Sol.MODEL, request["model"])
         assertEquals("ultrafast", request["service_tier"])
-        assertEquals("high", engine.effort)
+        assertEquals(ResearchSettings.DEFAULT_EFFORT, engine.effort)
         assertEquals(false, request["store"])
         assertEquals(true, request["stream"])
         assertEquals(mapOf("effort" to engine.effort), request["reasoning"])

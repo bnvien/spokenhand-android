@@ -17,7 +17,7 @@ class ClaudeSearchTest {
         val step = Act.AskDeepResearcher("Which kettle is quieter?", "It must hold a litre.")
         val sent = asked(step, talk = "They talked about kettles.")
         assertEquals("claude-opus-5-6", sent["model"])
-        assertEquals(mapOf("effort" to "high"), sent["output_config"])
+        assertEquals(mapOf("effort" to ResearchSettings.DEFAULT_EFFORT), sent["output_config"])
         assertEquals(mapOf("type" to "adaptive"), sent["thinking"])
         assertEquals(true, sent["stream"])
         assertEquals(32_000, sent["max_tokens"])
@@ -37,7 +37,7 @@ class ClaudeSearchTest {
 
     @Test fun aQuickQuestionHasOneSearchAndOnlyTheQuery() {
         val sent = asked(Act.AskLightResearcher("How heavy is the Pebble lamp?"))
-        assertEquals(mapOf("effort" to "low"), sent["output_config"])
+        assertEquals(mapOf("effort" to ResearchSettings.DEFAULT_EFFORT), sent["output_config"])
         assertEquals(LightResearcher.RULES + "\nAlways search once before you answer, also when you already know the answer.", sent["system"])
         assertEquals(listOf(mapOf("type" to "web_search_20260318", "name" to "web_search", "max_uses" to 1, "allowed_callers" to listOf("direct"))), sent["tools"])
         assertEquals(listOf(mapOf("role" to "user", "content" to "How heavy is the Pebble lamp?")), sent["messages"])

@@ -40,35 +40,37 @@ internal enum class Job(val key: String, val models: List<SearchModel>, private 
 
 /** The researcher and the helper, whichever model plans. */
 internal object ResearchSettings {
+    const val DEFAULT_EFFORT = "medium"
+    val efforts = listOf("low", "medium", "high")
     const val HELPER_EFFORT = "low"
     @Volatile var researcher = Job.RESEARCHER.preselected
         private set
     @Volatile var helper = Job.HELPER.preselected
         private set
     /** Only a test sets another one, to keep a paid round small. */
-    @Volatile var deepResearcher = deep(researcher)
-    @Volatile var lightResearcher = light(researcher)
+    @Volatile var deepResearcher = deep(researcher, DEFAULT_EFFORT)
+    @Volatile var lightResearcher = light(researcher, DEFAULT_EFFORT)
         private set
     /** The search for pictures is the helper's. */
     @Volatile var pictures = light(helper)
         private set
 
     /** Setup's choice, from the next question on. */
-    fun use(researcher: ModelChoice, helper: ModelChoice) {
+    fun use(researcher: ModelChoice, helper: ModelChoice, effort: String = DEFAULT_EFFORT) {
         this.researcher = researcher
         this.helper = helper
-        deepResearcher = deep(researcher)
-        lightResearcher = light(researcher)
+        deepResearcher = deep(researcher, effort)
+        lightResearcher = light(researcher, effort)
         pictures = light(helper)
     }
 
-    private fun deep(by: ModelChoice) = deepMs(by.speed).let { most ->
-        SearchEngine(by.model, "high", by.speed, "medium", 6, true, by.model.deep, 1200, most, most.toInt(),
+    private fun deep(by: ModelChoice, effort: String) = deepMs(by.speed).let { most ->
+        SearchEngine(by.model, effort, by.speed, "medium", 6, true, by.model.deep, 1200, most, most.toInt(),
             progress = "Thinking through your question.", progressIntervalMs = 5_000L, againMs = 60_000L)
     }
     /** How long a deep question may take. At the regular speed two took 46 and 58 s, and the answer comes only at the end. */
     private fun deepMs(speed: ServiceTier) = if (speed == ServiceTier.DEFAULT) 90_000L else 60_000L
-    private fun light(by: ModelChoice) = SearchEngine(by.model, HELPER_EFFORT, by.speed, "low", 1, false,
+    private fun light(by: ModelChoice, effort: String = HELPER_EFFORT) = SearchEngine(by.model, effort, by.speed, "low", 1, false,
         by.model.light, 400, 25_000L, 18_000, progress = null)
 }
 

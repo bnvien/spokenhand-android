@@ -28,6 +28,25 @@ class ModelChoiceTest {
         assertEquals(90_000L, most(opus))
     }
 
+    @Test fun oneChoiceChangesTheNextPacketForEitherResearcherAndLeavesTheHelperAlone() {
+        val quick = Act.AskLightResearcher("How tall?")
+        val deep = Act.AskDeepResearcher("Compare the heights.")
+        try {
+            for (plan in listOf(false, true)) for (choice in listOf(Job.RESEARCHER.preselected, opus)) {
+                ChatGpt.on = plan
+                for (effort in ResearchSettings.efforts) {
+                    ResearchSettings.use(ChatGpt.running(choice), ChatGpt.running(Job.HELPER.preselected), effort)
+                    for (step in listOf(quick, deep, Act.FindPictures("Trees"))) {
+                        val packet = checkNotNull(EngineJson.read(HostedSearch.request(step)))
+                        assertEquals(mapOf("effort" to if (step is Act.FindPictures) "low" else effort),
+                            packet[if (step.engine.model.slot == KeySlot.ANTHROPIC) "output_config" else "reasoning"])
+                    }
+                    assertEquals("low", ConversationSettings.SUMMARISER.effort)
+                }
+            }
+        } finally { ChatGpt.on = false }
+    }
+
     @Test fun eachModelKeepsItsOwnSpeed() {
         val stored = mapOf(SearchModel.SOL.id to "fast", SearchModel.OPUS.id to "ultrafast")
         assertEquals(ServiceTier.FAST, Job.RESEARCHER.choice(SearchModel.SOL.id) { stored[it.id] }.speed)
@@ -48,7 +67,7 @@ class ModelChoiceTest {
         assertEquals("claude-opus-5-6" to null, sent(Act.AskDeepResearcher("Why?")))
         assertEquals("claude-opus-5-6" to null, sent(Act.AskLightResearcher("How heavy?")))
         assertEquals("gpt-6.2-sol" to "fast", sent(Act.FindPictures("A red kite")))
-        assertEquals("high" to "low", ResearchSettings.deepResearcher.effort to ResearchSettings.lightResearcher.effort)
+        assertEquals(ResearchSettings.DEFAULT_EFFORT to ResearchSettings.DEFAULT_EFFORT, ResearchSettings.deepResearcher.effort to ResearchSettings.lightResearcher.effort)
         assertEquals("low", ResearchSettings.pictures.effort)
         assertEquals(90_000L to 25_000L, ResearchSettings.deepResearcher.timeoutMs to ResearchSettings.lightResearcher.timeoutMs)
     }
