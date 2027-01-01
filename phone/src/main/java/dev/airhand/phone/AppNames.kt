@@ -36,11 +36,11 @@ internal object AppNames {
         return row[b.length]
     }
 
-    /** The exact entry point for a name, normally a launcher icon. */
-    data class Entry(val label: String, val packageName: String, val activity: String, val info: Boolean = false)
+    /** One launcher icon: its visible label and the exact activity it opens. */
+    data class Entry(val label: String, val packageName: String, val activity: String)
 
     /**
-     * The names a person can say, each opening one exact activity. Two icons with the same label
+     * The names a person can say, each opening one exact launcher activity. Two icons with the same label
      * are listed with a detail that tells them apart: the app's own name, else the activity's short name.
      */
     fun names(entries: List<Entry>, appLabel: (String) -> String): Map<String, Entry> {

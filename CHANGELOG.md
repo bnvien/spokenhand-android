@@ -5,7 +5,7 @@ Newest first.
 ## Unreleased
 
 - SpokenHand looks for room to zoom around controls and can confirm a zoom even when the words stay the same.
-- SpokenHand can open apps without an icon if they offer Android a way to launch them by name.
+- When SpokenHand can’t open an app by name, it suggests checking the name or looking for a widget.
 - When updating several apps at once, SpokenHand announces the number of apps without reading every name.
 
 ## 4.24.3 — December 31, 2026

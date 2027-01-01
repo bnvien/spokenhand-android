@@ -32,7 +32,6 @@
         <intent><action android:name="android.intent.action.TTS_SERVICE"/></intent>
         <!-- The general agent opens an installed app by its visible name. -->
         <intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent>
-        <intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.INFO"/></intent>
         <intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.HOME"/></intent>
     </queries>
     <application android:name=".PhoneApp" android:label="@string/app_name" android:icon="@drawable/app_icon"

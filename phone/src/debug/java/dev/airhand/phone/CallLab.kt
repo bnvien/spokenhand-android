@@ -40,7 +40,8 @@ class CallLab : BroadcastReceiver() {
                 val name = "Lab Bluebell"
                 val listed = name in AgentWire.relevantApps("Open $name", hands.apps())
                 val result = hands.perform(Act.OpenApp(name), checkNotNull(hands.observe()))
-                log("open-lab $words listed=$listed changed=${result is Done.Changed}")
+                val refusal = (result as? Done.Refused)?.takeIf { it.untouched }?.reason
+                log("open-lab $words listed=$listed $refusal")
             }
             "arm" -> arm(phone)
             // After "|": what Live tells the owner as it hands the request over.

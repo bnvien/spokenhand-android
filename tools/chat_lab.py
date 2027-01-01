@@ -4378,7 +4378,7 @@ def main():
     parser.add_argument("--repairs", action="store_true", help="only what comes in between: a fold while sending, a second tap, a long chat, lent photos, a deleted message, a call, a text too long")
     parser.add_argument("--voice", action="store_true", help="only speaking up while the voice talks")
     parser.add_argument("--zoom", action="store_true", help="pinch a drawing with and without a panel")
-    parser.add_argument("--open-app", action="store_true", help="open an app without an icon (build :lab:assembleDebugAndroidTest first)")
+    parser.add_argument("--open-app", action="store_true", help="a disabled icon and a search page (build :lab:assembleDebugAndroidTest first)")
     parser.add_argument("--early", action="store_true", help="only an app that is opened while the owner is still speaking")
     parser.add_argument("--web", action="store_true", help="only pictures from the web")
     parser.add_argument("--files", action="store_true", help="only files on a message")
@@ -4449,8 +4449,9 @@ def main():
                 raise SystemExit("Install the lab test APK")
             home_screen()
             result = answer("open-lab", "open-lab")
-            check("the planner gets the requested app without an icon", "listed=true" in result, result)
-            check("the app opens by name", "changed=true" in result and "dev.airhand.lab.test/" in focus(), result)
+            check("a search page is not offered as an app", "listed=false" in result, result)
+            check("a missing icon gives useful advice and leaves the page alone",
+                  "Check the name or look for its widget" in result and "launcher" in focus().lower(), result)
         if args.page:
             shell("input keyevent WAKEUP; wm dismiss-keyguard")
             looks()
