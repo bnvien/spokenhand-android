@@ -253,7 +253,7 @@ class LocalMovesTest {
         assertEquals("You’re at the top.", top.summary)
         assertTrue(top.quiet && run.plans.isEmpty())
         assertNull("Nothing for \"again\" or \"a bit more\"", run.session.moves.get())
-        for ((kind, done, words) in listOf<Triple<String, (ScreenView) -> Done, String>>(Triple("to_bottom", { Done.Changed(it) }, "Scrolled down, but the page goes on."),
+        for ((kind, done, words) in listOf<Triple<String, (ScreenView) -> Done, String>>(Triple("to_bottom", { Done.Changed(it) }, "I’ve stopped scrolling. The page goes on further down."),
             Triple("to_top", { Done.Unchanged(it, ended = true) }, "You’re already at the top."))) told(kind, done).let { (result, one) ->
             assertEquals(words, result.summary)
             assertFalse(words, result.quiet)

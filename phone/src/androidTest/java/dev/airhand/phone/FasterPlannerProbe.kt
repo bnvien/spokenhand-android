@@ -1020,6 +1020,8 @@ internal class FasterPlannerProbe(private val host: Instrumentation, private val
             go(down, "bottom", "You’re already at the bottom.", false)
             lines += "  planner questions begun: ${far.questions.size}"
         }
+        // Longer than ten seconds. Everything has a top.
+        far("a long way up", "--es kind list --ei screens 150 --ez low true") { go(up, "top", "You’re at the top.", true) }
         far("Android's settings", "--es kind still") {
             shell("am start -S -W -a android.settings.SETTINGS"); rests("com.android.settings"); Thread.sleep(1_000)
             fun ends(way: AccessibilityNodeInfo.AccessibilityAction): Boolean {
@@ -1034,7 +1036,7 @@ internal class FasterPlannerProbe(private val host: Instrumentation, private val
             shell("am force-stop com.android.settings")
         }
         far("a feed without an end", "--es kind feed") {
-            go(down, null, "Scrolled down, but the page goes on.", false)
+            go(down, null, "I’ve stopped scrolling. The page goes on further down.", false)
             val at = page().size
             Thread.sleep(1_500)
             expect("it rests", page().size == at, page().size - at)
@@ -1042,10 +1044,10 @@ internal class FasterPlannerProbe(private val host: Instrumentation, private val
         }
         // One second for each part it fetches, which is no end, and longer than the phone waits for.
         for (wait in listOf(1_000, 2_500)) far("a slow feed, $wait ms", "--es kind feed --ei screens 1 --ei wait $wait --ez wheel true") {
-            go(down, null, "Scrolled down, but the page goes on.", false)
+            go(down, null, "I’ve stopped scrolling. The page goes on further down.", false)
         }
         far("a list that refuses in the middle", "--es kind refuses") {
-            go(down, "between", "Scrolled down, but the page goes on.", false)
+            go(down, "between", "I’ve stopped scrolling. The page goes on further down.", false)
             // Now it takes no step at all, though it offers them.
             quiet.result = null
             say(up); ended()
@@ -2826,6 +2828,15 @@ internal class FasterPlannerProbe(private val host: Instrumentation, private val
                     swipes = false
                     expect("there and back", feeds() == listOf("feed 2", "feed 1"), "${feeds()} ${acts()} ${hands()}")
                 }
+            }
+        }
+        // Up and down the page inside the pager is meant, whichever is named. Where nothing tells them apart, the finger reaches the one in front.
+        fun told() = shell("logcat -d -v raw -s LabSwipe").lines().filter { it.startsWith("story ") || it.startsWith("feed ") || it == "back moved" }
+        for (kind in listOf("stack", "stack-finger", "twins-apart-tall")) for (ref in listOf(1, 2)) {
+            fun go(way: String) = answer(step(op("Scroll", "target" to JSONObject().put("ref", ref), "direction" to way), "NONE", "Looking further"))
+            scene("up and down on two lists of one size, $kind, list $ref", listOf(go("DOWN"), go("UP"), answer(finish("Posts"))), start = ".SwipeActivity --es scene $kind") {
+                say("Look at the older posts and come back"); ended()
+                expect("there and back", told() == listOf("story down", "story up"), "${told()} ${acts()} ${hands()}")
             }
         }
         // Nothing tells which of two lists is in front, and a side menu that opens from the first page of a pager.

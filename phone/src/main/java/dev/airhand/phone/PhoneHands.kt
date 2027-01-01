@@ -1229,9 +1229,9 @@ internal class PhoneHands(
         } finally { lastPerformMs = SystemClock.uptimeMillis() - started }
     }
 
-    private fun frontList(old: ScreenItem, look: Look) = Scrolling.front(old, look.summary.view) { item ->
+    private fun frontList(old: ScreenItem, look: Look, sideways: Boolean) = Scrolling.front(old, look.summary.view) { item ->
         look.summary.sources.getOrNull(look.summary.view.items.indexOf(item))?.let(look.nodes::get)?.run { parent?.let { it to drawingOrder } }
-    } ?: Scrolling.stacked(old, look.summary)
+    } ?: Scrolling.stacked(old, look.summary, sideways)
 
     private fun performNow(act: Act, view: ScreenView, routineChecked: Boolean, openOnly: Boolean): Done {
         if (!available()) return Done.Refused("The screen is locked.", untouched = true).also { announced?.refuse("locked") }
@@ -1309,7 +1309,7 @@ internal class PhoneHands(
             val exact = finalStep && announced == null || testExactMatch
             val now = (if (announced != null) Hands.locate(old, view, fresh)
                 else if (exact) ScreenReader.match(old, fresh) else ScreenReader.shifted(old, fresh)
-                    ?: if (act is Act.Scroll && act.direction in listOf(Direction.LEFT, Direction.RIGHT) && !finalStep) frontList(old, before) else null)
+                    ?: if (act is Act.Scroll && !finalStep) frontList(old, before, act.direction in listOf(Direction.LEFT, Direction.RIGHT)) else null)
                 ?.also { if (it.area != old.area) TimingLog.i("AirhandHands", "Shifted: ${old.role} ${old.area} -> ${it.area}") }
                 ?.takeIf { it.passing == old.passing && it.secret == old.secret }
                 ?: return null.also {
@@ -1859,9 +1859,9 @@ internal class PhoneHands(
                 val picked = Scrolling.source(act, view, before.summary, found?.first)
                 val candidate = found?.first ?: picked?.let { s -> fresh.items.getOrNull(sources.indexOfFirst { it === s }) }
                 val twin = sideways && !finalStep && act.ref == null && candidate != null && ScreenReader.match(candidate, fresh) == null
-                val item = if (twin) frontList(candidate!!, before) else candidate
+                val item = if (twin) frontList(candidate!!, before, sideways = true) else candidate
                 // Nobody can say which of these lists is on top: the finger finds out.
-                val place = if (sideways && !finalStep && item == null && spot == null)
+                val place = if (!finalStep && item == null && spot == null)
                     (candidate ?: view.items.firstOrNull { it.ref == act.ref })?.let { Scrolling.shared(it, fresh) } else null
                 if (twin && item == null && place == null) return moved
                 val source = if (item === candidate) picked else sources.getOrNull(fresh.items.indexOf(item))

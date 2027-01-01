@@ -49,6 +49,15 @@ class SwipeActivity : Activity() {
         }
     }
 
+    /** Says "story down" or "story up" once for each way it goes, when it has gone for a while. */
+    private fun ScrollView.tellsHeight() {
+        var way = 0; var from = 0
+        setOnScrollChangeListener { _, _, y, _, _ ->
+            val now = Integer.signum(y - from)
+            if (Math.abs(y - from) > 200) { from = y; if (now != way) { way = now; Log.i("LabSwipe", if (now > 0) "story down" else "story up") } }
+        }
+    }
+
     /** A side menu around a pager: a finger moving right opens it while the pager shows its first page, one moving left closes it. */
     private inner class Menu : FrameLayout(this) {
         private val slop = android.view.ViewConfiguration.get(context).scaledTouchSlop
@@ -101,6 +110,7 @@ class SwipeActivity : Activity() {
                         orientation = LinearLayout.VERTICAL
                         repeat(24) { i -> addView(TextView(context).apply { text = "$name ${i + 1}"; textSize = 22f; setPadding(40, 90, 40, 90); isClickable = true }, -1, -2) }
                     })
+                    tellsHeight()
                 }, wide, -1)
             })
             var at = 0
@@ -127,6 +137,17 @@ class SwipeActivity : Activity() {
                 }
             }
         }) })
+        // As "twins-apart", with the list that moves up and down in front.
+        if (scene() == "twins-apart-tall") return setContentView(FrameLayout(this).apply {
+            addView(FrameLayout(context).apply { addView(HorizontalScrollView(context).apply {
+                addView(View(context).apply { minimumWidth = resources.displayMetrics.widthPixels * 2 })
+                setOnScrollChangeListener { _, _, _, _, _ -> Log.i("LabSwipe", "back moved") }
+            }) })
+            addView(FrameLayout(context).apply { addView(ScrollView(context).apply {
+                addView(TextView(context).apply { text = (1..80).joinToString("\n\n") { "Older story $it" }; textSize = 22f })
+                tellsHeight()
+            }) })
+        })
         // The same place, but no common parent: nothing tells which list is in front.
         if (scene() == "twins-apart") return setContentView(FrameLayout(this).apply {
             val wide = resources.displayMetrics.widthPixels

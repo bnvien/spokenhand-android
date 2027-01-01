@@ -140,7 +140,7 @@ internal object LocalMoves {
                 val end = if (act.direction == Direction.UP) "top" else "bottom"
                 when (result) {
                     is Done.Changed -> if (result.ended) "You’re at the $end." to true
-                        else "Scrolled ${act.direction.name.lowercase()}, but the page goes on." to false
+                        else "I’ve stopped scrolling. The page goes on further ${act.direction.name.lowercase()}." to false
                     else -> if ((result as Done.Unchanged).ended) "You’re already at the $end." to false else null
                 }
             }
