@@ -14,17 +14,18 @@ The planner comes from OpenAI or Anthropic; hearing is Android's own on-device r
 
 ## How the planner searches
 
-Every packet on the connection for the web offers automatic web search, including the rules sent in advance. Claude has only this connection. OpenAI's planner has a second one without the search, see below. OpenAI gets low search context. Claude calls its search tool directly. App maps and the decision model have no search tool.
+Every packet on the connection for the web offers automatic web search. Claude has only this connection, and its rules sent in advance offer the search too. OpenAI's planner has a second one without the search, see below. OpenAI gets low search context. Claude calls its search tool directly. App maps and the decision model have no search tool.
 
 The planner looks up public facts that the phone, apps and conversation lack. It checks facts that may have changed. The rules ask for one search for one fact, up to three normally and up to six for a thorough answer or when mistakes are costly. Independent searches can run together. The key packets set a ceiling of six calls. ChatGPT omits that parameter, so the limit there depends on the instructions.
 
 Search events keep the connection alive and allow up to 90 seconds from the first event. The voice keeps checking in. A new request, Stop or hanging up closes the search. The timing log and the session record include search count, elapsed time and token counts.
 
-With OpenAI an attached web search makes every step slower, by more than a second on a ChatGPT subscription and by about 0.4 seconds with an API key. On a subscription, a connection opened without it also refuses it later. So OpenAI's planner has two connections (`PlannerLine.search`, `LineProfile.searching`). Steps run on one without search. The other is the connection described above. A call opens both, and a typed request opens the one it needs.
+With OpenAI an attached web search makes every step slower, by more than a second on a ChatGPT subscription and by about 0.4 seconds with an API key. On a subscription, a connection opened without it also refuses it later. So OpenAI's planner has two connections (`PlannerLine.search`, `LineProfile.searching`). Steps run on one without search. The other is the connection described above. A call opens both, and a typed request opens the one it needs. Only the steps connection gets its rules in advance. Those of the other go with its first question, so an unused one costs nothing. That makes a web question about half a second slower. Stop never waits for what goes in advance.
 
 - The decision model is asked one more yes-or-no question, whether the web comes first. The planner's first question waits for that answer until 0.4 seconds after the request began. Without an answer it goes to the steps connection.
 - On the steps connection the planner is told that it cannot search. If it needs a fact from the web, it gives the step `SearchWeb`, which touches and shows nothing, and the app asks the same question on the other connection. That one doesn't know the step, so a question never goes back and forth.
-- The search connection answers, or gives the first step together with what it found. The steps connection then goes on in a new conversation with the goal, the steps so far and the finding.
+- The search connection answers, or gives the first step together with what it found. The steps connection then goes on in a new conversation with the goal, the steps so far and the finding. What the planner noted before the search goes along but is no part of the saved web answer.
+- A final action or a lock never stands in one answer with `SearchWeb`. New words or a corrected request end a search and what was noted for it.
 
 The timing log says which connection is asked next and why (`Planner line asks=search why=quick`).
 

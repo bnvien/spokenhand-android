@@ -4,7 +4,7 @@ Newest first.
 
 ## Unreleased
 
-- With OpenAI’s planner, each step of a task is faster: by more than a second on a ChatGPT subscription and by about 0.4 seconds with an API key. Steps now use a connection without web search, and a second connection is ready for questions that need the web. SpokenHand picks the right one by itself, also for messages you type.
+- With OpenAI’s planner, each step of a task is faster: by more than a second on a ChatGPT subscription and by about 0.4 seconds with an API key. Steps now use a connection without web search, and a second connection is ready for questions that need the web. It costs nothing until you ask one. SpokenHand picks the right one by itself, also for messages you type.
 - After a web search, the steps that follow no longer search again for the same fact.
 
 ## 4.27.4 — January 1, 2027

@@ -2223,7 +2223,7 @@ internal class FasterPlannerProbe(private val host: Instrumentation, private val
                 PhoneService.testQuick = QuickChoice(emptyList(), { emptyList() }, false, web = true) { _, permit ->
                     if (web == null) { while (permit.active()) Thread.sleep(20); error("late") }
                     mapOf("answers" to listOf(mapOf("type" to "predicate", "name" to "web", "probability" to web))) }
-                if (session) expect("both opened with their rules", until(3_000) { far.ahead == 1 && far.searching.size == 1 } && far.open == 2, "${far.ahead} ${far.open}")
+                if (session) expect("both open, and only the steps sent their rules", until(3_000) { far.ahead == 1 && far.open == 2 } && far.sent.size == 1, "${far.ahead} ${far.open} ${far.sent.size}")
                 work()
             } } finally { ChatGpt.on = false }
         }

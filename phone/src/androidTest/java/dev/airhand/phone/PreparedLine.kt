@@ -23,7 +23,7 @@ internal class PreparedLine(answers: List<String>, faults: Map<Int, Fault> = emp
     val raw = CopyOnWriteArrayList<String>()
     private val all = CopyOnWriteArrayList<Line>()
     /** The connections the steps go over. OpenAI's planner has one more, for the web ([searching]). */
-    val lines get() = all.filter { !it.web }
+    val lines get() = all.filter { it.used && !it.web }
     val searching get() = all.filter { it.web }
     /** For each question, how long after the answer before it (or after the start) it came. */
     val gaps = CopyOnWriteArrayList<Long>()
@@ -114,6 +114,9 @@ internal class PreparedLine(answers: List<String>, faults: Map<Int, Fault> = emp
         /** The provider ends a line at rest: this shows only when it is used. */
         fun drop() { gone = true; waiting.put("") }
         @Volatile private var gone = false
+        /** Something was sent on it. The one for the web is opened ahead and says nothing until it is asked. */
+        @Volatile var used = false
+            private set
         /** Its packets offer a web search. */
         @Volatile var web = false
             private set
@@ -125,6 +128,7 @@ internal class PreparedLine(answers: List<String>, faults: Map<Int, Fault> = emp
             if (gone) return
             raw += text
             val packet = JSONObject(text).let { if (it.has("messages")) { claude = true; plain(it) } else it }
+            used = true
             web = packet.has("tools")
             check(packet.getString("type") == "response.create" && !packet.getBoolean("store")) { "Not to be kept" }
             val before = packet.optString("previous_response_id").ifEmpty { null }
