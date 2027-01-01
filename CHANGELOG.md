@@ -2,7 +2,7 @@
 
 Newest first.
 
-## Unreleased
+## 4.24.3 — December 31, 2026
 
 When announcing who will receive a message, SpokenHand leaves out old messages that have scrolled behind the chat title.
 
