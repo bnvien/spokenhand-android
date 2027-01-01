@@ -49,8 +49,8 @@ internal object LocalMoves {
             Decision(act, note).takeIf { AgentGate.early(view, apps, it) }?.let { Choice(it, "") } ?: no("page")
         fun scroll(direction: Direction) = if (off(Shortcuts.Kind.SCROLL)) no("off") else if (!Reflexes.movable(view, direction)) no("lists")
             else direct(Act.Scroll(null, direction), "Scrolling")
-        /** All the way. Without a list that moves up and down there is no way to go. */
-        fun end(direction: Direction) = if (view.items.none { it.scrollable && it.enabled && it.axis != "horizontal" }) no("lists")
+        /** All the way. Without a list that moves up and down there is no way to go, and of two, such as a sheet over a feed, nobody knows which is meant. */
+        fun end(direction: Direction) = if (view.items.none { it.scrollable && it.enabled && it.axis != "horizontal" } || Scrolling.multiplePanels(view)) no("lists")
             else scroll(direction).let { found -> found.step?.let { Choice(it.copy(act = Act.Scroll(null, direction, far = true)), "") } ?: found }
         fun volume(value: String) = if (otherSound(said)) no("sound") else go(Act.Control(SystemControl.MEDIA_VOLUME, value), "Changing the volume", Effect.CHANGE)
         fun track(value: String) = if (off(Shortcuts.Kind.MEDIA)) no("off") else go(Act.Control(SystemControl.MEDIA, value), "Changing the track", Effect.CHANGE)

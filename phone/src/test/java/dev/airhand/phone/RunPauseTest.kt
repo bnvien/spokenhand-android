@@ -34,6 +34,16 @@ class RunPauseTest {
         assertFalse(pause.recent(11_700))
     }
 
+    @Test fun aTouchSinceTheRequestStaysKnownAlsoWhenTheRunWentOn() {
+        val pause = RunPause()
+        assertFalse(pause.since(5_000))
+        pause.touched(10_000)
+        pause.hold({ true }, { 20_000 })
+        assertFalse(pause.paused)
+        assertTrue(pause.since(9_000))
+        assertFalse("New words came after it", pause.since(10_001))
+    }
+
     @Test fun stopReleasesAPausedRunAtOnce() {
         val pause = RunPause()
         pause.touched(0)

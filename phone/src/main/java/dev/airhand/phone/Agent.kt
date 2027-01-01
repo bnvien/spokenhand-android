@@ -475,6 +475,8 @@ internal interface Hands {
     val soundPlays: Boolean get() = false
     /** What works now, told before it plans ([PlannerLimits.available]). */
     val availableNow: String get() = ""
+    /** New words of the owner take the place of the request. What they touched before belongs to the old one. */
+    fun renewed() = Unit
     /** Names of apps the person can open. */
     fun apps(): List<String>
     /** Resolve a publisher-qualified launcher name locally. Package names stay on the phone. */

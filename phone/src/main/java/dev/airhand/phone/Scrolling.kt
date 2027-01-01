@@ -386,9 +386,15 @@ internal object Scrolling {
         val back = ways(if (direction == Direction.UP) Direction.DOWN else Direction.UP).orEmpty()
         val actions = n.scrollActions ?: return false
         return n.enabled && n.visible && knownAxis(n) == Axis.VERTICAL && on.none { it in actions } && back.any { it in actions } &&
-            // A turning wheel without a level: more may be on its way.
-            ScreenReader.walk(n).none { it.visible && it.role == "ProgressBar" && it.value.isEmpty() }
+            !loads(n)
     }
+    /** A turning wheel without a level: more may be on its way. */
+    private fun loads(n: RawNode) = ScreenReader.walk(n).any { it.visible && it.role == "ProgressBar" && it.value.isEmpty() }
+
+    /** Whether [n], read anew after [way], is at its end. A part of a web page can go on offering steps there until the page changes. Its words are
+     * up to date, so when it took no step and none of them are left that way, it is at its end too. */
+    fun there(n: RawNode, direction: Direction, way: Way, web: Boolean) = way == Way.END && ends(n, direction) ||
+        web && way == Way.REFUSED && !loads(n) && farthest(n, direction) == null
 
     private fun ways(direction: Direction) = when (direction) {
         Direction.DOWN -> listOf("down", "forward")
@@ -408,38 +414,54 @@ internal object Scrolling {
         }
     }
 
-    /** The first or last words of [n] that are out of sight on that side. A heading that always stays in sight is none of them. */
+    /** The first or last words of [n] straight above or below what is in sight. A heading that always stays in sight is none of them, nor are words
+     * beside the page or in a part that scrolls by itself: to show those would move that part too. */
     fun farthest(n: RawNode, direction: Direction): RawNode? {
-        fun side(b: List<Int>) = b.size == 4 && if (direction == Direction.UP) b[1] + b[3] < n.bounds[1] + n.bounds[3] else b[1] + b[3] > n.bounds[1] + n.bounds[3]
-        return ScreenReader.walk(n).drop(1).filter { !it.visible && it.text.isNotBlank() && !it.secret && side(it.bounds) }.let { if (direction == Direction.UP) it.firstOrNull() else it.lastOrNull() }
+        if (n.bounds.size != 4) return null
+        val (left, top, right, bottom) = n.bounds
+        fun away(b: List<Int>) = b.size == 4 && b[0] < b[2] && b[0] >= left && b[2] <= right &&
+            if (direction == Direction.UP) b[1] <= top && b[1] + b[3] < top + bottom else b[3] >= bottom && b[1] + b[3] > top + bottom
+        fun words(of: RawNode): Sequence<RawNode> = of.children.asSequence().filter { !it.scrollable }.flatMap { sequenceOf(it) + words(it) }
+        return words(n).filter { !it.visible && it.text.isNotBlank() && !it.secret && away(it.bounds) }.let { if (direction == Direction.UP) it.firstOrNull() else it.lastOrNull() }
     }
 
     /** How long a page may go on, in ms. A feed has no bottom, but everything has a top. */
     fun limit(direction: Direction) = if (direction == Direction.DOWN) 5_000L else 10_000L
     /** How long a page that offers no step must stay so before it is at its end: a feed may be fetching more. */
-    fun rest(direction: Direction) = if (direction == Direction.DOWN) 600L else 0L
+    fun rest(direction: Direction) = if (direction == Direction.DOWN) 1_200L else 0L
     /** A web page begins each step slowly, so one that comes too soon takes the way from the one before. */
     fun pace(web: Boolean) = if (web) 300L else 120L
     /** Steps that move nothing for this long lead nowhere. */
     private const val STUCK = 900L
 
+    /** How the way to the end went. SHORT: the time was over, or the page stood. REFUSED: it took no step though it offers more. TAKEN: the owner or another
+     * window came in between. */
+    enum class Way { END, SHORT, REFUSED, TAKEN }
+    /** Why the phone did not go all the way: the page cannot do it, so the planner may. After any other reason nobody tries it again. */
+    const val UNSURE = "This page does not say how it scrolls."
+    const val TAKEN = "I stopped before scrolling."
+    fun taken(act: Act, done: Done) = act is Act.Scroll && act.far && done is Done.Refused && done.untouched && done.reason != UNSURE
+
     /**
-     * Takes [step] after step, one every [pace], until the page takes no more or stands: true. False when [may] or the time ended it before,
-     * or the page is gone ([offers] is null). A web page can say for a while that it [offers] none though it does, so it is asked for one
-     * before that is believed. Each step is a short one, so nothing goes on for long once the next is not made. [moved]: when the page last did.
+     * Takes [step] after step, one every [pace], until the page takes no more. [may]: nothing came in between. [offers]: the page offers a step, null
+     * when it is gone. A web page can say for a while that it offers none though it does, so it is asked for one before that is believed. Each step is
+     * a short one, so nothing goes on for long once the next is not made. [moved]: when the page last did.
      */
-    fun toEnd(limit: Long, rest: Long, pace: Long, may: () -> Boolean, offers: () -> Boolean?, step: () -> Boolean, moved: () -> Long, now: () -> Long, sleep: (Long) -> Unit): Boolean {
+    fun toEnd(limit: Long, rest: Long, pace: Long, may: () -> Boolean, offers: () -> Boolean?, step: () -> Boolean, moved: () -> Long, now: () -> Long, sleep: (Long) -> Unit): Way {
         val began = now()
+        /** Since when it has offered steps without a pause, and since when it offers none. */
+        var since = began
         var gone: Long? = null
-        while (may() && now() - began < limit) {
-            gone = if (offers() ?: return false) null else gone ?: now()
+        while (now() - began < limit) {
+            if (!may()) return Way.TAKEN
+            if (offers() ?: return Way.TAKEN) { if (gone != null) since = now(); gone = null } else if (gone == null) gone = now()
             if (gone == null || now() - gone >= rest) {
-                if (now() - maxOf(began, moved()) >= STUCK) return gone != null || moved() >= began
-                if (!step()) return may() && offers() != null
+                val stands = now() - maxOf(since, moved()) >= STUCK
+                if (stands || !step()) return if (!may()) Way.TAKEN else when (offers()) { null -> Way.TAKEN; true -> if (stands) Way.SHORT else Way.REFUSED; false -> Way.END }
             }
             sleep(pace)
         }
-        return false
+        return Way.SHORT
     }
 
     /** The nodes from [root] down to [target], both included, or null when [target] is not under [root]. */
