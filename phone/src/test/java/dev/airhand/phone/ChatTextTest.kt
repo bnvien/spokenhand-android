@@ -112,7 +112,7 @@ class ChatTextTest {
         assertEquals("Sky Cost: $12", ChatText.around("Kit|Cost\n---|---\nSky|$12", "cost"))
     }
 
-    @Test fun onlyNewResearchLosesCitationsAndKeepsFormatting() {
+    @Test fun newWebAnswersLoseCitationsAndKeepFormatting() {
         val link = "https://kite.test/a_(b)"
         val raw = "# Flight\n**[Article]($link)** *today* ([kite.test]($link))"
         val answer = ChatText.of(ChatText.withoutCitations(raw))

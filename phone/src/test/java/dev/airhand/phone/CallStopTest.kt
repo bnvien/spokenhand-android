@@ -33,7 +33,6 @@ class CallStopTest {
 
         override val approval = LiveApproval()
         override val pendingAnswer = false
-        override val pendingResearchAnswer = false
         override fun begin(words: String): Boolean { begun += words; return true }
         override fun answer(words: String) = false
         override fun stopTask() { stops++ }

@@ -3,7 +3,7 @@
     "order": [
       "choosing",
       "shopping",
-      "research",
+      "answer",
       "memory",
       "contacts",
       "copying",
@@ -29,7 +29,7 @@
           "enum": [
             "choosing",
             "shopping",
-            "research",
+            "answer",
             "memory",
             "contacts",
             "copying",
@@ -1209,76 +1209,6 @@
               "top",
               "right",
               "bottom"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "op": {
-                "type": "string",
-                "const": "Research"
-              },
-              "query": {
-                "type": "string"
-              },
-              "facts": {
-                "type": "string"
-              },
-              "picture": {
-                "anyOf": [
-                  {
-                    "type": "string",
-                    "enum": [
-                      "none",
-                      "screen"
-                    ]
-                  },
-                  {
-                    "type": "object",
-                    "properties": {
-                      "left": {
-                        "type": "integer"
-                      },
-                      "top": {
-                        "type": "integer"
-                      },
-                      "right": {
-                        "type": "integer"
-                      },
-                      "bottom": {
-                        "type": "integer"
-                      }
-                    },
-                    "required": [
-                      "left",
-                      "top",
-                      "right",
-                      "bottom"
-                    ],
-                    "additionalProperties": false
-                  }
-                ]
-              },
-              "kind": {
-                "type": "string",
-                "enum": [
-                  "quick",
-                  "standard",
-                  "thorough"
-                ]
-              },
-              "answer": {
-                "type": "boolean"
-              }
-            },
-            "required": [
-              "op",
-              "query",
-              "facts",
-              "picture",
-              "kind",
-              "answer"
             ],
             "additionalProperties": false
           }

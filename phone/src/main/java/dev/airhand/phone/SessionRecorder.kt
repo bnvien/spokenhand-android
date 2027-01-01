@@ -152,9 +152,7 @@ internal class Recording internal constructor(val id: String, private val starte
              visible: List<ScreenItem> = view.items.takeIf { it.size <= 10 }.orEmpty()) {
         if (finished || voiceTimeline) return
         // A window read may block. Keep the lock available to Stop and other recorder events.
-        // Exclude the planner overview as well as the fresh research capture.
-        val researchPicture = (decision.act as? Act.Research)?.picture
-        val picture = if (canCopy() && researchPicture == null && synchronized(this) { shots.size < 30 }) view.picture else null
+        val picture = if (canCopy() && synchronized(this) { shots.size < 30 }) view.picture else null
         recordStep(decision, view, decideMs, visible, picture)
     }
 

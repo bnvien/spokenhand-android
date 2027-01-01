@@ -382,7 +382,6 @@ internal sealed interface MemoryTurn {
                 is Act.Draw -> listOf(act.text)
                 is Act.Ask -> listOf(act.question)
                 is Act.GiveUp -> listOf(act.reason)
-                is Act.Research -> listOf(act.query, act.facts)
                 is Act.FindPictures -> listOf(act.query)
                 is Act.ShowPictures -> listOf(act.text)
                 else -> emptyList()
@@ -530,7 +529,7 @@ internal sealed interface MemoryTurn {
         companion object {
             const val MAX_LINES = 20
             /** The step reads or shows a file or a photo of the owner's, of Memory or of the chat. What it says stays in this conversation, like a
-             * saved person, whether Memory is on or off: never saved with it, and never a researcher's. */
+             * saved person, whether Memory is on or off: never saved with it. */
             fun opens(step: Decision): Boolean = step.act.let { act -> act is Act.SeePhoto || act is Act.ReadFile || act is Act.Copy && act.file.isNotEmpty() ||
                 act is Act.Finish && act.photo.isNotEmpty() } || step.following.any(::opens)
             const val PLANNER_HEADER = "The owner told you:"

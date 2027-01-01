@@ -19,9 +19,6 @@ internal class LiveVoiceTurns(
     private val duplicate: (String) -> Unit = {},
     private val newSpeech: (LiveVoiceWire.Words) -> Unit = {},
     private val matching: () -> Unit = {},
-    private val preview: (String) -> Unit = {},
-    private val canExtend: () -> Boolean = { false },
-    private val holdForRepeat: (Long) -> Unit = {},
     private val farewell: (Int) -> Unit = {},
     private val activeTask: () -> Boolean = { false },
     private val phoneTurn: () -> Long? = { null },
@@ -89,8 +86,6 @@ internal class LiveVoiceTurns(
         }
     }
 
-    /** An ongoing research loop already has the conversation and owns all corrections. */
-    var researchOnly = false
     private var owner: Caption? = null
     private var model: Caption? = null
     private var muted: Caption? = null
@@ -167,8 +162,6 @@ internal class LiveVoiceTurns(
     private val seen = mutableSetOf<String>()
     private var pending: LiveVoiceWire.Delegate? = null
     val unsettledInput get() = pending != null || owner?.let { !it.final && it.text.isNotBlank() } == true
-    private var researchGrant: String? = null
-    private var recovered = false
     private var consumedThrough = -1
     private var lastInputEnd = -1
     /** The same without pieces that hold no word. Only a late Stop is measured by it. */
@@ -235,7 +228,7 @@ internal class LiveVoiceTurns(
     private var closed = false
     private var quickCaption: Caption? = null
 
-    private fun continuing(caption: Caption) = !researchOnly && guarded() &&
+    private fun continuing(caption: Caption) = guarded() &&
         !caption.overlap && !overlapsPlayback(caption.start, caption.end) &&
         !caption.continuation && earlier.isEmpty() && SpokenResume.command(caption.text)
 
@@ -250,7 +243,7 @@ internal class LiveVoiceTurns(
     /** A goodbye behind the request that arrives when the request is already handed over. */
     private var lateWords = ""
     private fun lateGoodbye(event: LiveVoiceWire.Words) {
-        if (closed || researchOnly || event.start < lastWordEnd || overlapsPlayback(event.start, event.end) && goodbyeAloud()) return
+        if (closed || event.start < lastWordEnd || overlapsPlayback(event.start, event.end) && goodbyeAloud()) return
         lateWords += event.delta
         val words = lateWords
         later(GAP_MS) {
@@ -331,7 +324,6 @@ internal class LiveVoiceTurns(
                     // the phone's request limit is enough to detect overflow at hand-off.
                     val remaining = MAX_REQUEST + 1 - earlier.sumOf { it.length + 1 }
                     if (remaining > 0) earlier += caption.text.trim().take(remaining)
-                    if (researchOnly && earlier.size > 6) return cancel()
                 }
             }
             // A reply that starts inside the owner's turn clears [earlier], but does not split what was said.
@@ -342,7 +334,7 @@ internal class LiveVoiceTurns(
             caption.continuation = earlier.isNotEmpty()
             caption.lead = lead
             // The reply began in the owner's pause, and they went on with their sentence: the request is all of it, not its last words.
-            if (answered && lead.isNotEmpty() && !researchOnly && !guarded()) earlier += lead
+            if (answered && lead.isNotEmpty() && !guarded()) earlier += lead
             caption.after = reply
             if (event.owner) owner = caption else { model = caption; reply = caption }
         }
@@ -384,21 +376,9 @@ internal class LiveVoiceTurns(
             if (pending == null && spoken && (caption.control || event.start >= replyStarted))
                 newSpeech(event)
             if (caption.control && !alreadyStopped) cancel()
-            if (researchOnly && spoken) {
-                val grant = researchGrant
-                researchGrant = null
-                // Live can append words across its handoff offset after settlement.
-                // Reopen only that unanswered read-only turn, never a later utterance.
-                if (grant != null && pending == null && !caption.control && !closed &&
-                    event.start <= consumedThrough && event.end - consumedThrough in 1..GAP_MS &&
-                    canExtend()) {
-                    recovered = true
-                    pending = LiveVoiceWire.Delegate(grant, consumedThrough)
-                }
-            }
             pending?.let { settle(it) }
             // Only idle shortcuts can fire early. A short fragment during work can belong to a longer revision.
-            if (!researchOnly && !activeTask() && !caption.control && !caption.overlap && caption.fired == null && pending == null && earlier.isEmpty() &&
+            if (!activeTask() && !caption.control && !caption.overlap && caption.fired == null && pending == null && earlier.isEmpty() &&
                 Reflexes.quick(text.trim())) {
                 timing("transcript ${caption.start}-${caption.end} is a Shortcut, ${now() - event.end} ms after the words")
                 waitForQuiet(caption, text, spoken)
@@ -439,7 +419,6 @@ internal class LiveVoiceTurns(
     private fun notClosing(caption: Caption): String? = when {
         ownVoice(caption) -> "own_voice"
         owner !== caption || pending != null -> "hand_off"
-        researchOnly -> "busy"
         !closes(caption) -> "not_only_a_goodbye"
         else -> null
     }
@@ -487,24 +466,12 @@ internal class LiveVoiceTurns(
                 return
             }
         }
-        // A later handoff can cover the very suffix we already settled. Keep
-        // listening for real words without invalidating the recovered reply.
-        val possibleRepeat = researchOnly && recovered && owner == null && pending == null &&
-            event.offset - consumedThrough in 1..GAP_MS && onset <= consumedThrough
-        recovered = false
-        researchGrant = null
         pending = event
-        if (possibleRepeat) holdForRepeat(GAP_MS)
-        else if (researchOnly) matching()
         if (owner != null) settle(event)
         // A transcript can arrive after delegation. Never substitute the assistant's words or a previous task.
         later(GAP_MS) {
             if (pending === event) {
                 if (owner?.let(::continuing) == true) return@later
-                if (possibleRepeat && owner == null && onset <= consumedThrough) {
-                    pending = null
-                    return@later
-                }
                 // Live sometimes delegates again during or just after a task. Give a late
                 // transcript the normal grace period, then close only this empty hand-off.
                 // Never advance the speech watermark past words we haven't received.
@@ -513,7 +480,7 @@ internal class LiveVoiceTurns(
                 // playback. Any new caption, including a late correction, wins above.
                 // Without a sound of a voice since the last request there is nothing to repeat, however long ago that was.
                 val silent = onset <= (lastMatched ?: -1) || onset > event.offset
-                if (!researchOnly && owner == null && earlier.isEmpty() && (taskActive || silent)) {
+                if (owner == null && earlier.isEmpty() && (taskActive || silent)) {
                     pending = null
                     note("duplicate delegation without new words")
                     duplicate(event.id)
@@ -548,10 +515,6 @@ internal class LiveVoiceTurns(
         // If Live delegated in the middle of a media phrase, keep listening through its
         // usual late-caption window instead of sending a fragment to the planner.
         if (Reflexes.incompletePlayback(captured)) return
-        if (researchOnly && !closed && !caption.control && caption.start <= event.offset &&
-            event.offset - caption.end in -GAP_MS..MAX_AGE_MS && captured.isNotBlank()) {
-            preview((earlier + captured.trim()).joinToString(" ").trim())
-        }
         // Words that are already a whole Shortcut need no wait for more.
         // An exact last fragment ("swipe left") may be part of a longer request ("could you ...").
         later(if (!activeTask() && earlier.isEmpty() && caption.end <= event.offset && Reflexes.quick(captured.trim())) 0 else 250) {
@@ -602,7 +565,7 @@ internal class LiveVoiceTurns(
             // One line: the phone refuses a request with a line break ("Give one short request"), as every Live follow-up was.
             // Only a follow-up gets it ("and again", "no, I meant Notes"). A whole command such as "scroll down" stays
             // plain, so the phone can run it at once without the planner.
-            val follows = !researchOnly && followUp.containsMatchIn(Route.words(whole))
+            val follows = followUp.containsMatchIn(Route.words(whole))
             // The running agent already owns the earlier request. Pass only the newly heard words.
             val told = lastRequest?.takeIf { follows && !activeTask() }
                 ?.let { "$whole${LocalMoves.EARLIER}$it)" } ?: whole
@@ -610,8 +573,7 @@ internal class LiveVoiceTurns(
             if (!closed && !caption.control) {
                 timing("start path=live ${now() - caption.end} ms after the last word")
                 val turn = handoff(event.id, told, whole, caption.end)
-                if (!researchOnly) allowLateBrake(whole, turn)
-                if (researchOnly && canExtend()) researchGrant = event.id
+                allowLateBrake(whole, turn)
                 // "And again" then "one more time": keep pointing at the request that said what to do.
                 // A fresh "Open Store" supersedes even a much longer older instruction.
                 if (!follows || lastRequest == null || whole.split(' ').size > 3) lastRequest = whole
@@ -664,7 +626,6 @@ internal class LiveVoiceTurns(
     fun close() {
         closed = true
         discardMuted()
-        researchGrant = null
         pending = null
         quickCaption = null
         earlier.clear()

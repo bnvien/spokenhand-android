@@ -195,6 +195,16 @@ class AgentProgressTest {
         assertTrue(clock.stuck(false))
     }
 
+    @Test fun aWebSearchHasItsOwnDeadlineThenTheOrdinaryClockRunsAgain() {
+        val clock = StuckClock { now }
+        clock.step(TaskStep.WEB)
+        now += 40_000
+        assertFalse(clock.stuck(false))
+        clock.step(TaskStep.Ended)
+        now += STUCK_MS
+        assertTrue(clock.stuck(false))
+    }
+
     @Test fun waitingForTheOwnersAnswerDoesNotCount() {
         permit.waitForOwner()
         now += 600_000

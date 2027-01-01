@@ -149,8 +149,6 @@ internal class LooserScreenProbe(private val probe: Instrumentation, private val
             if (view.picture != null) {
                 val crop = hands.closerLook(view, Act.LookCloser(0, 200, 1000, 900))
                 keep("signin-closer", crop?.bytes); put("closer", crop?.bytes != null).put("in_closer", magenta(crop?.bytes))
-                val whole = hands.researchScreen(view)
-                keep("signin-research", whole?.picture); put("research", whole?.picture != null).put("in_research", magenta(whole?.picture))
             }
         },
         // 4 and 31 together: a page of an app that forbids pictures, with a password field on it
@@ -165,7 +163,7 @@ internal class LooserScreenProbe(private val probe: Instrumentation, private val
                 put(name, JSONObject().put("picture", view.picture != null).put("comparable", view.comparable() != null).put("block", view.pictureBlock?.name).put("items", view.items.size)
                     .put("told", "kestrel" in ScreenJson.view(view)).put("voice", PhoneNow.of(view).brief == PhoneNow.HIDDEN)
                     .put("voice_after_a_quick_look", PhoneNow.of(checkNotNull(hands.quickLook())).brief == PhoneNow.HIDDEN)
-                    .put("closer", hands.closerLook(view, Act.LookCloser(0, 0, 1000, 300)) != null).put("research", hands.researchScreen(view) != null))
+                    .put("closer", hands.closerLook(view, Act.LookCloser(0, 0, 1000, 300)) != null))
             }
             look("page")
             // A panel of the system over it takes its pixels from the whole display, where the page is black.

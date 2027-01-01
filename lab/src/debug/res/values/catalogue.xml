@@ -9,6 +9,4 @@
     <item name="shop_page" type="id"/>
     <item name="shop_results" type="id"/>
     <item name="shop_fee" type="id"/>
-    <item name="research_tab" type="id"/>
-    <item name="research_detail" type="id"/>
 </resources>

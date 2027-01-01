@@ -28,10 +28,10 @@ internal enum class OpenAiProfile(
 }
 
 /** Only this transport needs the Responses wrapper around the shared instructions and schema. One short question of the helper. */
-internal fun stepEnvelope(template: String, name: String, helper: ModelChoice, input: String): Map<String, Any?> {
+internal fun stepEnvelope(template: String, name: String, helper: Helper, input: String): Map<String, Any?> {
     val spec = checkNotNull(EngineJson.read(template))
     return linkedMapOf("store" to false, "max_output_tokens" to Sol.MAX_OUTPUT, "instructions" to spec["instructions"],
         "text" to mapOf("format" to mapOf("type" to "json_schema", "name" to name, "strict" to true, "schema" to spec["schema"])),
-        "model" to helper.model.id, "reasoning" to mapOf("effort" to ResearchSettings.HELPER_EFFORT),
+        "model" to Sol.MODEL, "reasoning" to mapOf("effort" to Helper.EFFORT),
         "input" to listOf(mapOf("role" to "user", "content" to listOf(mapOf("type" to "input_text", "text" to input)))))
 }

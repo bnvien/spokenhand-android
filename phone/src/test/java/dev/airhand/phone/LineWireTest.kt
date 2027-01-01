@@ -33,7 +33,7 @@ class LineWireTest {
     @Test fun theRulesAreTheOnesThatWereMeasured() {
         val measured = LineWire.instructions
         val hash = MessageDigest.getInstance("SHA-256").digest(measured.toByteArray()).joinToString("") { "%02x".format(it) }
-        assertEquals("01c18b9154332363ca8cf474b5dfb92d9cf2930710121eaeb3ceb12c8a5497e6", hash)
+        assertEquals("d99b217e34784b0c61543200450487463819e8dd9952b1eb0cbb5d730bd75273", hash)
     }
 
     @Test fun aQuestionCarriesTheShippedFormOfTheScreenAndIsNeverStored() {
@@ -112,7 +112,7 @@ class LineWireTest {
         assertNull(why(answer(step("""{"op":"Home"}"""), finish("Sent", ""))))
     }
 
-    /** Every operation of the shared contract has a form here. TapWhen is a described step here, and research is this planner's own. */
+    /** Every operation of the shared contract has a form here. TapWhen is a described step here. */
     @Test fun everySharedOperationHasAForm() {
         fun forms(schema: Map<*, *>): Map<String, List<Set<String>>> {
             return actForms(schema).flatMap { raw ->
@@ -124,7 +124,7 @@ class LineWireTest {
         val shipped = forms(checkNotNull(EngineJson.read(java.io.File("../tools/old_planner/airhand-step-memory.json").readText()))["schema"] as Map<*, *>)
         val line = forms(LineWire.schema)
         assertEquals(setOf("TapWhen"), shipped.keys - line.keys)
-        assertEquals(setOf("Research", "ShowAnswer", "Forget", "SeePhoto", "PutInChat", "FindPictures", "ShowPictures", "ReadFile", "ReadText", "CopyReading", "Paste", "Swipe", "Draw"), line.keys - shipped.keys)
+        assertEquals(setOf("ShowAnswer", "Forget", "SeePhoto", "PutInChat", "FindPictures", "ShowPictures", "ReadFile", "ReadText", "CopyReading", "Paste", "Swipe", "Draw"), line.keys - shipped.keys)
         // A save also says its kind, whether the camera's picture goes with it and what it replaces. A Finish can show a photo.
         // And say which words would ask for its move once more. And end the call.
         val more = mapOf("Remember" to setOf("term", "picture", "replaces"), "Finish" to setOf("photo", "again", "end_call"))
@@ -161,26 +161,11 @@ class LineWireTest {
 
     private fun why(text: String, view: ScreenView = form) = (runCatching { LineWire.decode(text, view) }.exceptionOrNull() as? LineWire.Unusable)?.reason
 
-    @Test fun researchIsAskedForAloneAndSaysWhatItWants() {
-        fun research(kind: String, direct: Boolean, picture: String = "\"none\"") =
-            """{"op":"Research","query":"Compare","facts":"","picture":$picture,"kind":"$kind","answer":$direct}"""
-        for ((kind, calls) in listOf("quick" to 1, "standard" to 3, "thorough" to 6)) for (direct in listOf(true, false)) {
-            val lookup = act(answer(step(research(kind, direct)))).act as Act.Research
-            assertEquals(calls, lookup.engine.calls)
-            assertEquals(direct, lookup.answer)
-            assertEquals(ResearchSettings.lightResearcher.effort, lookup.engine.effort)
-        }
-        val box = """{"left":1,"top":2,"right":3,"bottom":4}"""
-        assertEquals(Act.LookCloser(1, 2, 3, 4), (act(answer(step(research("standard", true, box)))).act as Act.Research).picture?.area)
-        val quick = research("quick", false)
-        for (bad in listOf(research("other", true), research("quick", true, box), quick.replace(",\"answer\":false", ""),
-            quick.replace("false", "\"yes\""), quick.replace("\"facts\":\"\"", "\"facts\":\"private\"")))
-            assertEquals(bad, LineWire.Reason.FORM, why(answer(step(bad))))
+    @Test fun onlyAnAvailableAnswerCanBeShownAndTheOldStepIsRejected() {
+        assertEquals(LineWire.Reason.FORM, why(answer(step("""{"op":"Research","query":"Compare","facts":"","picture":"none","kind":"quick","answer":true}"""))))
         val show = answer(step("""{"op":"ShowAnswer"}"""))
-        assertEquals("show", act(show, form.copy(research = mapOf("answer_available" to true))).research?.mode)
+        assertTrue(act(show, form.copy(web = mapOf("answer_available" to true))).showAnswer)
         assertEquals(LineWire.Reason.ANSWER, why(show))
-        assertEquals(LineWire.Reason.BATCH, flaw(answer(open("Lab Shop"), step(quick))))
-        assertEquals(LineWire.Reason.FORM, why(answer(step(quick, "COMMIT"))))
     }
 
     @Test fun aSpotIsTappedOnlyOnThePictureThatWasSeen() {
@@ -232,9 +217,9 @@ class LineWireTest {
         assertEquals(LineWire.Reason.TEXT_CHARACTERS, why(answer(finish("a\u202eb", "b"))))
         fun ask(text: String) = answer(step("""{"op":"Ask","text":"$text"}"""))
         assertEquals("A question is never cut", LineWire.Reason.TEXT_LONG, why(ask("a".repeat(401))))
-        fun light(query: String) = answer(step("""{"op":"Research","query":"$query","facts":"","picture":"none","kind":"quick","answer":false}"""))
+        fun pictures(query: String) = answer(step("""{"op":"FindPictures","query":"$query","several":false}"""))
         assertEquals(listOf(LineWire.Reason.QUERY_EMPTY, LineWire.Reason.QUERY_LONG, LineWire.Reason.QUERY_CHARACTERS),
-            listOf("", "a".repeat(401), "a\u202eb").map { why(light(it)) })
+            listOf("", "a".repeat(401), "a\u202eb").map { why(pictures(it)) })
         // What the planner hears names the field and the fault, in fixed words.
         assertTrue("evidence was empty" in LineWire.Reason.EVIDENCE_EMPTY.told && "text of a step was too long" in LineWire.Reason.TEXT_LONG.told)
         assertEquals(LineWire.Reason.BATCH, why(answer(finish("a", "b"), open("Lab Shop"))))

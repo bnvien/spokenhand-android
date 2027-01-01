@@ -21,7 +21,7 @@ class LogPrivacyTest {
     private val fields = reviewed(
         "SessionRecorder" to listOf("steps.size|act.javaClass.simpleName|decision.effect.name|decideMs",
             "steps.size|terminal|end", "rec.id|status"),
-        "OpenAI" to listOf("SystemClock.elapsedRealtime() - start", "name|timing|speed?.wire ?: \"none\""),
+        "OpenAI" to listOf("SystemClock.elapsedRealtime() - start|it", "name|timing|speed?.wire ?: \"none\""),
         // The quick choices: times, a yes or no, a probability, and names from the app's own lists.
         "QuickChoice" to listOf("clock() - began|inTime|opened.joinToString(\"+\")|found?.move ?: if (window.active()) \"failed\" else \"ended\"|String.format(Locale.ROOT, \"%.2f\", found?.moveSure ?: 0.0)|model.name.lowercase()"),
         // While the owner speaks: counts of words and questions, times, and yes or no. Never a word that was heard, nor the app.
@@ -123,8 +123,8 @@ class LogPrivacyTest {
         // An unusable answer adds the name of its reason, from a closed set.
         // Which skills opened: names of the app's own files and who opened them.
         "PlannerLine" to listOf("event.name.lowercase()|ms|bytes|first|reason?.name?.lowercase()|served|wished", "fresh.joinToString(\"+\") { it.name }|by|ahead.way.name.lowercase()",
-            // When its conversation began anew: three counts.
-            "counts",
+            // Conversation reset counts, then planner timing, token and search counts.
+            "counts", "counts",
             // The map of an app: its name from the app's own files, and a yes or no.
             "map.name|map.shows(view)"),
         "TapDispatch" to listOf("method|reason|ok", "ok", "method|accepted"),
@@ -157,7 +157,7 @@ class LogPrivacyTest {
             // note: clock values only, for the guard against earlier speech.
             "action|reason|1000L * samples / audio.rateHz|count|samples|startMs|lastMs|firstMicMs|micMs|detail|note",
             "action|reason|1000L * samples / audio.rateHz|samples|clockMs()|sentMs|captionEnd|replyAfter|discardedThrough|detail",
-            "offset|research != null|state",
+            "offset|state",
             "event.start|event.end|sentMs|blocked ?: if (guard != null) \"guard\" else if (stale) \"stale\" else if (quiet) \"pending\" else \"open\"",
             "by|reason|end|replyStart|sentMs|clockMs()", // refused goodbye: fixed names and clock values
             "event|clockMs()|sentMs", // a step begins or ends: a fixed word and clock values
@@ -201,7 +201,6 @@ class LogPrivacyTest {
         "FloatingVoice" to listOf("blocked.joinToString().ifEmpty { \"\" }"),
         "FileDesk" to List(6) { "\"\", began" }, // the time a reading began, reviewed through its helper below
         "MapPhone" to listOf("line"), // MapRun's own lines, reviewed through its helper below
-        "OpenAI" to listOf("HostedSearch.timing(step, SystemClock.elapsedRealtime() - start, size, timing.fields(), result, stream?.searches ?: searches, stream?.runs ?: 0, engine.capabilities, tries, speed)"),
         "LiveVoiceAgent" to listOf("it", "line"),
         "ConversationSummary" to listOf("it"),
         "ConversationArchive" to listOf("it"),

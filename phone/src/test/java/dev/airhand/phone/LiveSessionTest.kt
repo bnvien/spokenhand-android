@@ -190,7 +190,6 @@ class LiveSessionTest {
         val agent = object : VoiceAgent {
             override val id = VoiceAgents.LIVE_2
             override fun start(host: VoiceAgentHost) = Unit
-            override fun firstLine(line: String) = calls.add("early $line")
             override fun close() = Unit
         }
         val recorder = SessionRecorder(java.io.File("."), object : RecordSeal {
@@ -201,21 +200,7 @@ class LiveSessionTest {
             mutedReplies = { muted }, pace = null, uptime = { 10000L }, screen = screenOn).also { it.start() }
     }
 
-    @Test fun onlyALiveSpokenRequestWithAnUnlockedScreenTakesAnEarlyLine() {
-        for (kind in listOf("voice", "typed", "locked", "muted", "closed")) {
-            calls.clear()
-            var screen = true
-            val live = currentSession(kind == "muted") { screen }
-            if (kind == "typed") live.typed("Compare") else live.phoneTask("Compare", {}) {}
-            if (kind == "locked") { screen = false; live.screenGone(null) }
-            if (kind == "closed") live.stop()
-            assertEquals(kind, kind == "voice", live.firstLine("Blue"))
-            assertEquals(kind, kind == "voice", "early Blue" in calls)
-            live.stop()
-        }
-    }
-
-    @Test fun typedFailureQuestionAndResearchGetOneVisibleReplyEach() {
+    @Test fun typedFailureQuestionAndAnswerGetOneVisibleReplyEach() {
         val live = currentSession()
         try {
             live.typed("Check the calendar")
@@ -225,7 +210,7 @@ class LiveSessionTest {
             live.typed("Both")
             val report = "Full answer. ".repeat(200)
             live.result(AgentResult(AgentState.FINISH, "Summary", 1, "two", FeedbackKind.AGENT_VISIBLE, 10,
-                fullAnswer = report))
+                detail = AnswerCard(report, emptyList())))
             val visible = events.filterNot(VoiceCaptions::hidden)
             val results = visible.filterIsInstance<LiveEvent.Result>()
             assertEquals(listOf("Unavailable", "Summary"), results.map { it.text })
@@ -293,7 +278,7 @@ class LiveSessionTest {
         } finally { live.stop() }
     }
 
-    @Test fun researchNamesSourcesInSpeechAndStopsProgressNotesAtCompletion() {
+    @Test fun pictureSearchUpdatesTheVoiceAndStopsProgressNotesAtCompletion() {
         val notes = mutableListOf<String>()
         val agent = object : VoiceAgent {
             override val id = VoiceAgents.LIVE_2
@@ -308,13 +293,10 @@ class LiveSessionTest {
         val live = VoiceSession(agent, host, recorder, "planner", { awake }, { true }, {}, {},
             pace = null, uptime = { 10_000L })
         val summary = "Shop lists it at 75 dollars. The maker rates it for eight hours."
-        val report = "Detailed comparison. ".repeat(150)
         var received: VoiceOutcome? = null
         live.phoneTask("Compare the offers", {}) { received = it; calls += it.text }
         live.sourceChange("Checking the maker’s website")
-        live.result(AgentResult(AgentState.FINISH, summary, 2, "test", FeedbackKind.AGENT_VISIBLE, 5,
-            fullAnswer = report))
-        assertEquals(report, received?.fullAnswer)
+        live.result(AgentResult(AgentState.FINISH, summary, 2, "test", FeedbackKind.AGENT_VISIBLE, 5))
         live.sourceChange("Too late")
         assertEquals(listOf("Checking the maker’s website"), notes)
         assertEquals(VoiceOutcome.DONE + summary, calls.last())

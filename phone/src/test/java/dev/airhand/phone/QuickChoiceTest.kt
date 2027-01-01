@@ -10,7 +10,7 @@ import org.junit.Test
 class QuickChoiceTest {
     @get:Rule val pictures: org.junit.rules.TestRule = PicturesOn()
     private fun skill(name: String) = checkNotNull(Skills.named(name)) { name }
-    private val late = listOf("choosing", "research", "shopping", "drawing")
+    private val late = listOf("choosing", "answer", "shopping", "drawing")
     private fun reply(move: String = "none", sure: Double = 0.99, vararg needs: Pair<String, Double>, model: QuickModel = QuickModel.LUNA, map: String? = null, mapSure: Double = 0.95) = quickReply(move, sure, model = model, needs = needs.toList(), map = map, mapSure = mapSure)
 
     // ---- The question and the answer
@@ -43,7 +43,7 @@ class QuickChoiceTest {
         // One the owner moved is asked about as well, and one that is ahead is not.
         assertEquals(late.toSet() + "memory", QuickChoice.open(SkillSet(Skills.now().ahead - skill("memory")), dark = false).map { it.name }.toSet())
         assertEquals(emptyList<Skill>(), QuickChoice.open(SkillSet(Skills.all.toSet()), dark = false))
-        assertEquals("Only what works there", setOf("chat", "choosing", "pictures", "research", "shopping"), QuickChoice.open(SkillSet.NONE, dark = true).map { it.name }.toSet())
+        assertEquals("Only what works there", setOf("chat", "choosing", "pictures", "answer", "shopping"), QuickChoice.open(SkillSet.NONE, dark = true).map { it.name }.toSet())
     }
 
     /** Google refuses the whole request for one name that is no answer, or for one answer too many. */
@@ -80,9 +80,9 @@ class QuickChoiceTest {
         for ((model, limit) in listOf(QuickModel.LUNA to 0.85, QuickModel.GEMINI to 0.7)) {
             fun read(reply: Map<String, Any?>, move: Boolean = true) = QuickChoice.read(reply, late.map(::skill), emptyList(), move, listOf("Maps", "Lab Trips"), model)
             fun move(name: String, sure: Double = 0.99, app: String? = null) = read(quickReply(name, sure, app, model))
-            val good = read(reply("scroll_down", limit, "shopping" to 0.5, "research" to 0.49, "memory" to 1.0, model = model))
+            val good = read(reply("scroll_down", limit, "shopping" to 0.5, "answer" to 0.49, "memory" to 1.0, model = model))
             assertEquals("scroll_down", good.usable)
-            assertEquals(mapOf("choosing" to 0.0, "research" to 0.49, "shopping" to 0.5, "drawing" to 0.0), good.sure)
+            assertEquals(mapOf("choosing" to 0.0, "answer" to 0.49, "shopping" to 0.5, "drawing" to 0.0), good.sure)
             // One limit for every move, and for opening an app.
             for (name in QuickChoice.moveNames - "none") assertEquals(name to null, move(name, limit).usable to move(name, limit - 0.01).usable)
             assertEquals("open_app" to "Maps", move("", limit, "Maps").let { it.usable to it.app })
@@ -258,7 +258,7 @@ class QuickChoiceTest {
         private val permit = AccessWindow.agent({ 1L }) { true }
         lateinit var loop: AgentLoop
         fun start(words: String = "noch ein bisschen tiefer"): AgentResult {
-            loop = AgentLoop(this, this, permit, onResearch = { records += it }, onDropped = { dropped++ }, quick = quick?.begin(words, listOf(words), { "Lab" }, LastMove(), permit.child()))
+            loop = AgentLoop(this, this, permit, onEvent = { records += it }, onDropped = { dropped++ }, quick = quick?.begin(words, listOf(words), { "Lab" }, LastMove(), permit.child()))
             return loop.start(AgentLoop.Request(words), "test")
         }
     }

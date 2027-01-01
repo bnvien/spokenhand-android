@@ -39,6 +39,25 @@ class AnswerNumbersTest {
     }
     private val quoted = ScreenJson.quote(answer)
 
+    @Test fun theWebLeavesOnlyCountsInTheRecord() {
+        val rec = ask(OpenAiProfile.SOL_LOW, listOf(100L to """{"type":"response.web_search_call.searching"}""",
+            900L to """{"type":"response.output_item.done","item":{"type":"web_search_call","status":"completed","action":{"query":"$secret"}}}""",
+            100L to """{"type":"response.completed","response":{"id":"r","status":"completed","usage":{"input_tokens":700,"output_tokens":32},
+                "output":[{"type":"message","content":[{"type":"output_text","text":$quoted}]}]}}"""))
+        assertEquals("first_ms=none whole_ms=1100 input_tokens=700 cached_tokens=0 output_tokens=32 thinking_tokens=unknown effort=low searches=1 search_ms=900",
+            events(rec, "planner_answer").single())
+    }
+
+    @Test fun openingAPageIsNotASecondSearchAndTheEndMayComeWithTheAnswer() {
+        val rec = ask(OpenAiProfile.SOL_LOW, listOf(100L to """{"type":"response.web_search_call.searching"}""",
+            900L to """{"type":"response.completed","response":{"id":"r","status":"completed","output":[
+                {"type":"web_search_call","status":"completed","action":{"type":"search","query":"$secret"}},
+                {"type":"web_search_call","status":"completed","action":{"type":"open_page"}},
+                {"type":"web_search_call","status":"completed","action":{"type":"find_in_page"}},
+                {"type":"message","content":[{"type":"output_text","text":$quoted}]}]}}"""))
+        assertTrue(events(rec, "planner_answer").single().toString().endsWith(" searches=1 search_ms=900"))
+    }
+
     @Test fun bothProvidersNumbersReachTheRecord() {
         val open = ask(OpenAiProfile.SOL_LOW_ULTRAFAST, listOf(1_200L to """{"type":"response.output_text.delta","delta":$quoted}""",
             800L to """{"type":"response.completed","response":{"id":"r","status":"completed","service_tier":"ultrafast","usage":{"input_tokens":900,"output_tokens":70,

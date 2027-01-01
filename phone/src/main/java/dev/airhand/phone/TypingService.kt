@@ -12,7 +12,7 @@ import android.content.pm.ServiceInfo
 import android.os.IBinder
 
 /**
- * Runs exactly as long as a typed message is being answered, so that a researched answer arrives also when the app was left
+ * Runs exactly as long as a typed message is being answered, so that an answer arrives also when the app was left
  * or the screen went off. It starts while the chat is in front and does nothing itself.
  *
  * Its type is Android's "short service", which needs no further permission and may last three minutes. After that the answer

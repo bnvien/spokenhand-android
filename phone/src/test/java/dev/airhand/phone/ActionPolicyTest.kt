@@ -41,26 +41,6 @@ class ActionPolicyTest {
         }
     }
 
-    @Test fun aFinalActionDuringResearchSkipsTheResearchStepAndIsAnnounced() {
-        val device = Device(page)
-        val kept = mutableListOf<String>()
-        fun step(label: String, effect: Effect) = Decision(Act.Tap(1), "Save", effect,
-            research = PhoneResearch.Selection("collect", label, listOf(1)))
-        val brain = object : Brain {
-            override val info = EngineInfo(Part.BRAIN, "fake", "Test", Runs.PHONE)
-            override fun next(goal: String, view: ScreenView, history: List<Turn>, apps: List<String>,
-                              permit: AccessWindow, run: String) = when (history.size) {
-                0 -> step("Evidence", Effect.NONE)
-                1 -> step("Final", Effect.COMMIT)
-                else -> Decision(Act.Finish("Saved", "Notes"), "Done")
-            }
-        }
-        val loop = AgentLoop(brain, device, permit, research = PhoneResearch(onKept = { kept += it }))
-        assertEquals(AgentState.FINISH, loop.start("Compare the notes and save one", "test").state)
-        assertEquals(listOf("tap", "warning", "tap"), device.events)
-        assertEquals(listOf("Evidence: Notes | Save"), kept)
-    }
-
     @Test fun aFinishCannotReportSuccessForARefusedCommit() {
         // Without a voice to say the warning, nothing happens.
         val device = Device(page, speaks = false)

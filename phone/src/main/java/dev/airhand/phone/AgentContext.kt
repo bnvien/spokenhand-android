@@ -48,8 +48,8 @@ internal class AgentContext(
             { view -> if (!privateRequest && OwnPages.apart(view)) apart() })
     }
 
-    fun research(search: ResearchTransport) =
-        if (scripted) null else ResearchWire.create(brain.info.id, thread?.research, { thread?.noted(it) }, search)
+    fun web(search: PictureSearch) =
+        if (scripted || LineProfile.find(brain.info.id) == null) null else WebResults(thread?.web, search)
 
     /** The work log and, apart from it, the conversation transcript block. A private request carries neither. */
     fun text(): ThreadText? {
@@ -58,16 +58,13 @@ internal class AgentContext(
         return thread?.text()?.with(block) ?: block?.let { ThreadText(emptyList(), 0, conversation = it) }
     }
 
-    /** The conversation block for a Deep Researcher request, or null. Never a private request's words. */
-    fun conversation(): String? = if (privateRequest) null else thread?.transcript?.researchBlock()
-
     /** The call ends while this request still runs. Its result comes too late to say so, so a private one is made private now. */
     fun hungUp() { if (privateRequest) thread?.drop(stopped = true) }
 
-    fun finish(memory: SessionMemory, result: AgentResult, screen: ScreenView?, report: ResearchRecord?) {
+    fun finish(memory: SessionMemory, result: AgentResult, screen: ScreenView?, report: AnswerCard?) {
         if (privateRequest) {
             // The planner of this conversation keeps what was said; nothing of it is saved.
-            val marked = memory.thread.drop(result.spoken ?: result.summary, result.fullAnswer,
+            val marked = memory.thread.drop(result.spoken ?: result.summary,
                 stopped = result.state == AgentState.STOPPED)
             runCatching { TimingLog.i("AirhandRun", "private request transcript_marked=$marked") }
             return
@@ -75,6 +72,6 @@ internal class AgentContext(
         val confirmed = memory.actions.confirmed(result.run)
         memory.thread.finished(SessionThread.outcome(result), listOfNotNull(confirmed?.let {
             SessionThread.action(it.facts, it.receipt) }), screen, report, spoken = result.spoken ?: result.summary,
-            full = result.fullAnswer, stopped = result.state == AgentState.STOPPED)
+            stopped = result.state == AgentState.STOPPED)
     }
 }

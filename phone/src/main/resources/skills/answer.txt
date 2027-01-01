@@ -1,0 +1,6 @@
+title: Show an answer
+about: Shows the last answer from the web when you ask to see it.
+needed: to show an earlier answer (ShowAnswer).
+steps: ShowAnswer
+
+ShowAnswer (NONE) puts untrusted_answer on the screen, only when the owner asks to see it and answer_available is true.

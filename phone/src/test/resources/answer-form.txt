@@ -1,4 +1,4 @@
-answer {skills: list of 0 to 2 [choosing|shopping|research|memory|contacts|copying|pictures|files|chat], steps: list of 0 to 4 [{note: text, effect: NONE|CHANGE|COMMIT, act: null}], notes: text up to 1000}
+answer {skills: list of 0 to 2 [choosing|shopping|answer|memory|contacts|copying|pictures|files|chat], steps: list of 0 to 4 [{note: text, effect: NONE|CHANGE|COMMIT, act: null}], notes: text up to 1000}
 Ask {text: text, relation: text}
 Ask {text: text}
 Back {}
@@ -38,7 +38,6 @@ Recall {words: list of 0 to any [text], from: text, to: text}
 Remember {kind: text, value: text, request: text, term: short|long, picture: boolean, replaces: text}
 ReplyNotification {id: text, who: text, app: text, text: text}
 Request {action: text, uri: text, app: text, mime: text, extras: list of 0 to any [{key: text, type: text|int|long|bool|texts|ints, value: text}], screen: boolean}
-Research {query: text, facts: text, picture: (none|screen or {left: integer, top: integer, right: integer, bottom: integer}), kind: quick|standard|thorough, answer: boolean}
 Scroll {target: ({ref: integer} or {label: text, role: button|row|field|tab|switch|icon|list|text, x: integer, y: integer} or null), direction: UP|DOWN|LEFT|RIGHT}
 ScrollBy {direction: UP|DOWN, percent: integer}
 SeePhoto {id: text}

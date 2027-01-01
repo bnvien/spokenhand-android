@@ -22,7 +22,7 @@ internal class ChatGptSession(val client: String, val access: String, val refres
 internal fun interface ChatGptWeb { fun ask(path: String, form: Map<String, String>?): Pair<Int, Map<String, Any?>> }
 
 /**
- * The owner's ChatGPT subscription, on which OpenAI's models can run instead of the API key: the planner, the researcher and the helper.
+ * The owner's ChatGPT subscription, on which OpenAI's models can run instead of the API key: the planner and the helper.
  * The voice and the decision model stay on their keys. Whether it is chosen stands in [on]. Nothing here ever turns to the key by itself.
  */
 internal class ChatGpt(private val vault: Vault, private val web: ChatGptWeb, private val clock: () -> Long = System::currentTimeMillis) {
@@ -139,9 +139,6 @@ internal class ChatGpt(private val vault: Vault, private val web: ChatGptWeb, pr
 
         /** The same planner on the subscription, if that is chosen for its company. */
         fun running(profile: LineProfile): LineProfile = if (on && profile is OpenAiProfile) OnSubscription(profile) else profile
-        fun running(choice: ModelChoice) = if (!on || choice.model.slot != KeySlot.OPENAI) choice else ModelChoice(
-            // It takes no code from OpenAI's side.
-            choice.model.copy(slot = KeySlot.CHATGPT, shell = false), choice.speed)
     }
 
     private data class OnSubscription(private val own: OpenAiProfile) : LineProfile by own {

@@ -11,7 +11,7 @@ import org.junit.Test
 class ContinueAfterQuestionTest {
     private class Asked(val goal: String, val app: String, val history: List<Turn>, val run: String)
 
-    private inner class Room(vararg script: Act, val researching: Boolean = false) :
+    private inner class Room(vararg script: Act) :
         SessionHost, Hands, VoiceAudio, LiveVoiceTransport {
         val steps = ArrayDeque(script.toList())
         val calls = mutableListOf<Asked>()
@@ -84,7 +84,7 @@ class ContinueAfterQuestionTest {
         private fun deliver(made: Run, raw: AgentResult) {
             if (run !== made) return
             val result = made.loop.forDelivery(raw)
-            if (!researching) exchange = made.loop.exchange.wire()
+            exchange = made.loop.exchange.wire()
             if (result.state == AgentState.ASK && made.permit.active()) {
                 made.question = result.summary
                 thread.asked(result.summary)
@@ -98,7 +98,6 @@ class ContinueAfterQuestionTest {
             session.interrupted(result, made.loop.interrupted)
             session.result(result)
         }
-        override val pendingResearchAnswer get() = researching && pendingAnswer
         override val pendingAnswer get() = run?.let { it.question != null && it.permit.active() } == true
         override fun canAnswer(words: String) = run?.let { it.question != null && it.loop.canAnswer(words) } == true
         override fun answer(words: String): Boolean {

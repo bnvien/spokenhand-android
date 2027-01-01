@@ -56,7 +56,7 @@ internal object OwnPages {
     const val CLOSED = "A page of $APP_NAME itself is open that you cannot see or use, such as Setup or History. If it matters for the request, say plainly that you cannot see this page, " +
         "never that the screen is black or empty. Leave it open unless the owner asks for something else."
 
-    /** A message in sight rests on a file or a saved detail ([ChatScreen.private]). No researcher is told of it, also when it is read from here. */
+    /** A message in sight rests on a file or a saved detail ([ChatScreen.private]). It stays private, also when it is read from here. */
     fun apart(view: ScreenView) = apart(view.app, view.items) || view.panes.any { it.apart }
     fun apart(app: String, items: List<ScreenItem>) = app == APP && items.any { it.id == "chat_private" || it.id == "chat_file" }
 

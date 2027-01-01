@@ -143,7 +143,7 @@ class PhoneService : AccessibilityService() {
     }
 
     /** Whatever the call was doing on the screen is over, and nothing decided for it is used again. [why]: said when a task
-     * was using it. A task that needs no screen just now, such as a question to a researcher, goes on. */
+     * was using it. A task that needs no screen just now, such as a web search, goes on. */
     private fun leaveScreen(talking: VoiceSession, why: String) {
         sessionPermit?.close()
         sessionPermit = null
@@ -577,7 +577,7 @@ class PhoneService : AccessibilityService() {
                             /** A session's reading made while the person spoke, checked again when the run first looks. */
                             primed: () -> PhoneHands.Ready? = { null }): Boolean {
         val opened = session
-        // A request made in a call also runs dark or locked: it can talk and research, and its hands refuse the rest ([CallHands]).
+        // A request made in a call also runs dark or locked: it can talk and search, and its hands refuse the rest ([CallHands]).
         val talking = opened is VoiceSession && phone.call.open
         val dark = talking && !callUsable()
         if (busy || !screenAvailable() && !talking) return false
@@ -733,26 +733,18 @@ class PhoneService : AccessibilityService() {
             onSourceChange = { note ->
                 handler.post { if (agentRun === run && permit.active()) session?.sourceChange(note) }
             },
-            onResearch = { counts ->
-                TimingLog.i("AirhandTiming", "Research $counts")
-                recording?.event("research", counts)
+            onEvent = { counts ->
+                TimingLog.i("AirhandTiming", "Planner $counts")
+                recording?.event("planner", counts)
             },
             onDropped = { ms -> recording?.questionDropped(ms) },
             liveRouter = if (testBrain != null) testRouter else LiveFollowUp.create(phone.model),
-            research = context.research { step, access, picture ->
-                val early = run.loop.directAnswer
-                phone.lookUp(step, access, ::taskProgress, picture, context.conversation()) { line ->
-                    if (early != null && opened is VoiceSession) handler.post {
-                        if (session === opened && agentRun === run && access.active() && !context.privateRequest)
-                            early.offer(line, opened::firstLine)
-                    }
-                }
-            },
+            web = context.web(phone::findPictures),
             thread = context::text, onAct = { thread?.step(it) }, work = now ?: thread,
             onPrivate = { notice -> privatePage(live, notice) },
             onSay = { step ->
                 // A request that rests on a saved personal fact never has its steps read out.
-                val spoken = if (step is TaskStep.Doing && context.privateRequest) TaskStep.Doing(null) else step
+                val spoken = if (step is TaskStep.Doing && step !== TaskStep.WEB && context.privateRequest) TaskStep.Doing(null) else step
                 if (spoken is TaskStep.Doing) now?.doing(spoken.words)
                 handler.post { if (agentRun === run && permit.active()) session?.step(spoken) }
             }) { note ->
@@ -948,20 +940,20 @@ class PhoneService : AccessibilityService() {
         run.recording?.let { phone.recorder.close(it, result.state.name, result.summary) }
         listen(open != null || drawn != null)
         // The seen screen and the marked controls stay with this answer only.
-        phone.lastAgent = result.copy(points = emptyList(), seen = null, fullAnswer = null, detail = null)
+        phone.lastAgent = result.copy(points = emptyList(), seen = null, detail = null)
         val seen = result.seen.takeIf { result.state == AgentState.FINISH && result.points.isNotEmpty() && screenAvailable() }
         floating.refresh()
         // In a session the overlay stays for the next request, and the session speaks the result.
         if (open != null) {
             // A follow-up may say "it" or "the same": the conversation keeps this request and what came of it.
             run.context.finish(memory, result, run.hands.lastView,
-                run.loop.releasedResearch.takeIf { result.state == AgentState.FINISH && (screenAvailable() || open is VoiceSession) })
+                run.loop.releasedAnswer.takeIf { result.state == AgentState.FINISH && (screenAvailable() || open is VoiceSession) })
             val next = memory.take()
             if (next != null) {
                 run.loop.dispatchReport?.let { run.live.on(LiveEvent.Result(it, false)) }
                 if (host.begin(next)) return
                 return open.result(result.copy(state = AgentState.STOPPED, summary = AgentLoop.REPEAT,
-                    spoken = null, fullAnswer = null, detail = null))
+                    spoken = null, detail = null))
             }
             if (seen != null) pointOut(run.live, run.hands, result.points, seen) {}
             if (open is VoiceSession) open.interrupted(result, run.loop.interrupted)
@@ -1041,7 +1033,7 @@ class PhoneService : AccessibilityService() {
 
     private fun keepWarm(choice: EngineChoice) {
         warmedAt = SystemClock.uptimeMillis()
-        // The planner's own line is opened once, with the session. Follow-up checks and research still use this connection.
+        // The planner's own line is opened once, with the session. Follow-up checks and picture searches still use this connection.
         warmer.execute { runCatching { if (FasterPlanner.serves(choice.brain)) phone.model.prepareVoice() else Engines.brain(choice.brain, phone).warm() } }
     }
 
@@ -1277,10 +1269,6 @@ class PhoneService : AccessibilityService() {
             }
         }
 
-        override val pendingResearchAnswer get() = agentRun?.let {
-            it.question != null && it.loop.awaitingResearchAnswer && it.permit.active()
-        } == true
-
         override val pendingAnswer get() = agentRun?.let { it.question != null && it.permit.active() } == true
         override fun canAnswer(words: String) = agentRun?.let { it.question != null && it.loop.canAnswer(words) } == true
 
@@ -1481,7 +1469,7 @@ class PhoneService : AccessibilityService() {
         @Volatile internal var testDial: WebFetch.Dial? = null
             get() = if (BuildConfig.DEBUG) field else null
         /** Lab tests only: prepared findings next to [testBrain], so nothing is looked up for money. */
-        @Volatile internal var testSearch: ResearchTransport? = null
+        @Volatile internal var testSearch: ((Act.FindPictures, AccessWindow) -> PictureRequest.Matches?)? = null
             get() = if (BuildConfig.DEBUG) field else null
         /** Lab tests only: the helper that sums up an ended call. */
         @Volatile internal var testSummary: ((SessionTranscript.Fold) -> SessionTranscript.FoldReply)? = null

@@ -14,14 +14,12 @@ internal object ResponseStream {
     /** With [errors], an error event ends the stream as a failed response carrying that error, so that the
      * caller can tell an overloaded tier from a broken stream. */
     fun read(input: InputStream, errors: Boolean = false, onTerminal: () -> Unit = {},
-             deepResearcher: DeepResearcher.Stream? = null,
              previewEvent: ((Map<*, *>) -> Boolean)? = null,
              /** The answer comes in parts, and its end holds none of them: they are put into it here (a ChatGPT subscription). */
              parts: Boolean = false,
              delta: (String) -> Unit): String {
         // Tool events and per-token SSE metadata can exceed the short planner's framing limits.
-        val maxBytes = if (deepResearcher == null) MAX_BYTES else maxOf(MAX_BYTES, ResearchSettings.deepResearcher.output * 512)
-        val maxLine = if (deepResearcher == null && previewEvent == null) MAX_LINE else 512 * 1024
+        val maxLine = if (previewEvent == null) MAX_LINE else 512 * 1024
         val bytes = ByteArray(4096)
         val line = ByteArrayOutputStream()
         val data = StringBuilder()
@@ -42,7 +40,7 @@ internal object ResponseStream {
             }
             if (n < 0) return terminal ?: throw Blocked("The model response was interrupted.", FeedbackKind.NETWORK, lost = true)
             total += n
-            if (total > maxBytes) throw Blocked("The model response was too large.")
+            if (total > MAX_BYTES) throw Blocked("The model response was too large.")
             if (terminal != null) continue
             for (i in 0 until n) {
                 val c = bytes[i].toInt()
@@ -62,12 +60,11 @@ internal object ResponseStream {
                 data.clear()
                 if (raw == "[DONE]") throw Blocked("The response ended without usage.")
                 val event = ScreenJson.parse(raw) as Map<*, *>
-                deepResearcher?.event(event)
                 val preview = previewEvent?.invoke(event) != false
                 if (parts && event["type"] == "response.output_item.done") done[(event["output_index"] as Number).toLong()] = event["item"]
                 when (event["type"]) {
                     "response.output_text.delta" -> {
-                        if (deepResearcher != null || !preview) continue // May contain several messages. Never preview the Deep Researcher’s answer.
+                        if (!preview) continue
                         val id = event["item_id"] ?: event["output_index"]
                         if (item == null) item = id
                         require(item == id && (event["content_index"] ?: 0L) == 0L)

@@ -28,7 +28,7 @@ internal class DataPage(private val out: Writer, private val pictures: Map<Strin
                     talk.narrative?.let { out.write("<p class=\"q\" dir=\"auto\">${styled(it, false)}</p>\n") }
                     for (line in talk.lines) bubble(line.owner, if (line.owner) "You" else OwnName.speaker, line.at) {
                         text(line.text, line.owner)
-                        // The whole answer of a researcher, with its links. What was said is a summary of it.
+                        // The whole answer from a web search, with its links. What was said is a summary of it.
                         line.full?.takeIf { it.trim() != line.text.trim() }?.let { text(it, typed = false) }
                     }
                 }
@@ -61,7 +61,7 @@ internal class DataPage(private val out: Writer, private val pictures: Map<Strin
             text(item.text, item.owner)
             for (p in item.pictures) {
                 picture(p.photo, "Picture")
-                HostedSearch.link(p.page)?.let { out.write("<small><a rel=\"noreferrer\" href=\"${safe(p.page.trim())}\">${safe(p.site)}</a></small>") }
+                webAddress(p.page)?.let { out.write("<small><a rel=\"noreferrer\" href=\"${safe(p.page.trim())}\">${safe(p.site)}</a></small>") }
             }
         }
     }
@@ -102,8 +102,8 @@ internal class DataPage(private val out: Writer, private val pictures: Map<Strin
         /** Bold words, lists and links as in the chat. What the owner typed keeps its marks there and here. */
         fun styled(written: String, typed: Boolean): String {
             val form = if (typed) ChatText.Shown(written) else ChatText.of(written)
-            val named = form.links.filter { (range, url) -> !range.isEmpty() && HostedSearch.link(url) != null }
-            val links = named + address.findAll(form.text).filter { m -> !form.literal(m.range.first, m.range.last + 1) && named.none { (r, _) -> m.range.first <= r.last && r.first <= m.range.last } && HostedSearch.link(m.value) != null }.map { it.range to it.value }
+            val named = form.links.filter { (range, url) -> !range.isEmpty() && webAddress(url) != null }
+            val links = named + address.findAll(form.text).filter { m -> !form.literal(m.range.first, m.range.last + 1) && named.none { (r, _) -> m.range.first <= r.last && r.first <= m.range.last } && webAddress(m.value) != null }.map { it.range to it.value }
             val bold = form.bold.filter { !it.isEmpty() }
             val dots = form.items.associate { (range, deep) -> range.first to "  ".repeat(deep) + "• " }
             val rows = form.items.filter { it.first.first in form.numbers }.toMap()

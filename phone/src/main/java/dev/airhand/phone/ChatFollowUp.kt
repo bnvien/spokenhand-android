@@ -70,12 +70,12 @@ Only words for all of them, such as "forget all of it", mean every number.
             return if (of.isEmpty() || kind == Kind.CHANGE && of.size > 1) NEXT else Verdict(kind, of)
         }
 
-        fun request(helper: ModelChoice, open: List<List<ChatItem>>, incoming: ChatItem) =
+        fun request(helper: Helper, open: List<List<ChatItem>>, incoming: ChatItem) =
             stepEnvelope(template, "chat_follow_up", helper, input(open, incoming))
 
         /** One short question to the helper, whichever model plans, as in a call. */
         fun create(model: OpenAI) = ChatFollowUp { open, incoming, permit ->
-            val helper = ResearchSettings.helper
+            val helper = Helper.current
             decode(model.small(request(helper, open, incoming), permit, helper).toString(), open.size)
         }
     }

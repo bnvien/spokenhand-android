@@ -81,7 +81,7 @@ class PageLoadTest {
     }
 
     private fun run(phone: Phone, planner: Planner, notes: MutableList<String>) =
-        AgentLoop(planner, phone, AccessWindow.agent({ 0L }) { true }, onResearch = { notes += it }).start("Read the page", "run")
+        AgentLoop(planner, phone, AccessWindow.agent({ 0L }) { true }, onEvent = { notes += it }).start("Read the page", "run")
 
     @Test fun thePlannerIsAskedOnceThePageHasSomething() {
         val planner = Planner(Act.Tap(1), Act.GiveUp("Enough"))

@@ -49,21 +49,17 @@ internal object AgentWire {
     fun navigation(act: Act) = act is Act.Tap && act.level == null || act is Act.TapAt || act is Act.OpenApp ||
         act == Act.Back || act == Act.Home || act is Act.Scroll || act is Act.ScrollBy || act is Act.Place
 
-    fun batch(steps: List<Map<String, Any?>>, notes: String = "",
-              research: PhoneResearch.Selection? = null): Decision {
+    fun batch(steps: List<Map<String, Any?>>, notes: String = ""): Decision {
         require(steps.size in 1..4)
-        val web = steps.size == 1 && research?.mode == "collect"
-        val actions = steps.map { parse(it, web) }
-        if (research?.mode == "show" || research?.mode == "recall")
-            require(actions.single().effect == Effect.NONE && actions.single().act is Act.Finish)
-        if (actions.any { it.act is Act.Remember || it.act is Act.Forget || it.act is Act.SeePhoto || it.act is Act.ReadFile }) require(actions.size == 1 && research == null)
+        val actions = steps.map(::parse)
+        if (actions.any { it.act is Act.Remember || it.act is Act.Forget || it.act is Act.SeePhoto || it.act is Act.ReadFile }) require(actions.size == 1)
         // A contact lookup's matches come back to the planner, so nothing may follow it in the same answer.
         require(actions.size == 1 || actions.none { reads(it.act) })
         require(actions.size == 1 || actions.none { it.act is Act.LookCloser || it.act is Act.Zoom || it.act is Act.Swipe || it.act is Act.DragDrop || it.act is Act.LongPress })
         // The screen goes dark after a lock, so nothing after it can run or be checked: the phone keeps the lock
         // alone and reports it. Sol answered a request to lock with a Lock three times, and a
         // stricter rule refused each one.
-        if (actions.first().act == Act.Lock) return actions.first().copy(effect = Effect.NONE, notes = notes, research = research)
+        if (actions.first().act == Act.Lock) return actions.first().copy(effect = Effect.NONE, notes = notes)
         require(actions.none { it.act == Act.Lock })
         if (actions.any { it.act is Act.Point }) {
             // One to three marks on this screen, then at most the answer. Nothing that acts.
@@ -93,7 +89,7 @@ internal object AgentWire {
                 last.effect == Effect.NONE && (last.act as? Act.Type)?.submit == false
             })
         }
-        return actions.first().copy(following = actions.drop(1), notes = notes, research = research)
+        return actions.first().copy(following = actions.drop(1), notes = notes)
     }
 
     private val FACT_ID = Regex("f[1-9][0-9]?")
@@ -111,10 +107,10 @@ internal object AgentWire {
 
     fun parse(fields: Map<String, Any?>): Decision = parse(fields, false)
     /** A step [LineWire] has checked: an ending may name no text, and [AgentLoop] decides whether the screen has to prove it. */
-    fun parseChecked(fields: Map<String, Any?>, chat: Boolean = false): Decision = parse(fields, false, checked = true, chat = chat)
+    fun parseChecked(fields: Map<String, Any?>, chat: Boolean = false): Decision = parse(fields, checked = true, chat = chat)
 
     /** [chat]: the ending or question stands in the chat, so it may be long and keeps its lines. */
-    private fun parse(fields: Map<String, Any?>, web: Boolean, checked: Boolean = false, chat: Boolean = false): Decision {
+    private fun parse(fields: Map<String, Any?>, checked: Boolean, chat: Boolean = false): Decision {
         require(fields.keys == setOf("note", "effect", "act"))
         val note = display(requireNotNull(fields["note"] as? String))
         require(note.isNotBlank() && note.length <= 120 && note.none(LocalDraft::unsafeCharacter))
@@ -259,7 +255,7 @@ internal object AgentWire {
                 Act.LookCloser(point("left"), point("top"), point("right"), point("bottom"))
             }
             "FindPictures" -> {
-                require(web && effect == Effect.NONE)
+                require(checked && effect == Effect.NONE)
                 Act.FindPictures(text("query"), requireNotNull(arg("several") as? Boolean))
             }
             "ShowPictures" -> {
@@ -267,17 +263,6 @@ internal object AgentWire {
                 val numbers = requireNotNull(arg("numbers") as? List<*>).map { (requireNotNull(it as? Number)).toInt() }.distinct()
                 require(numbers.isNotEmpty())
                 Act.ShowPictures(text(shown = true), numbers.take(Act.FindPictures.MOST))
-            }
-            "Research" -> {
-                require(web && effect == Effect.NONE)
-                val kind = ResearchKind.parse(arg("kind"))
-                val query = requireNotNull(arg("query") as? String)
-                val facts = requireNotNull(arg("facts") as? String)
-                require(query.isNotBlank() && query.length <= kind.engine.queryLimit && facts.length <= 1600)
-                require(query.none(LocalDraft::unsafeCharacter) && facts.none(LocalDraft::unsafeCharacter))
-                val picture = ResearchPicture.parse(arg("picture"))
-                require(kind != ResearchKind.QUICK || picture == null && facts.isEmpty())
-                Act.Research(query, facts, picture, kind, requireNotNull(arg("answer") as? Boolean))
             }
             "Recall" -> {
                 require(effect == Effect.NONE)

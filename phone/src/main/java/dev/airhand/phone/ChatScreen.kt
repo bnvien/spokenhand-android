@@ -20,7 +20,7 @@ internal object ChatScreen {
     fun photos(item: ChatItem) = item.allPhotos.ifEmpty { item.quote?.allPhotos.orEmpty() }
     /** The files that go with a message: its own, and those of what it replies to. */
     fun files(item: ChatItem) = (item.files + item.quote?.files.orEmpty()).distinctBy { it.id }
-    /** What no researcher is told: a message with files, an answer that rests on one or on a saved detail, and what replies to either. [of]: an item by its key.
+    /** Private content: a message with files, an answer that rests on one or on a saved detail, and what replies to either. [of]: an item by its key.
      * [deep]: so many replies are followed back. */
     fun private(item: ChatItem, deep: Int = 12, of: (String) -> ChatItem?): Boolean = item.private || files(item).isNotEmpty() || item.quote?.let { private(it, deep, of) } == true ||
         deep > 0 && item.to.isNotEmpty() && of(item.to)?.let { private(it, deep - 1, of) } == true

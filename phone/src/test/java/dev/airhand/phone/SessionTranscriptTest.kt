@@ -80,18 +80,18 @@ class SessionTranscriptTest {
         assertEquals(4, t.size())
     }
 
-    @Test fun aResearchAnswerIsAGistWithItsFullTextKeptOnThePhone() {
+    @Test fun aLongAnswerIsAGistWithItsFullTextKeptOnThePhone() {
         val t = transcript()
         t.request("Research museums in Porto", 1)
         val full = "Long answer ".repeat(500)
         t.result("Three museums stand out.", 1, full = full)
         val line = entries(t.block()).last()
-        assertTrue(line, line.endsWith("SpokenHand (research answer gist, full answer kept on the phone): Three museums stand out."))
+        assertTrue(line, line.endsWith("SpokenHand (answer gist, full answer kept on the phone): Three museums stand out."))
         assertFalse(t.block()!!.text.contains("Long answer"))
         assertEquals(full, t.all().last().full)
     }
 
-    @Test fun aPrivateRequestStaysForThePlannerButIsNeverSavedOrResearched() {
+    @Test fun aPrivateRequestStaysForThePlannerButIsNeverSaved() {
         val t = transcript()
         t.owner("Hello")
         t.airhand("Hi, how can I help?")
@@ -106,7 +106,6 @@ class SessionTranscriptTest {
             "Done, your sister knows you are late.")
         assertEquals(all, entries(t.block()).map { it.substringAfter("): ") })
         assertEquals(listOf("Hello", "Hi, how can I help?"), t.snapshot().entries.map { it.text })
-        assertFalse(checkNotNull(t.researchBlock()).contains("sister"))
         t.owner("Thanks")
         t.airhand("You're welcome")
         assertEquals(listOf("Hello", "Hi, how can I help?", "Thanks", "You're welcome"), t.snapshot().entries.map { it.text })
@@ -118,7 +117,7 @@ class SessionTranscriptTest {
         assertEquals(0, told)
     }
 
-    @Test fun aSummaryThatReadAPrivateEntryIsNeverSavedOrResearched() {
+    @Test fun aSummaryThatReadAPrivateEntryIsNeverSaved() {
         val t = transcript()
         t.request("Text my sister privately", 9)
         chat(t, 8)
@@ -131,9 +130,6 @@ class SessionTranscriptTest {
         assertNull(t.snapshot().summary)
         assertTrue(checkNotNull(t.block(small)).text.contains("sister"))
         chat(t, 1, 100)
-        val research = checkNotNull(t.researchBlock(small))
-        assertFalse(research.contains("sister"))
-        assertFalse(research.contains("summary"))
         // A summary finished before the mark becomes private, and so does every summary that extends it.
         val u = transcript()
         u.request("Text my brother privately", 10)

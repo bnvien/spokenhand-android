@@ -105,7 +105,7 @@ internal data class ScreenView(
     val front: List<Int> = emptyList(),
     /** Local only. Travels with the action target through copies and review reads. */
     val frame: FrameStamp? = null,
-    val research: Map<String, Any?>? = null,
+    val web: Map<String, Any?>? = null,
     /** Ordered language tags on the planner copy only. */
     val systemLocales: String = "",
     /** The phone's default browser by its launcher name ([DefaultBrowser]), on the planner copy only. Empty when none is set. */
@@ -290,29 +290,16 @@ internal sealed interface Act {
     data class Draw(val text: String) : Act {
         override fun toString() = "Draw"
     }
-    /** Writes [text] in Airhand's own chat, for the owner to read later. [whole]: the researched answer as it is, copied by the
+    /** Writes [text] in Airhand's own chat, for the owner to read later. [whole]: the saved answer as it is, copied by the
      * phone. It needs no screen. */
     data class PutInChat(val text: String, val whole: Boolean = false) : Act {
         override fun toString() = "PutInChat"
         companion object { const val MOST = 6_000 }
     }
-    /** Research only. Never a gesture, a streamed preview or a query in a log. */
-    sealed interface Lookup : Act {
-        val query: String
-        val engine: SearchEngine
-        val detailed get() = this is Research && kind != ResearchKind.QUICK
-        val answer: Boolean get() = false
-    }
-    data class Research(override val query: String, val facts: String = "", val picture: ResearchPicture? = null,
-                        val kind: ResearchKind = ResearchKind.STANDARD, override val answer: Boolean = true) : Lookup {
-        override val engine get() = kind.engine
-        override fun toString() = "Research"
-    }
     /** Looks for public pictures. The planner sees what was found before the owner does. */
-    data class FindPictures(override val query: String, val several: Boolean = false) : Lookup {
+    data class FindPictures(val query: String, val several: Boolean = false) : Act {
         /** How many may be shown. */
         val most get() = if (several) MOST else 1
-        override val engine get() = ResearchSettings.pictures
         override fun toString() = "FindPictures"
         companion object {
             /** The most that are shown at once. */
@@ -360,7 +347,7 @@ internal data class Decision(
     val notes: String = "",
     /** The saved person this Tap or Type is for, by the planner's fact id, and whether the owner asked for a text message. */
     val cite: Cite? = null,
-    val research: PhoneResearch.Selection? = null,
+    val showAnswer: Boolean = false,
     /** Untrusted hints for matching the visible destination and draft, never spoken directly. */
     val recipient: String = "",
     val message: String = ""
@@ -398,7 +385,6 @@ internal data class AgentResult(
     val quiet: Boolean = false,
     /** Only an announced call or message cancelled before a click. No recipient, text or authority. */
     val interruptedFinal: InterruptedFinal? = null,
-    val fullAnswer: String? = null,
     val detail: AnswerCard? = null,
     /** Go with the answer into the chat. */
     val pictures: List<ShownPicture> = emptyList(),
@@ -411,9 +397,11 @@ internal data class Turn(val decision: Decision, val result: String)
 /** Synchronous callbacks on the deciding thread. The consumer also checks the gate.
  * Emit at most one complete first step, only if early navigation is safe. */
 /** What one planner answer took. Numbers and the effort's name only. [firstMs]: to the first word, null when there was none. */
-internal class AnswerNumbers(val firstMs: Long?, val wholeMs: Long, val tokens: Tokens, val thinking: Int?, val effort: String) {
+internal class AnswerNumbers(val firstMs: Long?, val wholeMs: Long, val tokens: Tokens, val thinking: Int?, val effort: String,
+                             val searches: Int = 0, val searchMs: Long = 0) {
     override fun toString() = "first_ms=${firstMs ?: "none"} whole_ms=$wholeMs input_tokens=${tokens.input} cached_tokens=${tokens.read} " +
-        "output_tokens=${tokens.output} thinking_tokens=${thinking ?: "unknown"} effort=$effort"
+        "output_tokens=${tokens.output} thinking_tokens=${thinking ?: "unknown"} effort=$effort" +
+        if (searches > 0) " searches=$searches search_ms=$searchMs" else ""
 }
 
 /** The planner's conversation began anew because it had grown too large ([RequestLimit]). Counts only. [held]: tokens it had, [next]: the most the
@@ -437,6 +425,8 @@ internal interface BrainProgress {
     fun first(step: Decision)
     /** The provider's whole answer is in, also one that cannot be used. */
     fun answered(numbers: AnswerNumbers) = Unit
+    fun searching(active: Boolean) = Unit
+    fun found(links: List<java.net.URI>) = Unit
     fun tidied(counts: Tidied) = Unit
 
     data object Silent : BrainProgress {
@@ -509,8 +499,6 @@ internal interface Hands {
     fun empty(view: ScreenView, again: Boolean = false): Boolean = false
     /** Both pictures from one fresh observation. Never a gesture or a cached frame. */
     fun closerLook(view: ScreenView, area: Act.LookCloser): CloserLook? = null
-    /** Same checked capture as a closer look, with the ordinary overview only. */
-    fun researchScreen(view: ScreenView): ScreenView? = null
     /** The exact text of an item or the page for [Act.ReadText]. Null: it cannot be read now. */
     fun readText(act: Act.ReadText, view: ScreenView): FileSight? = null
     /** The owner's words for the step about to be performed, so the check just before acting sees them too. */

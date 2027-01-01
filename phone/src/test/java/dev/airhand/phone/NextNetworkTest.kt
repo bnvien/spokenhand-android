@@ -101,10 +101,6 @@ class NextNetworkTest {
     }
 
     @Test fun theSecondTryHasATimeOfItsOwn() {
-        // Research gets its full time again, the quick search what is left of its own.
-        assertEquals(ResearchSettings.deepResearcher.timeoutMs, ResearchSettings.deepResearcher.againMs)
-        assertEquals(0L, ResearchSettings.lightResearcher.againMs)
-        assertTrue(ResearchSettings.deepResearcher.againMs < AccessWindow.LIFETIME)
         // Without a word from the search in between, the wait alone must not look like a stuck task.
         assertTrue(NextNetwork.WAIT_MS < STUCK_MS)
     }

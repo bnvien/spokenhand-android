@@ -80,7 +80,6 @@ internal class AndroidVoiceAudio(private val failed: (String) -> Unit,
     private class Chunk(val epoch: Long, val pcm: ShortArray)
     private val queue = LinkedBlockingQueue<Chunk>()
     private var epoch = 0L
-    private var pause: Any? = null
     private var queued = 0
     private var written = 0
     private var drained = 0
@@ -185,9 +184,7 @@ internal class AndroidVoiceAudio(private val failed: (String) -> Unit,
         val left = unplayed.last(pendingSamples)
         val given = queued
         val before = flushedPlayed
-        val held = pause
         flushPlayback()
-        pause = held
         // The old track can take one more piece after its pause.
         val rest = left.copyOfRange((left.size - (given - (flushedPlayed - before)).toInt()).coerceIn(0, left.size), left.size)
         old.release()
@@ -308,7 +305,6 @@ internal class AndroidVoiceAudio(private val failed: (String) -> Unit,
             val n = synchronized(this) {
                 if (closed || epoch != chunk.epoch) return
                 if (readback?.holdsModelAudio == true) { flushPlayback(); return }
-                if (pause != null) return@synchronized 0
                 val track = speaker ?: newSpeaker(volume?.media() == true).also {
                     speaker = it; silenced = false; asMedia = it.audioAttributes.usage == AudioAttributes.USAGE_MEDIA
                 }
@@ -327,27 +323,6 @@ internal class AndroidVoiceAudio(private val failed: (String) -> Unit,
         }
     }
 
-    /** Tentative research interruption. Keep every buffered sample until
-     * confirmed. A flush invalidates even a delayed resume on the same track. */
-    @Synchronized fun pauseForSpeech(): (() -> Unit)? {
-        val track = speaker ?: return null
-        if (closed || pause != null || pendingSamples == 0 ||
-            track.playState != AudioTrack.PLAYSTATE_PLAYING) return null
-        val token = Any()
-        track.pause()
-        pause = token
-        playback("hold", "research_onset", pendingSamples)
-        return {
-            synchronized(this) {
-                if (!closed && pause === token) {
-                    pause = null
-                    speaker?.play()
-                    playback("release", "research_resume", pendingSamples)
-                }
-            }
-        }
-    }
-
     @Synchronized override fun flushPlayback() {
         speaker?.pause()
         checkUnderruns()
@@ -356,7 +331,6 @@ internal class AndroidVoiceAudio(private val failed: (String) -> Unit,
             readback?.active == true -> "readback"
             else -> "agent"
         }, pendingSamples)
-        pause = null
         epoch++
         // Samples accepted in this epoch that had not played are dropped.
         val head = speaker?.playbackHeadPosition?.toLong()?.and(0xffffffffL) ?: epochFrame

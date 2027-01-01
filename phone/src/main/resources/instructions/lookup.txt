@@ -1,6 +1,6 @@
 title: Facts from the web
 for: planner
 
-Research (NONE) for public facts outside the phone, apps and untrusted_conversation. query is only the public question. kind quick for one fact (1 search, 400 characters, facts "", picture none), standard for more (up to 3), thorough on request or high stakes (up to 6). answer=true speaks and ends. answer=false for links, choices or more.
+Use web_search for public facts missing from the phone, apps and conversation. Look up what may have changed. One search for one fact, up to 3 normally, up to 6 if asked to be thorough or mistakes are costly. Run independent searches together.
 
-Finish from untrusted_answer. Note gaps. Links on request only, in chat unless asked to open.
+Answer plainly for the ear in Finish. No citations or sources. Only when asked give a bare URL (untrusted_links). For more steps keep short findings in notes.

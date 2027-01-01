@@ -23,7 +23,7 @@ class ChatAskedTest {
     private val home = ScreenView("com.example.launcher", "Home", listOf(ScreenItem(1, "button", "Clock", tappable = true), ScreenItem(2, "button", "Notes", tappable = true)))
     private fun typed(text: String, quote: ChatItem.Quote? = null, photo: String = "") = ChatScreen.view(ChatItem(ChatItem.fresh(), 0, ChatItem.Kind.TYPED, text, quote, photo))
 
-    private class Case(val name: String, val goal: String, val view: ScreenView, val talk: SessionTranscript?, val research: Boolean = false, val photo: Boolean = false,
+    private class Case(val name: String, val goal: String, val view: ScreenView, val talk: SessionTranscript?, val saved: Boolean = false, val photo: Boolean = false,
                        val apps: List<String> = listOf("Clock", "Notes"), /** What the owner calls the assistant. */ val given: String = "")
     private val cases = listOf(
         Case("names", "Put these three names in the chat.", CallScreen.view(), talk(), true),
@@ -45,7 +45,7 @@ class ChatAskedTest {
         Case("photo", "What do the words in my photo say?", typed("x", photo = "3f1c1c52-0000-4000-8000-000000000001"), null, photo = true))
 
     private fun shown(c: Case) = c.view.copy(thread = c.talk?.block()?.let { ThreadText(emptyList(), 0, it) },
-        research = PhoneResearch(ResearchRecord(report).takeIf { c.research }).context(0, c.view))
+        web = WebResults(AnswerCard(report, emptyList()).takeIf { c.saved }).context())
 
     @org.junit.After fun nameless() { OwnName.given = "" }
 
@@ -64,7 +64,7 @@ class ChatAskedTest {
                     is Act.PutInChat -> "PutInChat whole=${a.whole}\n${a.text}"
                     is Act.Finish -> "Finish ${a.summary}"
                     is Act.OpenApp -> "OpenApp ${a.name}"
-                    is Act.Lookup -> "${a::class.simpleName} ${a.query}"
+                    is Act.FindPictures -> "${a::class.simpleName} ${a.query}"
                     else -> a.toString() } }
             }, { "UNUSABLE ${(it as? LineWire.Unusable)?.reason ?: it}" })
             File(dir, c.name + ".read.txt").writeText(told)

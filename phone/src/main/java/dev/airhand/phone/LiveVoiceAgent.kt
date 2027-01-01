@@ -3,17 +3,6 @@ package dev.airhand.phone
 import android.os.Handler
 import android.os.Looper
 
-/** Lab only: a spoken read-only research session, implemented in the debug source. The app has none. */
-internal interface SpokenResearch : VoiceAgentHost {
-    val context: String
-    fun hearing()
-    fun handoff(words: String)
-    fun correction(words: String)
-    fun canExtend(): Boolean
-    fun possibleRepeat(grace: Long, later: (Long, () -> Unit) -> Unit)
-    fun onset(later: (Long, () -> Unit) -> Unit)
-}
-
 /** Main-thread session. Only mic encoding and incoming frame decoding run on the audio and socket threads. */
 internal class LiveVoiceAgent(
     private val audio: VoiceAudio,
@@ -39,7 +28,6 @@ internal class LiveVoiceAgent(
     override val id = model
     private val wire = LiveVoiceWire(audio.rateHz, model)
     private lateinit var host: VoiceAgentHost
-    private var research: SpokenResearch? = null
     private var state: VoiceAgentState? = null
     private var ready = false
     @Volatile private var stopped = false
@@ -131,7 +119,7 @@ internal class LiveVoiceAgent(
     /** Live hands off again with no new words. With the planner's question open, Live still needs an answer. */
     private fun duplicateHandoff(id: String) {
         val waiting = openQuestion ?: return notStarted(id)
-        if (task == null && research == null) emptyHandoff(id, waiting)
+        if (task == null) emptyHandoff(id, waiting)
     }
 
     /** When the last result was told, until the next request. */
@@ -164,7 +152,7 @@ internal class LiveVoiceAgent(
             waiting.reasked = true
             decision("Live question re-asked after an empty hand-off")
             // A long one goes in parts, as it did the first time.
-            ResearchSpeech.live(VoiceOutcome("I didn't catch your answer. You can say it again or type it. " + waiting.text,
+            TaskSpeech.live(VoiceOutcome("I didn't catch your answer. You can say it again or type it. " + waiting.text,
                 kind = VoiceOutcome.Kind.QUESTION)) { content, spoken -> update(id, content, spoken) }
         } else {
             decision("Live empty hand-off while a question is open: waiting")
@@ -173,12 +161,10 @@ internal class LiveVoiceAgent(
     }
     private var clippedAudio = false
     private var ownerMayStart: Long? = null
-    /** Set only when the summary went to Live. The task stays open for cancellation and the full answer. */
-    private var earlySummary: String? = null
-    private val updates: TaskUpdates = TaskUpdates(clockMs, later, current = { task.takeIf { earlySummary == null } }, busy = ::voiceTaken,
+    private val updates: TaskUpdates = TaskUpdates(clockMs, later, current = { task }, busy = ::voiceTaken,
         drop = { if (asked?.reason == STEP) gate(true, "step_over") }) { line ->
         val id = task ?: return@TaskUpdates
-        if (updates.level == UpdateLevel.QUIET) reportProgress(id, VoiceProgress.message(null, LiveVoiceWire::fits), "check_in")
+        if (updates.level == UpdateLevel.QUIET) reportProgress(id, VoiceProgress.message(line.words?.takeIf { it == TaskStep.WEB.words }, LiveVoiceWire::fits), "check_in")
         // Only a line about the running step can be over before it is heard.
         else reportProgress(id, VoiceProgress.line(line, LiveVoiceWire::fits), if (line.words == null || line.kind == TaskLine.Kind.AFTER) "check_in" else STEP)
     }
@@ -207,8 +193,8 @@ internal class LiveVoiceAgent(
     /** The task a warning was asked for. From then on it is cut at once. */
     private var warned: String? = null
 
-    /** A stop, a goodbye with no work, a warning, a research session and silent replies never let the voice go on. */
-    private fun atOnce() = turns.braking || turns.closing && task == null || research != null || muted() || host.readback?.active == true || warned != null && warned == task
+    /** A stop, a goodbye with no work, a warning and silent replies never let the voice go on. */
+    private fun atOnce() = turns.braking || turns.closing && task == null || muted() || host.readback?.active == true || warned != null && warned == task
 
     /** An announcement is heard to its end, so that it can be verified: only a stop cuts it. */
     private fun announced() = host.readback?.active == true && !turns.braking
@@ -442,19 +428,8 @@ internal class LiveVoiceAgent(
     private fun answer(id: String, outcome: VoiceOutcome, opening: Boolean = false) {
         if (id != replacedTask) questionAsked(outcome)
         if (notLives(id)) return decision("Live outcome unsaid reason=no_hand_off")
-        val early = earlySummary
-        if (early != null && outcome.fullAnswer != null && outcome.text.endsWith(early)) {
-            // The provider can report a partial answer only at the end.
-            val caveat = outcome.text.removePrefix(VoiceOutcome.DONE).removeSuffix(early).trim()
-            if (caveat.isNotEmpty()) {
-                beginAnswer(opening)
-                update(id, caveat, spoken = true, result = true)
-            }
-            ResearchSpeech.details(outcome.fullAnswer) { update(id, it, false) }
-            return
-        }
         beginAnswer(opening)
-        ResearchSpeech.live(placed(outcome)) { content, spoken -> update(id, content, spoken, result = spoken) }
+        TaskSpeech.live(placed(outcome)) { content, spoken -> update(id, content, spoken, result = spoken) }
     }
 
     private fun beginAnswer(opening: Boolean) {
@@ -468,7 +443,7 @@ internal class LiveVoiceAgent(
     /** With the page it was found on, so that Live names what it is about. A question, a failure and the last words of a call stay as they are. */
     private fun placed(outcome: VoiceOutcome): VoiceOutcome {
         val text = outcome.text + (front ?: return outcome)
-        return if (outcome.kind != VoiceOutcome.Kind.SUCCESS || outcome.fullAnswer != null || outcome.endCall || !LiveVoiceWire.fits(text)) outcome else outcome.copy(text = text)
+        return if (outcome.kind != VoiceOutcome.Kind.SUCCESS || outcome.endCall || !LiveVoiceWire.fits(text)) outcome else outcome.copy(text = text)
     }
 
     /** What was overtaken may be sounding now, unheard. Its next sentence would pass for whatever is asked for before it ends. */
@@ -499,7 +474,7 @@ internal class LiveVoiceAgent(
         while (!stopped && dropped.isNotEmpty()) {
             val old = dropped.removeAt(0)
             val parts = mutableListOf<Pair<String, Boolean>>()
-            ResearchSpeech.live(old.outcome) { content, spoken -> parts += content to spoken }
+            TaskSpeech.live(old.outcome) { content, spoken -> parts += content to spoken }
             update(old.id, UNHEARD, false)
             // With the whole text in silent parts, what is left only asks to say it.
             parts.filter { !it.second }.ifEmpty { parts }.forEach { update(old.id, it.first, false) }
@@ -912,7 +887,7 @@ internal class LiveVoiceAgent(
                         update(id, "Interrupted before the tap. Wait for new owner instructions.", false)
                     } else {
                         gate(false, "resume")
-                        ResearchSpeech.live(outcome) { content, spoken -> update(id, content, spoken) }
+                        TaskSpeech.live(outcome) { content, spoken -> update(id, content, spoken) }
                     }
                 }
             }
@@ -958,8 +933,7 @@ internal class LiveVoiceAgent(
         },
         clarify = { id ->
             val waiting = openQuestion
-            if (research != null) research?.cancelPhoneTask()
-            else if (task == null && waiting != null) emptyHandoff(id, waiting)
+            if (task == null && waiting != null) emptyHandoff(id, waiting)
             else if (task == null) {
                 gate(false, "clarify")
                 update(id, "I missed the request. Could you repeat it?", true)
@@ -1002,11 +976,8 @@ internal class LiveVoiceAgent(
             // That flush must not look like the sign-off finished playing.
             if (ending != null) refused("call", "hand_off", captionEnd)
             ending = null
-            research?.hearing() ?: matching()
+            matching()
         },
-        preview = { research?.handoff(it) },
-        canExtend = { research?.canExtend() == true },
-        holdForRepeat = { research?.possibleRepeat(it, later) },
         // A settled owner farewell also works when Live returns nothing.
         farewell = { end ->
             if (!working() && (finishing != null || spokeUp != null)) silence("owner")
@@ -1076,12 +1047,10 @@ internal class LiveVoiceAgent(
     override fun start(host: VoiceAgentHost) {
         check(!stopped && !::host.isInitialized)
         this.host = host
-        research = host as? SpokenResearch
-        turns.researchOnly = research != null
         state(VoiceAgentState.CONNECTING)
         if (stopped) return
         transport.hear { samples -> later(0) { if (ready) accept(LiveVoiceWire.Sound(samples)) } } // The line is silent, but open, before the session is.
-        transport.connect(research?.let { wire.start(voice, it.context, eagerness) } ?: opening(wire, voice, memory, eagerness), { packet ->
+        transport.connect(opening(wire, voice, memory, eagerness), { packet ->
             val event = try {
                 wire.read(packet)
             } catch (_: Exception) {
@@ -1142,20 +1111,18 @@ internal class LiveVoiceAgent(
                         if (!stopped) {
                             host.readback?.microphone(raw, audio.rateHz)
                             val samples = raw
-                            val started = onset.detect(samples, research != null)
+                            val started = onset.detect(samples)
                             host.shortcutSilence?.frame(sentMs, onset.voiced)
                             if (started) {
                                 val offset = sentMs
                                 // Noise and speaker bleed can both trigger this detector.
-                                // A research reply can pause reversibly while captions arrive.
                                 later(0) {
                                     ownerMayStart = clockMs()
                                     turns.speechAt(offset)
-                                    if (!stopped && task == null && research == null) host.spoken()
+                                    if (!stopped && task == null) host.spoken()
                                     if (!stopped) {
                                         armMutedTurn()
-                                        decision("Live onset mic_ms=$offset research=${research != null} state=$state")
-                                        research?.onset(later)
+                                        decision("Live onset mic_ms=$offset state=$state")
                                     }
                                 }
                             }
@@ -1167,13 +1134,12 @@ internal class LiveVoiceAgent(
                     return end("Couldn’t start the microphone. Check microphone access.")
                 }
                 // Once, before anybody has said a word.
-                if (!stopped && research == null && ThisPhone.line.isNotEmpty()) append(null, ThisPhone.line, spoken = false)
+                if (!stopped && ThisPhone.line.isNotEmpty()) append(null, ThisPhone.line, spoken = false)
                 if (!stopped) rest()
             }
             is LiveVoiceWire.Sound -> {
                 if (event.samples.isEmpty()) return
                 when {
-                    research != null -> audioEvent("drop", "research", event.samples.size)
                     holdingTaskReply -> {
                         val speechPacket = audible(event.samples)
                         withhold(event.samples, speechPacket)
@@ -1225,7 +1191,6 @@ internal class LiveVoiceAgent(
                     if (handOver == null && warningFrom?.let { clockMs() < it } != true) host.readback?.caption(event.delta)
                     captionEnd = event.end
                     val blocked = when {
-                        research != null -> "research"
                         mutedTurn -> "muted_turn"
                         host.readback?.holdsModelAudio == true -> "readback"
                         quiet && replyAfter == null && earlier == null -> "quiet"
@@ -1297,7 +1262,7 @@ internal class LiveVoiceAgent(
     private fun audible(samples: ShortArray) = VoiceSound.audible(samples)
 
     private fun armMutedTurn() {
-        if (task == null || research != null) return
+        if (task == null) return
         if (quiet && earlier == null || host.readback?.holdsModelAudio == true) mutedTurn = true
     }
 
@@ -1466,22 +1431,10 @@ internal class LiveVoiceAgent(
         rest()
     }
 
-    override fun firstLine(line: String): Boolean {
-        val id = task ?: return false
-        if (earlySummary != null || !screenOn || !ready || id == replacedTask || notLives(id) || voiceTaken(true) ||
-            announcing != null || asked?.let { clockMs() - it.at < TaskUpdates.ANSWER_MS } == true) return false
-        val note = ResearchSpeech.gist(line)
-        if (!LiveVoiceWire.fits(note)) return false
-        earlySummary = line
-        beginAnswer(opening = false)
-        update(id, note, true)
-        return true
-    }
-
     override fun sourceChange(note: String) {
         val id = task ?: return
         // Above Quiet the same move arrives as a step, at that level's times.
-        if (!stopped && earlySummary == null && updates.level == UpdateLevel.QUIET)
+        if (!stopped && updates.level == UpdateLevel.QUIET)
             reportProgress(id, VoiceProgress.message(note, LiveVoiceWire::fits), "source_change")
     }
 
@@ -1594,7 +1547,6 @@ internal class LiveVoiceAgent(
     }
 
     private fun delegate(id: String, request: String, original: String = request) {
-        research?.let { return it.correction(request) }
         if (stopped) return
         val held = matched
         matched = null
@@ -1619,7 +1571,7 @@ internal class LiveVoiceAgent(
                     if (!done && !result.stoppedLocally) unfinishedSince = sentMs.toInt()
                     // After a goodbye of its own the result is not told, as that would be talking again. The call's record has it.
                     val outcome = if (last == null || !done) result
-                        else withGoodbye(id, if (last === goodbye) result.copy(quiet = true, fullAnswer = null, endCall = true) else result)
+                        else withGoodbye(id, if (last === goodbye) result.copy(quiet = true, endCall = true) else result)
                     // Local Stop feedback can finish before Live's answer to
                     // the very same interruption has settled.
                     // A step under way is said now, so a quick task can end in the middle of its update. With nothing else
@@ -1655,7 +1607,6 @@ internal class LiveVoiceAgent(
         else cancelTask()
         if (stopped) return
         task = id
-        earlySummary = null
         stoppedTask = null
         ending = null
         letFinish("task")
@@ -1749,7 +1700,7 @@ internal class LiveVoiceAgent(
         dropAnswer()
         if (task == null && host.readback?.resume?.guarded == true) host.stopByVoice()
         else if (task == null && (openQuestion != null || host.pendingAnswer)) { retireQuestion(); host.cancelPhoneTask() }
-        else research?.cancelPhoneTask() ?: cancelTask(byVoice = true)
+        else cancelTask(byVoice = true)
     }
 
     private fun cancelTask(byVoice: Boolean = false) {
@@ -1800,8 +1751,8 @@ internal class LiveVoiceAgent(
 
     private fun pendingSpeech() = ((audio as? PlaybackPosition)?.pendingSamples ?: 0) - trailingSilence
 
-    /** No task, research, planner question or warning. A finished answer that waits to be said is no work, a question is. */
-    private fun idle() = task == null && research == null && openQuestion == null && !host.pendingAnswer &&
+    /** No task, planner question or warning. A finished answer that waits to be said is no work, a question is. */
+    private fun idle() = task == null && openQuestion == null && !host.pendingAnswer &&
         waiting?.outcome?.kind != VoiceOutcome.Kind.QUESTION &&
         host.readback?.active != true && host.readback?.resume?.guarded != true
 
@@ -1825,7 +1776,7 @@ internal class LiveVoiceAgent(
         if (muted()) return outcome
         if (outcome.quiet) return outcome.copy(text = SAY_GOODBYE, quiet = false)
         val both = outcome.text + THEN_GOODBYE
-        if (outcome.fullAnswer == null && LiveVoiceWire.fits(both)) return outcome.copy(text = both)
+        if (LiveVoiceWire.fits(both)) return outcome.copy(text = both)
         update(id, "The call ends after this result: offer nothing more." + THEN_GOODBYE, false)
         return outcome
     }
@@ -1948,7 +1899,6 @@ internal class LiveVoiceAgent(
         if (candidate.revision != null && ending?.current() == true) return
         cancelOutcomeRetry()
         ending = candidate
-        research?.cancelPhoneTask()
         if (stopped) return
         playHeld()
         if (ending !== candidate || stopped) return
@@ -2074,15 +2024,12 @@ internal class LiveVoiceAgent(
 internal class LiveVoiceOnset(private val rate: Int) {
     private var loud = 0
     val voiced get() = loud > 0
-    fun detect(samples: ShortArray, research: Boolean): Boolean {
+    fun detect(samples: ShortArray): Boolean {
         if (samples.isEmpty()) return false
         val energy = samples.sumOf { it.toLong() * it }
         val before = loud
         loud = if (energy / samples.size >= 400 * 400) loud + samples.size else 0
-        // A 120 ms noise burst paused the research summary in the streaming
-        // trial. Require sustained input before pausing. Ordinary Live keeps
-        // its existing lost-caption hint and never pauses on this signal.
-        val threshold = rate * (if (research) 180 else 100) / 1000
+        val threshold = rate * 100 / 1000
         return before < threshold && loud >= threshold
     }
 }

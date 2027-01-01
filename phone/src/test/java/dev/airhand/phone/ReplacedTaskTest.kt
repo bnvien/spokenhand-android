@@ -16,7 +16,7 @@ class ReplacedTaskTest {
 
     private inner class Run(val steps: List<Decision>, val sorted: Intent? = Intent.REPLACE, val move: QuickChoice.Asked? = null, var screen: ScreenView = plain,
                             /** Which question the owner speaks into, and what they say. */
-                            val at: Int = 1, vararg val said: String, val research: PhoneResearch? = null) : Hands, Brain {
+                            val at: Int = 1, vararg val said: String) : Hands, Brain {
         val acts = mutableListOf<Act>()
         val asked = mutableListOf<String>()
         val pasts = mutableListOf<List<Turn>>()
@@ -55,8 +55,8 @@ class ReplacedTaskTest {
             }
             return steps.getOrNull(asked.size - 1) ?: Decision(Act.GiveUp("Nothing more"), "Done")
         }
-        val loop = AgentLoop(this, this, AccessWindow.agent({ System.nanoTime() / 1_000_000 }) { true }, actions = session, research = research,
-            onAct = { told += it }, onResearch = { records += it }, askQuick = { words -> heardAll += words; move },
+        val loop = AgentLoop(this, this, AccessWindow.agent({ System.nanoTime() / 1_000_000 }) { true }, actions = session,
+            onAct = { told += it }, onEvent = { records += it }, askQuick = { words -> heardAll += words; move },
             liveRouter = LiveFollowUp { _, _, _ -> sorts++; sorted ?: error("Sorted") })
         fun go(words: String = TASK) = loop.forDelivery(loop.start(words, "one"))
     }
@@ -138,19 +138,9 @@ class ReplacedTaskTest {
         assertEquals("Go home", run.asked.last())
     }
 
-    @Test fun duringResearchThePlannerIsAskedAsBefore() {
-        val collect = Decision(Act.Scroll(1, Direction.DOWN), "Reading", research = PhoneResearch.Selection("collect", "", emptyList()))
-        val run = Run(listOf(collect), move = quickAnswer("home"), at = 2, said = arrayOf("Go home"), research = PhoneResearch())
-        run.go()
-        assertFalse(Act.Home in run.acts)
-        assertEquals("Go home", run.asked.last())
-        assertEquals(1, run.sorts)
-    }
-
     @Test fun anAnswerToAQuestionIsNoNewRequest() {
         val run = Run(listOf(Decision(Act.Ask("Which kettle?"), "Asking")), move = quickAnswer("home"), at = 9)
         assertEquals(AgentState.ASK, run.go().state)
-        assertFalse("The question takes them", run.loop.awaitingResearchAnswer)
         run.loop.resume("Go home")
         assertTrue(run.acts.isEmpty())
         assertTrue("Which" !in run.asked.last() && "Go home" in run.asked.last() && "kettles" in run.asked.last())
@@ -187,7 +177,7 @@ class ReplacedTaskTest {
             override fun next(goal: String, view: ScreenView, history: List<Turn>, apps: List<String>, permit: AccessWindow, run: String) = error("Asked")
         }
         val records = mutableListOf<String>()
-        val loop = AgentLoop(brain, hands, AccessWindow.agent({ 1L }) { true }, onResearch = { records += it }, quick = quickAnswer("next"))
+        val loop = AgentLoop(brain, hands, AccessWindow.agent({ 1L }) { true }, onEvent = { records += it }, quick = quickAnswer("next"))
         assertEquals(AgentState.FINISH, loop.start("the one after this", "one").state)
         assertEquals(listOf<Act>(Act.Tap(5)), hands.acts)
         assertEquals(1, records.count { it.startsWith("quick=") })

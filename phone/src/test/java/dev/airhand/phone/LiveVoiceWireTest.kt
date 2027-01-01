@@ -98,7 +98,7 @@ class LiveVoiceWireTest {
             val text = letter.repeat(size / letter.length) + tail
             val wire = LiveVoiceWire(24000)
             val messages = mutableListOf<Map<String, Any?>>()
-            ResearchSpeech.live(VoiceOutcome(text, kind = VoiceOutcome.Kind.UNCERTAIN)) { content, spoken ->
+            TaskSpeech.live(VoiceOutcome(text, kind = VoiceOutcome.Kind.UNCERTAIN)) { content, spoken ->
                 messages += checkNotNull(EngineJson.read(wire.update("job", content, spoken)))
             }
             assertTrue(messages.all { LiveVoiceWire.fits(it["content"] as String) })

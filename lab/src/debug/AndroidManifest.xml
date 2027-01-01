@@ -20,8 +20,6 @@
             android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|keyboard|keyboardHidden"/>
         <activity android:name=".CatalogueActivity" android:exported="true" android:label="Sample Shop"
             android:permission="android.permission.DUMP" android:taskAffinity="dev.airhand.lab.catalogue" />
-        <activity android:name=".MilestoneActivity" android:exported="true" android:label="Research Lab"
-            android:permission="android.permission.DUMP" android:taskAffinity="dev.airhand.lab.research" />
         <!-- Debug only: synthetic notifications for the notification probe. Shell posts them; replies come back
              through the notification's own action. -->
         <receiver android:name=".NoticePoster" android:exported="true" android:permission="android.permission.DUMP">
@@ -33,11 +31,6 @@
         <receiver android:name=".NoticeReplies" android:exported="false"/>
         <!-- Debug only: a handle at the edge of the screen that never leaves. -->
         <receiver android:name=".HandlePoster" android:exported="true" android:permission="android.permission.DUMP"/>
-        <provider android:name="dev.airhand.discovery.ResearchProvider"
-            android:authorities="${applicationId}.research" android:process=":research"
-            android:permission="dev.airhand.phone.testbed.READ_RESEARCH" android:exported="true">
-            <intent-filter><action android:name="dev.airhand.lab.SEARCH_RESEARCH"/></intent-filter>
-        </provider>
         <activity android:name=".SwipeActivity" android:exported="true"/>
         <!-- Debug only: a strip at the edge that opens tools by a swipe, as windows of its own and inside a page. -->
         <receiver android:name=".StripPoster" android:exported="true" android:permission="android.permission.DUMP"/>

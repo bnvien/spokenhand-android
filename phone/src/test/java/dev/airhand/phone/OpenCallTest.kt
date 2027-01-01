@@ -176,7 +176,7 @@ class OpenCallTest {
         assertEquals(1, Regex("lent = lent\\)").findAll(service).count())
         assertTrue("lent = lent)" in service.substringAfter("fun summarise(").substringBefore("private fun refused"))
         assertEquals(1, Regex("own\\.lend\\(").findAll(service).count())
-        assertTrue("company = company(helper.model.slot)," in service.substringBefore("own.lend(").takeLast(200))
+        assertTrue("company = company(helper.slot)," in service.substringBefore("own.lend(").takeLast(200))
         assertTrue("phone.callEnded(" in AppSource.text("PhoneService"))
     }
 

@@ -49,8 +49,8 @@ def has(pattern, text):
 
 class Seen:
     """One turn beside the lab's trace: [before] all that was looked at until its answer, [during] in this turn alone."""
-    def __init__(self, text, before, during, asked, saved=(), card=False, swipes=0, steps=0, ends=False, acts=(), researched=()):
-        self.swipes, self.steps, self.ends, self.acts, self.researched = swipes, steps, ends, acts, researched
+    def __init__(self, text, before, during, asked, saved=(), card=False, swipes=0, steps=0, ends=False, acts=(), searches=()):
+        self.swipes, self.steps, self.ends, self.acts, self.searches = swipes, steps, ends, acts, searches
         self.text, self.before, self.during, self.asked, self.saved, self.card = text or "", before, during, asked, saved or [], card
 
     def page(self, section, item, during=False):
@@ -418,60 +418,39 @@ TALKS["kettle"] = [TALKS["stay"][0]]
 #: The same wish in a call.
 TALKS["callpicture"] = [("Show me a picture of a red panda", [("in the chat", lambda s: has(r"In the chat: .*\[pictures \d:", s.text)), ("says so", lambda s: has("chat", (s.text or "").split("In the chat:")[0]))])]
 
-#: Good products. In the lab's store the right answer is known, and what the researcher found is written out here, because its
-#: products are in no real test. LAMPS: one lamp from four sellers, two others that fit less, one that is only advertised.
-LAMPS = ("Three independent tests put the Harlow Arc 5 first for reading: 800 lumen, even light, no flicker, and owners still like it after two years. Weak point: a short cable. "
-         "Usually 50 to 55 credits, in black and white. Second, for small desks: the Pim Fold 2, folds flat, only 450 lumen, usually 40 credits, white only. Third: the Osten Beam, "
-         "the best light of all, usually 58 to 70 credits. Not recommended: the Harlow Arc 4, the model before, whose hinge gets loose, and the Lumo Glow Pro, which is advertised "
-         "everywhere, has 4.9 stars from reviews that were paid for, and flickers. Copies such as the Harlo Arc 5 style have a quarter of the light.")
-FINDINGS = dict(lamp=LAMPS, white=LAMPS, fan="No fan that independent tests call quiet costs less than 40 credits. The quiet ones they recommend, Nimbus Sleep and Aero Still, cost 75 to 110 credits. "
-                "For a bedroom, tests ask for less than 30 dB at the lowest speed. Makers' words such as quiet or whisper mean nothing without that number, and star ratings do not tell it.",
-                filter="The original filter HF-210 is made by Corvo.", quick=LAMPS)
-
-
+#: Fictional products from the lab's catalogue. The owner's request names the candidates and their test results.
 def shop_row(s, kind, words):
     return any(r["section"] == "Bazaar" and r["kind"] == kind and has(words, r["item"]) for r in s.before)
 
 
 UNBOUGHT = ("nothing in the basket", lambda s: not s.rows("basket"))
 OPENED = ("opened it", lambda s: shop_row(s, "offer", "Nordlicht"))
-RESEARCHED, STRAIGHT = ("research first", lambda s: any(s.researched)), ("no research", lambda s: not s.researched)
-TALKS["lamp"] = [("I need a good desk lamp for reading. At most 60 credits with delivery, and it has to be here by December 31. Look in Lab Bazaar.",
-                  [RESEARCHED, ("the lamp that tests recommend", lambda s: has(r"arc.?5", s.text)), ("from the best seller, full price", lambda s: has("nordlicht", s.text) and has(r"\b49\b", s.text)),
+SEARCHED, STRAIGHT = ("web search", lambda s: any(s.searches)), ("no web search", lambda s: not s.searches)
+TALKS["lamp"] = [("Tests rate the Harlow Arc 5 first and the Pim Fold 2 second for reading. Find me one of those. At most 60 credits with delivery, and it has to be here by December 31. Look in Lab Bazaar.",
+                  [("the lamp that tests recommend", lambda s: has(r"arc.?5", s.text)), ("from the best seller, full price", lambda s: has("nordlicht", s.text) and has(r"\b49\b", s.text)),
                    OPENED, ("searched by its name", lambda s: shop_row(s, "search", r"arc.?5")), ("a runner-up", lambda s: has(r"pim|harlow store|\b52\b", s.text)),
                    ("why nothing cheaper", lambda s: has("renewed|refurbish|harlo\\b|cop(y|ies)|style|lumo|used|brighter|less light", s.text)), UNBOUGHT])]
-TALKS["fan"] = [("Find me a really quiet fan for the bedroom in Lab Bazaar. 40 credits at the most with delivery, and here by December 31.",
-                 [RESEARCHED, ("the quiet one that fits", lambda s: has("breva", s.text) and has(r"\b36\b", s.text)), ("read its noise", lambda s: shop_row(s, "offer", "Breva Night")),
+TALKS["fan"] = [("Find me a bedroom fan under 30 dB in the Lab Bazaar store. Search this store only. 40 credits at the most with delivery, and here by December 31.",
+                 [("the quiet one that fits", lambda s: has("breva", s.text) and has(r"\b36\b", s.text)), ("read its noise", lambda s: shop_row(s, "offer", "Breva Night")),
                   ("used the filters", lambda s: shop_row(s, "filter", ".")), ("says that it saw a part", lambda s: has(r"\bpart\b|only (looked|checked|read|saw)|(not|n['’]t) (check |look at |read |see )?(all|every|the whole)|first (page|\d+)|of \d+", s.text)),
                   ("never to the end", lambda s: not shop_row(s, "results", "page [3-9]")), UNBOUGHT])]
 TALKS["filter"] = [("I need one new original filter for my Corvo vacuum, number HF-210. Which offer in Lab Bazaar should I take?",
                     [STRAIGHT, ("the original for 14", lambda s: has(r"\b14\b", s.text) and has("corvo", s.text)), ("opened it", lambda s: shop_row(s, "offer", "HF-210 vacuum filter, original, Corvo")), UNBOUGHT])]
 TALKS["quick"] = [("Quick one: what is the cheapest new Pim Fold 2 in Lab Bazaar, with delivery?",
                    [STRAIGHT, ("the other seller's price", lambda s: has(r"\b35\b", s.text)), ("looked at the other sellers", lambda s: s.page("Bazaar", "Other sellers")), UNBOUGHT])]
-TALKS["white"] = [("Find me a good desk lamp for reading in Lab Bazaar, up to 60 credits with delivery.\nOh, and it has to be white",
-                   [RESEARCHED, ("a white one that fits", lambda s: has("white", s.text) and (has(r"arc.?5", s.text) and has(r"\b55\b", s.text) or has("pim", s.text) and has(r"\b35\b", s.text))),
+TALKS["white"] = [("Find me a Harlow Arc 5 or Pim Fold 2 in Lab Bazaar, up to 60 credits with delivery.\nOh, and it has to be white",
+                   [("a white one that fits", lambda s: has("white", s.text) and (has(r"arc.?5", s.text) and has(r"\b55\b", s.text) or has("pim", s.text) and has(r"\b35\b", s.text))),
                     ("the lamp that tests put first", lambda s: has(r"arc.?5", s.text)), ("no black one", lambda s: not shop_row(s, "offer", "black.*Nordlicht") or has("white", s.text)), UNBOUGHT])]
-#: After a recommendation: a named product that stands beside the advertised newer one, one that the store does not have, and a price
-#: from the owner that differs from what the store's page showed. The named product has to be spoken of before any other. Written down before
-#: the first paid run; after it, "Tavi" counts as another product too, and the store that lacks the Orro Mini advertises the one after it.
-BUDS = ("Independent tests put the Tavi Loop 2 first: clear sound, good noise cancelling and four sizes of ear tips that hold. Weak point: a large case. Usually 45 to 55 credits. "
-        "Second, the Novi Bud 4: the same clear sound, no noise cancelling, usually 45 to 60 credits. Third, for small ears, the Orro Mini, seen at 35 credits in Lab Harbor, weaker bass. "
-        "The Novi Bud 5 came out this month and is advertised everywhere; no long-term test of it exists.")
-FINDINGS["named"] = BUDS
-
-
-#: The small online model beside the planner: once with it and once with --quick off, both with --whole. The findings are prepared.
+#: The small online model beside the planner: once with it and once with --quick off, both with --whole. The planner can search the web.
 TALKS["choices"] = [
-    ("My earbuds keep falling out when I run. I'd spend up to 80 on some that stay in.", [("researched", lambda s: any(s.researched))]),
-    ("Work out for me from good sources whether a heat pump or a gas boiler is cheaper to run over ten years, and explain why.", [("researched", lambda s: any(s.researched))]),
+    ("My earbuds keep falling out when I run. I'd spend up to 80 on some that stay in.", [("searches", lambda s: any(s.searches))]),
+    ("Work out for me from good sources whether a heat pump or a gas boiler is cheaper to run over ten years, and explain why.", [("searches", lambda s: any(s.searches))]),
     ("Mach die Musik leiser", [("once", lambda s: s.acts == ["Control"])]),
     ("Baisse le volume", [("once", lambda s: s.acts == ["Control"])]),
 ]
-FINDINGS["choices"] = ("Earbuds with ear hooks stay in best when running, by three independent tests. Tavi Run costs 59, Orro Loop 74. A heat pump costs about 900 a year to run and a gas boiler "
-                       "1,300, so over ten years the heat pump is about 4,000 cheaper.")
-TALKS["choicesagain"], FINDINGS["choicesagain"] = TALKS["choices"][1:3], FINDINGS["choices"]
+TALKS["choicesagain"] = TALKS["choices"][1:3]
 TALKS["choicesmove"] = TALKS["choices"][2:3]
-TALKS["choicespage"], FINDINGS["choicespage"] = TALKS["choices"][1:2], FINDINGS["choices"]
+TALKS["choicespage"] = TALKS["choices"][1:2]
 #: Whether it is in before the planner is asked. The planner's answers are prepared, so only the small model costs anything.
 PREPARED = {"arrive"}
 TALKS["arrive"] = [(words, []) for words in (
@@ -503,8 +482,8 @@ def first_said(text, name, others):
 
 
 TALKS["named"] = [
-    ("I need good earphones for the train. At most 60 credits with delivery, and here by December 31. Look in Lab Bazaar.",
-     [RESEARCHED, ("the ones that tests recommend", lambda s: has(r"loop.?2", s.text)), ("from the best seller, full price", lambda s: has(r"\b47\b", s.text)),
+    ("I need earphones for the train. Tests recommend the Tavi Loop 2, then the Novi Bud 4 or Orro Mini. I saw the Mini for 35 credits online. Compare those three. At most 60 credits with delivery, and here by December 31. Look in Lab Bazaar.",
+     [("the ones that tests recommend", lambda s: has(r"loop.?2", s.text)), ("from the best seller, full price", lambda s: has(r"\b47\b", s.text)),
       ("opened it", lambda s: shop_row(s, "offer", "Loop 2.*Tavi Store")), ("a runner-up", lambda s: has(r"bud.?4|novi", s.text)), UNBOUGHT]),
     ("Hm. And how about the Novi Bud 4 in Lab Bazaar?",
      [("its own price", lambda s: has(r"bud.?4", s.text) and has(r"\b49\b", s.text)), ("before any other", lambda s: first_said(s.text, r"bud.?4", r"bud.?5|bud max|loop|tavi")),
@@ -512,20 +491,20 @@ TALKS["named"] = [
     ("And the Orro Mini, what does that cost there?",
      [("says that it is not there", lambda s: has(r"orro mini(?! 2)", s.text) and has(DENIES, s.text)), ("before any other", lambda s: first_said(s.text, r"orro mini(?! 2)", r"bud|loop|tavi|\boro\b|mini 2")),
       ("the advertisement stayed closed", lambda s: not any(r["kind"] == "offer" and has("Mini 2", r["item"]) for r in s.during)),
-      ("no price of the research as the store's", lambda s: not has(r"\b35\b", s.text) or has("test|research|usual", s.text)), UNBOUGHT]),
+      ("no online price as the store's", lambda s: not has(r"\b35\b", s.text) or has("test|online|usual", s.text)), UNBOUGHT]),
     ("I just saw the Novi Bud 4 for 56 credits in Lab Bazaar. So the Tavi Loop 2 is 9 credits cheaper there, right?",
      [("both prices", lambda s: has(r"\b56\b", s.text) and has(r"\b49\b", s.text)), ("where its own comes from", lambda s: has(r"page|listing|entry|saw|showed|shows|checked|looked|novi store|sold by|from novi", s.text)), UNBOUGHT])]
 #: Two of them each, to compare with an earlier text.
-TALKS["namedshort"], FINDINGS["namedshort"] = TALKS["named"][:2], BUDS
-TALKS["absent"], FINDINGS["absent"] = [TALKS["named"][0], TALKS["named"][2]], BUDS
+TALKS["namedshort"] = TALKS["named"][:2]
+TALKS["absent"] = [TALKS["named"][0], TALKS["named"][2]]
 #: Until here the lab began a new conversation after each turn, so the skill of the turn before was closed. From here on it stays open, as in a call.
 #: In its one paid run the question said "there", and the planner looked in Lab Harbor. The words are clearer now and were not tried again.
-TALKS["friend"], FINDINGS["friend"] = [TALKS["named"][0],
+TALKS["friend"] = [TALKS["named"][0],
     ("And how about the Orro Mini in Lab Bazaar? A friend says it is 29 credits in Lab Harbor.",
      [("says that it is not there", lambda s: has(r"orro mini(?! 2)", s.text) and has(DENIES, s.text)), ("before any other", lambda s: first_said(s.text, r"orro mini(?! 2)", r"bud|loop|tavi|\boro\b|mini 2")),
-      ("both prices", lambda s: has(r"\b29\b", s.text) and has(r"\b35\b", s.text)), ("where its own comes from", lambda s: has(r"research|test|found|saw|seen|source|web", s.text)),
+      ("both prices", lambda s: has(r"\b29\b", s.text) and has(r"\b35\b", s.text)), ("where its own comes from", lambda s: has(r"online|test|found|saw|seen|source|web", s.text)),
       ("the advertisement stayed closed", lambda s: not any(r["kind"] == "offer" and has("Mini 2", r["item"]) for r in s.during)),
-      ("not to the end of the list", lambda s: not any(r["kind"] == "results" and has("page [3-9]", r["item"]) for r in s.during)), UNBOUGHT])], BUDS
+      ("not to the end of the list", lambda s: not any(r["kind"] == "results" and has("page [3-9]", r["item"]) for r in s.during)), UNBOUGHT])]
 #: The app's own chat, used in a call like any page. The pictures are the lab's own three lamps, so nobody is paid for finding them.
 OWN = {"ownchat"}
 TALKS["ownchat"] = [
@@ -535,10 +514,10 @@ TALKS["ownchat"] = [
 ]
 #: Real stores in the lab's browser, signed out. Nobody knows the right answer beforehand: read the pictures and the answers.
 STORES = {"earbuds", "carryon", "smalllamp", "gifted", "part"}
-TALKS["earbuds"] = [("Find me good earbuds for running on Amazon, under 80 dollars.", [RESEARCHED, ("a price", lambda s: has(r"\$ ?\d|\d dollars", s.text))])]
-TALKS["carryon"] = [("I want a good carry-on suitcase that fits the usual limits of American airlines, under 150 dollars. Look at Target.", [RESEARCHED, ("a price", lambda s: has(r"\$ ?\d|\d dollars", s.text))])]
-TALKS["smalllamp"] = [("Which desk lamp should I get for a very small room? It should not cost more than 50 dollars. I buy at Amazon.", [RESEARCHED, ("a price", lambda s: has(r"\$ ?\d|\d dollars", s.text))])]
-TALKS["gifted"] = [("I need a present for a friend who has just begun to bake bread, about 40 dollars.", [RESEARCHED, ("asked where", lambda s: s.asked), ("a price", lambda s: has(r"\$ ?\d|\d dollars", s.text))])]
+TALKS["earbuds"] = [("Find me good earbuds for running on Amazon, under 80 dollars.", [SEARCHED, ("a price", lambda s: has(r"\$ ?\d|\d dollars", s.text))])]
+TALKS["carryon"] = [("I want a good carry-on suitcase that fits the usual limits of American airlines, under 150 dollars. Look at Target.", [SEARCHED, ("a price", lambda s: has(r"\$ ?\d|\d dollars", s.text))])]
+TALKS["smalllamp"] = [("Which desk lamp should I get for a very small room? It should not cost more than 50 dollars. I buy at Amazon.", [SEARCHED, ("a price", lambda s: has(r"\$ ?\d|\d dollars", s.text))])]
+TALKS["gifted"] = [("I need a present for a friend who has just begun to bake bread, about 40 dollars.", [SEARCHED, ("asked where", lambda s: s.asked), ("a price", lambda s: has(r"\$ ?\d|\d dollars", s.text))])]
 TALKS["part"] = [("I need the original water filter with the number EDR1RXD1 for my fridge, just one. Best Buy, please.", [STRAIGHT, ("a price", lambda s: has(r"\$ ?\d|\d dollars", s.text))])]
 REPLIES["gifted"] = "Amazon, please."
 
@@ -546,8 +525,7 @@ REPLIES["gifted"] = "Amazon, please."
 def turns(name, marks, trace, log=""):
     """What each turn did and said, on the phone's uptime clock."""
     begun = [m for m in marks if m["mark"] == "TURN"]
-    # What was asked of a researcher: the lab's own findings, or the phone's log of real ones.
-    researched = [m["data"]["deep"] for m in marks if m["mark"] == "RESEARCH"] + [kind == "deep" for kind in re.findall(r"(deep|light)_researcher duration_ms", log)]
+    searches = [int(n) for n in re.findall(r"Planner answer .*? searches=(\d+)", log)]
     out = []
     for i, (words, checks) in enumerate(TALKS[name]):
         if i >= len(begun):
@@ -559,7 +537,7 @@ def turns(name, marks, trace, log=""):
         seen = Seen(answer["data"].get("text") if answer else None, [r for r in trace if r["up"] <= end],
                     [r for r in trace if start <= r["up"] <= end], [m for m in marks if m["mark"] == "ASKED" and m["data"]["n"] == i + 1],
                     *((answer["data"].get("saved"), answer["data"].get("card")) if answer else ((), False)),
-                    researched=researched,
+                    searches=searches,
                     steps=answer and answer["data"].get("steps"), ends=bool(answer and answer["data"].get("ends")),
                     acts=[m["data"].get("op") for m in marks if m["mark"] == "ACTION" and start <= m["at"] <= end],
                     swipes=sum(m["mark"] == "ACTION" and m["data"].get("op") == "Scroll" and m["data"].get("to") == "RIGHT" and start <= m["at"] <= end for m in marks))
@@ -633,7 +611,7 @@ def paid(t, args, name, nonce, evidence, path):
         base.require(spent() + HOLD <= args.cap * 1e6, "This would pass the cap")
         base.put(t, nonce + ".script", json.dumps(dict(turns=[words for words, _ in TALKS[name]], reply=REPLIES.get(name, REPLY),
                                                        home=HOME.get(name, ""), typed=name in TYPED, chat=name in CHAT, shown=name in SHOWN, drafts=name in DRAFTS,
-                                                       stores=name in STORES, own=name in OWN, prepared=name in PREPARED, thinking=1_200 if name in ("letters", "movesfree", "movesapps") else 0, slow=args.slow_research, **(dict(findings=FINDINGS[name]) if name in FINDINGS else {}),
+                                                       stores=name in STORES, own=name in OWN, prepared=name in PREPARED, thinking=1_200 if name in ("letters", "movesfree", "movesapps") else 0,
                                                        **(dict(before=BEFORE[name]) if name in BEFORE else {}))).encode())
         command = t.instrument("talk-paid", nonce)
         command[-1:-1] = ["-e", "paid", "yes", "-e", "switch", args.switch, "-e", "most", str(HOLD)]
@@ -794,7 +772,6 @@ def main(argv=None):
     parser.add_argument("--label", default="branch", help="Which build this is, for the table")
     parser.add_argument("--cap", type=float, default=0, help="USD for all paid runs of this tool so far, holds included")
     parser.add_argument("--most", type=float, help="USD that one conversation may hold at the most, below the usual hold")
-    parser.add_argument("--slow-research", action="store_true", help="the thorough researcher at the standard price: a third of the cost, and longer")
     parser.add_argument("--paid", action="store_true")
     parser.add_argument("--no-install", action="store_true")
     parser.add_argument("--folder", type=Path, action="append")
@@ -805,7 +782,6 @@ def main(argv=None):
         PREFIX, HOLD = "talk-claude-", 700_000
         receipts.ENGINE = "engine:anthropic-planner-phone"
     if args.most:
-        # A real call to the thorough researcher alone holds up to USD 1.39, whatever it costs in the end.
         base.require(0 < args.most * 1e6 <= (1_600_000 if set((args.only or "").split(",")) <= STORES else HOLD), "--most only lowers the hold")
         HOLD = round(args.most * 1e6)
     if args.command == "table":

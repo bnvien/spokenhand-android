@@ -745,7 +745,7 @@ internal class LivePill(context: Context, private val act: Actions, private val 
         status.change(if (view.muted && (view.mode != LiveView.Mode.LISTENING || result || view.privatePage))
             context.getString(R.string.live_muted_status, title) else title)
 
-        // The model's caption remains separate from a scrollable research answer.
+        // The model's caption remains separate from a scrollable answer.
         val voiceOnly = VoiceCaptions.modelOnly
         // Setup › Calls can hide the mute button. It still shows while muted, so the owner can unmute.
         val muteWanted = (context.applicationContext as? PhoneApp)?.showMuteButton == true || view.muted

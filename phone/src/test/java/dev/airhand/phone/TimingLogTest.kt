@@ -102,7 +102,7 @@ class TimingLogTest {
             add("AirhandVoice", when (i % 10) {
                 0, 1, 2, 3, 4 -> "Live audio submit reason=speech ms=${20 * n(40)} count=${n(40)} samples=${480 * n(40)} at_ms=$tick last_ms=${tick + n(800)} first_mic_ms=${tick - n(900)} mic_ms=$tick pending_before=${n(48_000)}"
                 5, 6 -> "Live caption start_ms=${tick - n(900)} end_ms=$tick mic_ms=${tick + n(400)} state=open"
-                7 -> "Live onset mic_ms=$tick research=false state=LISTENING"
+                7 -> "Live onset mic_ms=$tick state=LISTENING"
                 8 -> "Live audio hold reason=caption ms=${n(900)} count=${n(40)} samples=${n(48_000)} at_ms=$tick last_ms=${tick + n(800)} first_mic_ms=${tick - n(900)} mic_ms=$tick caption_end_ms=${tick - n(900)} after_ms=${tick - n(900)} discarded_ms=-1 held_ms=${n(900)}"
                 else -> "look +${n(9_000)} reads=${n(4)} shot=${n(200)} total=${n(400)} picture_age_ms=${n(300)} bytes=${n(200_000)} block=none"
             })

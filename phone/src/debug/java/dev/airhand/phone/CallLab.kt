@@ -60,27 +60,21 @@ class CallLab : BroadcastReceiver() {
             "quick" -> phone.model.prepareChoices(phone.quickModel, Skills.now())
             // AI Models as stored, and what the next question uses. "reset": as an owner who has chosen nothing.
             "models" -> {
-                // A researcher of another company, whose key is needed too.
-                if (words == "claude") phone.choose(Job.RESEARCHER, SearchModel.OPUS)
                 if (words == "gemini") phone.quickModel = QuickModel.GEMINI
                 if (words == "reset") {
                     phone.getSharedPreferences("options", Context.MODE_PRIVATE).edit().apply {
                         remove("quick_model")
-                        remove("researcher_effort")
-                        for (job in Job.entries) { remove("${job.key}_model"); for (model in job.models) remove("${job.key}_speed_${model.id}") }
                     }.apply()
-                    ResearchSettings.use(ChatGpt.running(phone.chosen(Job.RESEARCHER)), ChatGpt.running(phone.chosen(Job.HELPER)))
+                    phone.helperSpeed = ServiceTier.FAST
                     phone.plannerChoice = null
                     phone.shareScreen = true
                 }
-                fun SearchEngine.told() = "${model.id}/${tier.wire}/$effort"
-                log("models planner=${phone.liveChoice()?.brain} deep=${ResearchSettings.deepResearcher.told()} light=${ResearchSettings.lightResearcher.told()} pictures=${ResearchSettings.pictures.told()} " +
-                    "helper=${ResearchSettings.helper.model.id}/${ResearchSettings.helper.speed.wire} quick=${phone.quickModel.id} share=${phone.shareScreen} issue=${phone.liveIssue()?.replace(' ', '_')}")
+                log("models planner=${phone.liveChoice()?.brain} helper=${Sol.MODEL}/${phone.helperSpeed.wire} quick=${phone.quickModel.id} share=${phone.shareScreen} issue=${phone.liveIssue()?.replace(' ', '_')}")
             }
             "net" -> net(phone)
             // The helper's answer about an ended call, after so many ms, and whether the credential for it is at hand. "real": the helper itself.
             "sum" -> PhoneService.testSummary = if (words == "real") null else { fold ->
-                fun lent() = phone.summaryKey.lend(ResearchSettings.helper.model.slot) {}
+                fun lent() = phone.summaryKey.lend(Helper.current.slot) {}
                 note(phone, "summary begins entries=${fold.entries.size} lent=${lent()}")
                 Thread.sleep(words.toLong())
                 note(phone, "summary ends lent=${lent()}")
@@ -107,12 +101,7 @@ class CallLab : BroadcastReceiver() {
         PhoneService.testBrain = { goal -> LabBrain(goal) }
         PhoneService.testDial = ChatLab.web
         ChatDesk.testFollowUp = ChatLab.words
-        PhoneService.testSearch = { step, permit, picture ->
-            if (step.detailed || step is Act.FindPictures || step.query.startsWith("look")) ChatLab.research(step, permit, picture) else {
-                log("search begins"); Thread.sleep(8_000); log("search ends")
-                WebEvidence("The capital of France is Paris.", mapOf(java.net.URI("https://example.org/atlas") to "Lab atlas"))
-            }
-        }
+        PhoneService.testSearch = ChatLab.pictures
         PhoneService.active?.floating?.start()
         log("armed service=${PhoneService.active != null}")
     }
@@ -123,7 +112,7 @@ class CallLab : BroadcastReceiver() {
         kotlin.concurrent.thread {
             val began = SystemClock.elapsedRealtime()
             val permit = AccessWindow.agent(SystemClock::elapsedRealtime) { phone.reachable() }
-            val said = runCatching { phone.model.search(Act.Research("What is the capital of France?", kind = ResearchKind.QUICK, answer = false), permit, {}, null) }
+            val said = runCatching { phone.model.pictures(Act.FindPictures("lamp"), permit) }
                 .fold({ "answer" }, { (it as? Blocked)?.explanation ?: it.javaClass.simpleName })
             log("net ${SystemClock.elapsedRealtime() - began} ms: $said")
             pending.finish()
@@ -241,7 +230,6 @@ internal class LabLine(private val phone: PhoneApp) : LiveVoiceTransport {
 
 /** A planner by the request's first word. What it is shown goes to the log: only lab screens are open here. */
 internal class LabBrain(private val asked: String) : Brain {
-    // A real planner's name, so that research is on offer.
     override val info = ClaudeProfile.SONNET.describe(Part.BRAIN)
     private var n = 0
     private var sent = false
@@ -249,6 +237,17 @@ internal class LabBrain(private val asked: String) : Brain {
     private fun ScreenView.item(text: String) = items.first { it.text.startsWith(text) }.ref
 
     override fun next(goal: String, view: ScreenView, history: List<Turn>, apps: List<String>, permit: AccessWindow, run: String, progress: BrainProgress): Decision {
+        if (asked.startsWith("atlas ")) {
+            CallLab.log("planner #1 dark=${view.dark}")
+            return PlannerLine(OpenAiProfile.SOL_LOW) { Atlas(Goodbye.mentioned(asked), view.chat) }.use {
+                it.Request().next(goal, view, history, apps, permit, run, progress)
+            }
+        }
+        if (asked.startsWith("look ") || asked.startsWith("report ")) {
+            progress.searching(true)
+            try { ChatLab.waitForSearch(asked, permit) } finally { progress.searching(false) }
+            progress.found(emptyList())
+        }
         photo = progress.photo
         sight = progress.sight
         return next(goal, view, history, apps, permit, run)
@@ -267,8 +266,6 @@ internal class LabBrain(private val asked: String) : Brain {
             return step(Act.Finish("I can’t do that while the phone is locked. Ask me again after unlocking.", ""), "Answering")
         ChatLab.plan(asked, n, view, history, photo, sight)?.let { return it }
         return when (asked.substringBefore(' ').lowercase()) {
-            "research" -> if (n == 1) Decision(Act.Research("capital of France", kind = ResearchKind.QUICK, answer = false), "Looking it up", research = PhoneResearch.Selection("collect", "", emptyList()))
-                else Decision(Act.Finish("Paris, says the lab atlas.", ""), "Answering", research = PhoneResearch.Selection("collect", "", emptyList()))
             "open" -> if (view.appName == "Clock") step(Act.Finish("Clock is open.", "", announce = true, endCall = Goodbye.mentioned(asked)), "Done") else step(Act.OpenApp("Clock"), "Opening Clock")
             // Goes on until somebody stops it.
             "long" -> if (n % 2 == 1) step(Act.OpenApp("Settings"), "Opening Settings") else step(Act.Home, "Going home")
@@ -293,5 +290,32 @@ internal class LabBrain(private val asked: String) : Brain {
             }
             else -> step(Act.Finish("Paris.", ""), "Answering")
         }
+    }
+}
+
+/** A scripted search on the real planner line. Only the provider is replaced. */
+private class Atlas(private val goodbye: Boolean, private val chat: Boolean) : ModelLink {
+    override val lastReceived = 0L
+    private val closed = java.util.concurrent.CountDownLatch(1)
+    private var first = true
+    override fun connect() = Unit
+    override fun ping() = Unit
+    override fun close() { closed.countDown() }
+    override fun send(text: String) {
+        check((EngineJson.read(text)?.get("tools") as List<*>).single().toString().contains("web_search"))
+    }
+    override fun receive(): String {
+        if (first) {
+            first = false
+            CallLab.log("search begins")
+            return """{"type":"response.web_search_call.searching"}"""
+        }
+        val cancelled = closed.await(if (chat || goodbye) 2 else 34, java.util.concurrent.TimeUnit.SECONDS)
+        CallLab.log("search ends cancelled=$cancelled")
+        if (cancelled) throw java.io.EOFException()
+        val answer = """{"skills":[],"steps":[{"note":"Answering","effect":"NONE","act":{"op":"Finish","text":"Paris.","evidence":"","announce":true,"end_call":$goodbye}}],"notes":""}"""
+        return """{"type":"response.completed","response":{"id":"atlas","status":"completed","output":[
+            {"type":"web_search_call","status":"completed","action":{"type":"search","sources":[{"url":"https://example.org/atlas"}]}},
+            {"type":"message","content":[{"type":"output_text","text":${ScreenJson.quote(answer)}}]}]}}"""
     }
 }

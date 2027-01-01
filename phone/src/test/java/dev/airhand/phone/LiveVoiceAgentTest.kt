@@ -2833,7 +2833,7 @@ internal class LiveVoiceAgentTest : VoiceAudio, PlaybackPosition, VoiceAgentHost
         assertArrayEquals(shortArrayOf(1024), playing)
     }
 
-    @Test fun onlyResearchSourceChangesReachCommentaryDuringTheTask() {
+    @Test fun onlyPictureSearchesReachCommentaryDuringTheTask() {
         startTask()
         val note = "I’ll check your account for the missing price."
         agent.sourceChange(note)
@@ -2881,7 +2881,7 @@ internal class LiveVoiceAgentTest : VoiceAudio, PlaybackPosition, VoiceAgentHost
         assertEquals(1, steps().size)
     }
 
-    @Test fun quietKeepsTheGenericLineAndResearchAnnouncementsAndTheOthersTakeThemAsSteps() {
+    @Test fun quietKeepsTheGenericLineAndPictureSearchAnnouncementsAndTheOthersTakeThemAsSteps() {
         for (chosen in UpdateLevel.entries) LiveVoiceAgentTest().apply {
             level = chosen
             delegatedAt(1000)
@@ -3580,116 +3580,6 @@ internal class LiveVoiceAgentTest : VoiceAudio, PlaybackPosition, VoiceAgentHost
         assertEquals(1, requests.size)
     }
 
-    @Test fun earlyLineSuppressesCheckInsAndOnlyTheDetailsFollowEvenAfterALock() {
-        for (how in UpdateLevel.entries) LiveVoiceAgentTest().apply {
-            level = how
-            delegatedAt(1000)
-            doing("Comparing lamps")
-            playUntil(4_000)
-            assertTrue(agent.firstLine("The blue one."))
-            assertTrue(commentary().last()["content"].toString().contains("The blue one."))
-            val count = commentary().size
-            agent.firstLine("The blue one.")
-            assertFalse(agent.firstLine("A retry."))
-            agent.sourceChange("More research")
-            audioChunks(2, 3)
-            assertTrue(pendingSamples > 0)
-            playUntil(50_000)
-            agent.screen(false)
-            agent.step(TaskStep.Ended)
-            done(VoiceOutcome("Done: The blue one.", fullAnswer = "Blue lasts longer."))
-            playUntil(70_000)
-            assertEquals(how.name, count, commentary().size)
-            assertEquals(1, sent.count { "Blue lasts longer." in it && "session.thinking.append" in it })
-        }
-    }
-
-    @Test fun earlyLineFallsBackToTheNormalAnswerIfTheVoiceIsBusyOrTheScreenIsOff() {
-        for (locked in listOf(false, true)) LiveVoiceAgentTest().apply {
-            level = UpdateLevel.QUIET
-            delegatedAt(1000)
-            if (locked) agent.screen(false) else agent.sourceChange("Comparing")
-            assertFalse(agent.firstLine("Blue."))
-            assertFalse(commentary().any { "Blue." in it["content"].toString() })
-            playUntil(4_000)
-            done(VoiceOutcome("Done: Blue.", fullAnswer = "Blue lasts longer."))
-            playUntil(4_100)
-            assertEquals(1, commentary().count { "Blue." in it["content"].toString() })
-            assertEquals(1, sent.count { "Blue lasts longer." in it })
-        }
-    }
-
-    @Test fun earlyLineLeavesTheUsualFailureOrALateCaveatAudible() {
-        for (result in listOf(VoiceOutcome("Not done or not sure. Search failed."),
-                VoiceOutcome("Done: Partial answer. Blue.", fullAnswer = "Partial answer. The test."))) {
-            LiveVoiceAgentTest().apply {
-                startTask()
-                agent.firstLine("Blue.")
-                assertTrue("Blue." in commentary().single()["content"].toString())
-                audioChunks(2, 3)
-                playUntil(3_000)
-                done(result)
-                val texts = commentary().map { it["content"] as String }
-                assertEquals(1, texts.count { "Blue." in it })
-                assertEquals(if (result.fullAnswer == null) result.text else "Partial answer.", texts.last())
-            }
-        }
-    }
-
-    @Test fun earlyLineAndLateDetailsEndWithStopHangUpOrNewWords() {
-        for (how in listOf("Stop", "close", "new")) LiveVoiceAgentTest().apply {
-            delegatedAt(1000)
-            playUntil(4_000)
-            agent.firstLine("Blue.")
-            assertTrue("Blue." in commentary().last()["content"].toString())
-            val old = done
-            audioChunks(4, 3)
-            assertTrue(pendingSamples > 0)
-            when (how) {
-                "close" -> agent.close()
-                "Stop" -> { words("Stop", 4_100); assertTrue(cancelled); assertEquals(0, pendingSamples) }
-                else -> {
-                    words("Check the other lamp instead", 4_100)
-                    handOff("next", 4_300)
-                    playUntil(5_500)
-                    assertTrue(revisions.isNotEmpty())
-                    assertEquals(0, pendingSamples)
-                }
-            }
-            old(VoiceOutcome("Done: Blue.", fullAnswer = "Stale details."))
-            playUntil(10_000)
-            assertFalse(sent.any { "Stale details." in it })
-            assertEquals(1, commentary().count { "Blue." in it["content"].toString() })
-        }
-    }
-
-    @Test fun sendCheckedGistThenTheWholeQuotedReportAsSilentContext() {
-        startTask()
-        val text = ("a".repeat(419) + "🌲\n\"雪\\").repeat(13)
-        val first = sent.size
-        done(VoiceOutcome("Done: The gist.", fullAnswer = text))
-        val messages = sent.drop(first).map { EngineJson.read(it)!! }
-        assertEquals("session.commentary.append", messages.first()["type"])
-        assertTrue("The gist." in messages.first()["content"].toString())
-        assertTrue(messages.all { it["delegation_id"] == "d" && LiveVoiceWire.fits(it["content"].toString()) })
-        assertTrue(messages.drop(1).all { it["type"] == "session.thinking.append" })
-        val joined = messages.drop(1).joinToString("") {
-            val data = it["content"].toString()
-            EngineJson.read("{\"part\":" + data.substring(data.indexOf('"')) + "}")!!["part"] as String
-        }
-        assertEquals(text, joined)
-    }
-
-    @Test fun aLongSummaryKeepsEveryCaveatAndNeverTriggersTheOversizeFallback() {
-        val outcome = VoiceOutcome("Done: " + "雪".repeat(700) + " Caution.", fullAnswer = "Full answer.")
-        val updates = mutableListOf<Pair<String, Boolean>>()
-        ResearchSpeech.live(outcome) { note, spoken -> updates += note to spoken }
-        assertTrue(updates.all { LiveVoiceWire.fits(it.first) })
-        assertTrue(updates.any { !it.second && "Caution." in it.first })
-        assertTrue("offer more" in updates.single { it.second }.first)
-        assertTrue("Full answer." in updates.last().first)
-    }
-
     @Test fun conversationDelegatesOnceAndDrainsFinalUsage() {
         startTask()
         done(VoiceOutcome("Maps opened."))
@@ -3707,7 +3597,7 @@ internal class LiveVoiceAgentTest : VoiceAudio, PlaybackPosition, VoiceAgentHost
         assertEquals("", failure)
     }
 
-    @Test fun replyToResearchQuestionDoesNotAppendAnEarlierCommand() {
+    @Test fun replyToPlannerQuestionDoesNotAppendAnEarlierCommand() {
         startTask()
         pendingAnswer = true
         done(VoiceOutcome("Use these results or keep looking?"))
@@ -3718,7 +3608,7 @@ internal class LiveVoiceAgentTest : VoiceAudio, PlaybackPosition, VoiceAgentHost
         assertFalse(cancelled)
     }
 
-    @Test fun waitingForResearchReplyDisablesEarlyShortcutAndHonorsStop() {
+    @Test fun waitingForPlannerReplyDisablesEarlyShortcutAndHonorsStop() {
         startTask()
         pendingAnswer = true
         done(VoiceOutcome("Use these results or keep looking?"))

@@ -62,7 +62,7 @@ class PlannerLineBytesTest {
     private val apps = listOf("Lab Shop", "Lab Notes", "Clock", "Chrome", "Firefox")
     private val rich get() = full.copy(systemLocales = "en-US,nl-NL", unavailable = "Calls: no SIM.", available = "Notifications work now.",
         browser = "Firefox", memory = """{"recalled":[{"day":"2026-12-01","text":"The owner liked the red kettle"}]}""",
-        research = mapOf("untrusted_web" to listOf(mapOf("title" to "Kettles", "text" to "24.99")), "answer_available" to true),
+        web = mapOf("untrusted_web" to listOf(mapOf("title" to "Kettles", "text" to "24.99")), "answer_available" to true),
         thread = ThreadText(listOf("""[{"request":"Find a kettle","result":"Red kettle"}]"""), 0,
             SessionTranscript.Block("Owner: the red one", 0, 0, 1, 0, listOf("Earlier summary.", "Owner: the red one"))))
     private fun turn(act: Act, note: String, result: String, notes: String = "", effect: Effect = Effect.NONE) = Turn(Decision(act, note, effect, notes = notes), result)

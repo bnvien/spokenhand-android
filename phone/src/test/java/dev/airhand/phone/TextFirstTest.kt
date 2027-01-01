@@ -211,7 +211,7 @@ class TextFirstTest {
             val asks = { said: List<String> -> quick.begin(said.first(), said, { "Lab" }, memory.actions.moves, permit.child()) }
             val hands = object : Hands by phone { override fun move(move: ReadPage.Move, page: ReadPage) = phone.move(move, page).also { between(loop) } }
             loop = AgentLoop(RecordingBrain(phone, record), hands, permit, actions = memory.actions, thread = memory.thread::text, work = now, onAct = memory.thread::step,
-                onResearch = { notes += it }, onPlanMove = { notes += it }, onActionFinish = { notes += it }, onSay = { notes += (it as? TaskStep.Doing)?.words.orEmpty() },
+                onEvent = { notes += it }, onPlanMove = { notes += it }, onActionFinish = { notes += it }, onSay = { notes += (it as? TaskStep.Doing)?.words.orEmpty() },
                 quick = asks(listOf(words)), askQuick = asks) { notes += it }
             result = loop.start(AgentLoop.Request(words), "test")
             memory.thread.finished(SessionThread.outcome(result), emptyList(), last, spoken = result.spoken ?: result.summary)
@@ -220,7 +220,7 @@ class TextFirstTest {
         }
         val heard get() = mapOf("voice" to live.joinToString { listOf(it.about, it.brief, it.more).toString() }, "recorder and its readable copy" to record.json().toString(),
             "planner" to phone.shown.toString() + phone.past, "planner, next request" to LineWire.opening("Find a park", "now", pictured.copy(thread = memory.thread.text()), emptyList(), phone.apps()),
-            "decision model" to asked.joinToString(), "log and notes" to notes.joinToString(), "result" to listOf(result.summary, result.spoken, result.fullAnswer, result.seen, result.points).toString())
+            "decision model" to asked.joinToString(), "log and notes" to notes.joinToString(), "result" to listOf(result.summary, result.spoken, result.seen, result.points).toString())
     }
 
     /** The page turns out to forbid its picture right after the move began, in the same window. By then the shortcut has read it. */

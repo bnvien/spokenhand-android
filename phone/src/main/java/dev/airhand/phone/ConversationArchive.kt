@@ -86,7 +86,7 @@ internal class MemoryKey(raw: ByteArray) {
     }
 
     fun doc(text: String) = MemoryWords.terms(text).joinToString(" ", transform = ::word)
-    /** An entry's index document: its words and those of a saved full research answer. Rebuilt the same way to delete it. */
+    /** An entry's index document: its words and those of a saved full answer. Rebuilt the same way to delete it. */
     fun entryDoc(text: String, full: String?) = doc(text) + (full?.let { " " + doc(it) } ?: "")
     fun query(words: List<String>) = words.flatMap(MemoryWords::terms).distinct().map(::word)
 
@@ -763,7 +763,7 @@ internal class ConversationArchive(
 
     private fun entryJson(e: StoredEntry, key: MemoryKey, match: Boolean, settings: MemorySettings.Recall): Map<String, Any> {
         val who = if (e.owner) "owner" else APP_NAME
-        val kind = runCatching { SessionTranscript.Kind.valueOf(e.kind).label }.getOrDefault("said")
+        val kind = runCatching { SessionTranscript.Kind.valueOf(if (e.kind == "RESEARCH") "ANSWER" else e.kind).label }.getOrDefault("said")
         val text = SessionThread.clip(key.open(e.body), settings.entryChars)
         val out = linkedMapOf<String, Any>("n" to e.n, "at" to clock(e.at), "said" to "$who ($kind): $text")
         if (match) out["match"] = true

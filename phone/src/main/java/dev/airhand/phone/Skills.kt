@@ -79,7 +79,9 @@ internal object Skills {
 
     /** [saved] as [keep] was given it last. The name of a skill that is gone stays without effect. */
     fun load(saved: Set<String>, keep: (Set<String>) -> Unit) {
-        chosen = saved.mapNotNull { line -> when (line.substringAfter('=', "")) { FIRST -> true; LATER -> false; else -> null }?.let { line.substringBefore('=') to it } }.toMap()
+        val current = saved.filterNotTo(mutableSetOf()) { it.substringBefore('=') == "research" }
+        if (current != saved) keep(current)
+        chosen = current.mapNotNull { line -> when (line.substringAfter('=', "")) { FIRST -> true; LATER -> false; else -> null }?.let { line.substringBefore('=') to it } }.toMap()
         this.keep = keep
     }
     private const val FIRST = "ahead"
@@ -103,7 +105,7 @@ internal object Skills {
     /** A skill used in the same conversation so short a time ago is open from the start, if it was not sent ahead anyway. */
     const val RECENT_MS = 300_000L
     /** Steps that may go with the names of skills whose rules are still to come: they change nothing, and the planner reads their
-     * result together with those rules. Research can go along only when its findings come back ([LineWire]). */
+     * result together with those rules. */
     val ALONG = setOf("OpenApp", "OpenSettings", "Home", "Back", "Wait", "Tap", "Type", "Scroll", "ScrollBy", "Place", "Request", "FindContact",
         "ReadNotifications", "ReadText", "ReadFile", "LookCloser", "FindPictures", "Recall")
 

@@ -10,10 +10,8 @@ internal interface VoiceAgent : AutoCloseable {
     val id: String
     /** Connect, open the microphone and start talking. Events go to [host] on the main thread. */
     fun start(host: VoiceAgentHost)
-    /** A research source change, separate from ordinary on-screen progress. */
+    /** A picture search, separate from ordinary on-screen progress. */
     fun sourceChange(note: String) = Unit
-    /** A short summary from a final answer whose details are still coming. */
-    fun firstLine(line: String) = false
     /** The running task's newest step, already cleared for speech ([SpokenStep]). The agent decides whether to say it. */
     fun step(step: TaskStep) = Unit
     /** What the phone shows and the planner does and found ([PhoneNow]), so that the model knows it. Silent. */

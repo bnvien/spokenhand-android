@@ -79,7 +79,7 @@ internal fun voiceSession(phone: PhoneApp, choice: EngineChoice, host: SessionHo
         },
         alert = phone::tell,
         release = {
-            phone.summaryKey.take(ResearchSettings.helper.model.slot, phone.call)
+            phone.summaryKey.take(Helper.current.slot, phone.call)
             phone.call.close()
             readback.along = null
             early?.close()
@@ -122,9 +122,12 @@ internal const val STUCK_MS = 30_000L
 /** A task without progress for [STUCK_MS] is stuck. Time spent waiting for the owner does not count. */
 internal class StuckClock(private val uptime: () -> Long) {
     private var movedAt = 0L
+    // The planner bounds an active search separately. A long gap between web events is normal.
+    private var searching = false
+    fun step(step: TaskStep) { searching = step === TaskStep.WEB }
     fun moved() { movedAt = uptime() }
     fun stuck(waiting: Boolean): Boolean {
-        if (waiting) moved()
+        if (waiting || searching) moved()
         return uptime() - movedAt >= STUCK_MS
     }
 }
@@ -300,7 +303,7 @@ internal class VoiceSession(
 
     /**
      * The screen went off, or the phone was locked or folded, and the call goes on. [stopped]: why the task that was using the
-     * screen is over, said once in place of its outcome. Null when nothing was stopped: a question to a researcher goes on.
+     * screen is over, said once in place of its outcome. Null when nothing was stopped: a web search goes on.
      * What was announced or interrupted before can no longer be continued.
      */
     fun screenGone(stopped: String?) {
@@ -535,7 +538,6 @@ internal class VoiceSession(
         // The question belongs to the still-open run, with its steps, notes and evidence. The owner's next words go to
         // it whatever they are: the planner sees its question and decides whether they answer it, correct the task or
         // ask for something else.
-        val research = pendingAnswer && host.pendingResearchAnswer
         val resume = pendingAnswer && host.canAnswer(request)
         if (asking) recording?.event("question_reply", if (resume) "same run" else "new run")
         val prior = pendingExchange.takeIf { asking }
@@ -556,8 +558,8 @@ internal class VoiceSession(
         }
         host.approval.input(request, typed, followUp = resume)
         if (!resume) host.approval.voiceExchange = (prior ?: ReviewExchange()).owner(input ?: request)
-        origin = input.takeUnless { resume && research }
-        if (resume && !research) activeRun = askedRun
+        origin = input
+        if (resume) activeRun = askedRun
         retrying = retry != null
         submission++
         done = callback
@@ -565,6 +567,7 @@ internal class VoiceSession(
         ring()
         host.show(LiveEvent.Thinking)
         lastNote = null
+        stuck.step(TaskStep.Ended)
         stuck.moved()
         pace?.removeCallbacks(stall)
         pace?.postDelayed(stall, 2_000)
@@ -603,15 +606,13 @@ internal class VoiceSession(
         if (!host.begin(request)) finish(NOT_STARTED)
     }
 
-    fun firstLine(line: String) = !closed && done != null && done !== typedReply && !mutedReplies() &&
-        available() && screen() && agent.firstLine(line)
-
     override fun sourceChange(note: String) {
         if (!closed && done != null && available() && readback?.active != true) agent.sourceChange(note)
     }
 
     override fun step(step: TaskStep) {
         if (!closed && done != null && step is TaskStep.Doing) readback?.stepBegins()
+        stuck.step(step)
         if (!closed && done != null && available()) agent.step(step)
     }
 
@@ -670,7 +671,7 @@ internal class VoiceSession(
             if (outcome.kind == VoiceOutcome.Kind.QUESTION)
                 host.show(LiveEvent.Said(outcome.text, question = true, localReply = true))
             else {
-                val detail = outcome.detail ?: outcome.fullAnswer?.let { AnswerCard(it, emptyList()) }
+                val detail = outcome.detail
                 host.show(LiveEvent.Result(outcome.text, outcome.kind == VoiceOutcome.Kind.SUCCESS,
                     detail = detail, localReply = true))
             }
@@ -695,10 +696,7 @@ internal class VoiceSession(
         val verified = kind == VoiceOutcome.Kind.SUCCESS
         val typed = done === typedReply
         val muted = mutedReplies()
-        if (!typed && (!verified || result.fullAnswer == null || muted)) {
-            val detail = result.detail ?: result.fullAnswer?.takeIf { verified && muted }?.let { AnswerCard(it, emptyList()) }
-            host.show(LiveEvent.Result(result.summary, verified, recordingId, detail, localReply = muted))
-        }
+        if (!typed) host.show(LiveEvent.Result(result.summary, verified, recordingId, result.detail, localReply = muted))
         if (result.interruptedFinal != null) return finish(result.summary, stoppedLocally = true)
         val text = when {
             typed -> result.summary
@@ -706,12 +704,12 @@ internal class VoiceSession(
             kind == VoiceOutcome.Kind.FAILURE -> "Failed: ${result.summary}"
             else -> "Not done or not sure. ${result.summary}"
         }
-        finish(text, quiet = !typed && verified && result.quiet, fullAnswer = result.fullAnswer.takeIf { verified },
+        finish(text, quiet = !typed && verified && result.quiet,
             kind = kind, detail = result.detail.takeIf { typed && verified }, endCall = verified && result.endCall)
     }
 
     private fun finish(text: String, quiet: Boolean = false, stoppedLocally: Boolean = false,
-                       fullAnswer: String? = null, kind: VoiceOutcome.Kind = VoiceOutcome.Kind.UNCERTAIN,
+                       kind: VoiceOutcome.Kind = VoiceOutcome.Kind.UNCERTAIN,
                        detail: AnswerCard? = null, endCall: Boolean = false) {
         val callback = done ?: return
         done = null
@@ -726,7 +724,7 @@ internal class VoiceSession(
             host.show(LiveEvent.Listening)
             ring()
         }
-        val outcome = VoiceOutcome(text, quiet && kind == VoiceOutcome.Kind.SUCCESS, stoppedLocally, fullAnswer,
+        val outcome = VoiceOutcome(text, quiet && kind == VoiceOutcome.Kind.SUCCESS, stoppedLocally,
             kind, detail, endCall)
         if (!closed && outcome.quiet) recording?.event("phone_task_silent", "visible success")
         callback(outcome)
@@ -778,7 +776,6 @@ internal object VoiceProgress {
 
 /** Keep the planner's disposition separate from the text spoken to the owner. */
 internal data class VoiceOutcome(val text: String, val quiet: Boolean = false, val stoppedLocally: Boolean = false,
-                                 val fullAnswer: String? = null,
                                  val kind: Kind = if (text.startsWith(DONE)) Kind.SUCCESS else Kind.UNCERTAIN,
                                  val detail: AnswerCard? = null,
                                  /** The owner asked for the call to end once this is said. */
@@ -793,7 +790,6 @@ internal data class VoiceOutcome(val text: String, val quiet: Boolean = false, v
     init {
         require(!quiet || kind == Kind.SUCCESS)
         require(!endCall || kind == Kind.SUCCESS && !stoppedLocally)
-        require(fullAnswer == null || !quiet && !stoppedLocally && kind == Kind.SUCCESS)
     }
     companion object { const val DONE = "Done: " }
 }

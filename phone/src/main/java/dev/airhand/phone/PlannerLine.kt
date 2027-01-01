@@ -219,7 +219,7 @@ internal class PlannerLine(
         private var run: String? = null
         private var misses = 0
         private var goalSent: String? = null
-        private var researchSent: Map<String, Any?>? = null
+        private var webSent: Map<String, Any?>? = null
         /** What was said, as far as the connection has been told: the number of the last entry, and a sentence that was still being spoken. */
         private var heard = 0
         private var overheard: String? = null
@@ -338,7 +338,7 @@ internal class PlannerLine(
             album = null
             recalled = null
             sights.clear()
-            researchSent = null
+            webSent = null
             heard = 0
             overheard = null
             unusable = 0
@@ -377,7 +377,7 @@ internal class PlannerLine(
             var text = question(goal, view, apps, permit, progress)
             chain = previous
             goalSent = goal
-            researchSent = LineWire.research(view)
+            webSent = view.web
             talk(view)?.let { block ->
                 block.said.lastOrNull()?.let { heard = maxOf(heard, it.first) }
                 overheard = block.saying ?: overheard
@@ -393,12 +393,19 @@ internal class PlannerLine(
                 open(answer.used, "step")
                 // A skill without its own steps cannot signal use through a step. Keep it current across follow-ups while open.
                 for (skill in answer.opens + answer.used + skills.filter { it.steps.isEmpty() && it.adds == null }) recent[skill] = clock()
-                notes = listOf(notes, answer.notes).filter { it.isNotEmpty() }.joinToString("\n").take(1_000)
+                // A search ended its conversation. Keep plain findings, with addresses apart for follow-ups.
+                val searched = previous == null
+                val finding = if (searched) ChatText.withoutCitations(answer.notes) else answer.notes
+                notes = listOf(notes, finding).filter { it.isNotEmpty() }.joinToString("\n").take(1_000)
                 reason = answer.told
                 answer.flaw?.let { note(Event.UNUSABLE, reason = it) }
-                answer.decision?.let { return it.copy(notes = notes) }
+                answer.decision?.let {
+                    val act = it.act
+                    val plain = if (searched && act is Act.Finish) act.copy(summary = ChatText.withoutCitations(act.summary).ifBlank { act.summary }) else act
+                    return it.copy(act = plain, notes = notes)
+                }
                 // Only the rules are missing. They go to the same conversation at once, with no new look at the screen.
-                text = question(goal, view, apps, permit, progress, LineWire.opened(answer.lacks, came = answer.opens.any { !ahead.stands(it) }))
+                text = question(goal, view, apps, permit, progress, LineWire.opened(answer.lacks, came = answer.opens.any { !ahead.stands(it) }), notes)
                 chain = previous
             }
             @Suppress("UNREACHABLE_CODE") error("Unreachable")
@@ -421,7 +428,7 @@ internal class PlannerLine(
         }
 
         /** [rules]: what goes along when the planner only waits for the rules of a skill. Then nothing else is said again. */
-        private fun question(goal: String, view: ScreenView, apps: List<String>, permit: AccessWindow, progress: BrainProgress, rules: String? = null): String {
+        private fun question(goal: String, view: ScreenView, apps: List<String>, permit: AccessWindow, progress: BrainProgress, rules: String? = null, pending: String = ""): String {
             var picture = view.picture
             var older = LineWire.OLDER
             progress.photo?.let { album = it }
@@ -440,11 +447,12 @@ internal class PlannerLine(
                 val only = rules?.takeIf { !opening }
                 if (only != null) picture = null
                 var closer = progress.closer?.takeIf { picture != null && it.matches(view) }
-                val research = LineWire.research(view)
+                val web = view.web
                 fun say(): String {
                     val turns = honest(if (opening) done else done.filter { it !in told }, closer != null)
-                    return only ?: if (opening) LineWire.opening(goal, AgentWire.now(), if (view.memory == null && recalled != null) view.copy(memory = recalled) else view, turns, apps, older, reason, skills, fresh(view, true))
-                        else LineWire.next(goal.takeIf { it != goalSent }, view, turns, reason, research.takeIf { it != researchSent }, fresh(view, false))
+                    val context = if (pending.isBlank()) view else view.copy(web = view.web.orEmpty() + ("untrusted_web" to pending))
+                    return only ?: if (opening) LineWire.opening(goal, AgentWire.now(), if (context.memory == null && recalled != null) context.copy(memory = recalled) else context, turns, apps, older, reason, skills, fresh(view, true))
+                        else LineWire.next(goal.takeIf { it != goalSent }, view, turns, reason, web.takeIf { it != webSent }, fresh(view, false))
                 }
                 var words = say()
                 // The screen moved while this was written. The words and the picture must say the same.
@@ -482,7 +490,7 @@ internal class PlannerLine(
                 if (size > RequestLimit.TIDY && read != null && pages > LEAST_SIGHT) { pages = minOf(pages - LEAST_SIGHT, read.bytes - (size - RequestLimit.TIDY)).coerceAtLeast(LEAST_SIGHT); continue }
                 val answer = try {
                     exchange(permit, packet, upload, StepStream(progress, view, apps, skills, left(), ahead), crop, extra, others,
-                        { reply, first, whole -> progress.answered(AnswerNumbers(first, whole, reply.tokens, reply.thinking, effort)) }) {
+                        progress, effort) {
                         (picture == null || view.picture != null) && (crop == null || closer?.bytes != null)
                     }
                 } catch (_: MissedPicture) {
@@ -520,7 +528,7 @@ internal class PlannerLine(
     /** One call. Returns the answer's text. [allowed] is asked at the moment of sending. A failure leaves no connection behind. */
     private fun exchange(permit: AccessWindow, body: Map<String, Any?>, picture: ByteArray?, stream: StepStream?,
                          crop: ByteArray? = null, extra: Int = 0, others: List<ByteArray> = emptyList(),
-                         answered: (LineReply, Long?, Long) -> Unit = { _, _, _ -> }, allowed: () -> Boolean = { true }): String {
+                         progress: BrainProgress = BrainProgress.Silent, effort: String = profile.effort, allowed: () -> Boolean = { true }): String {
         if (closed || !permit.active()) throw Lost(false)
         require(picture == null || picture.size in 1..AgentBudget.IMAGE_BYTES)
         require(crop == null || crop.size in 1..AgentBudget.CLOSER_BYTES)
@@ -543,20 +551,38 @@ internal class PlannerLine(
         // First: it refuses when the request has ended, and then no timer may be left.
         permit.bind { link?.close() }
         val silence = after(if (stream == null) AHEAD_MS else if (asked == ServiceTier.DEFAULT) SLOW_SILENCE_MS else SILENCE_MS, ::cut)
-        val limit = after(CALL_MS, ::cut)
+        var limit = after(CALL_MS, ::cut)
+        var searchAt: Long? = null
+        var searchEnd: Long? = null
+        fun searching() {
+            silence()
+            heard = true
+            if (searchAt != null) { searchEnd = clock(); return }
+            if (!permit.active()) return
+            searchAt = clock()
+            limit()
+            limit = after(SEARCH_MS, ::cut)
+            progress.searching(true)
+        }
         try {
             val wire = connection(permit)
             if (!allowed()) throw MissedPicture()
             wire.send(payload)
             var first = -1L
-            val reply = receive(wire, permit, asked) { delta ->
-                if (!heard) { heard = true; first = clock() - began }
+            val reply = receive(wire, permit, asked, ::searching) { delta ->
+                if (first < 0) { heard = true; first = clock() - began }
                 silence()
-                if (delta != null) { spoke = true; stream?.feed(delta) }
+                if (delta != null) { spoke = true; if (searchAt == null) stream?.feed(delta) }
             }
             heard = true
             val served = reply.served ?: asked
-            answered(reply, first.takeIf { it >= 0 }, clock() - began)
+            val searched = searchAt != null || reply.web.used || reply.web.count > 0
+            if (stream != null) {
+                val counts = AnswerNumbers(first.takeIf { it >= 0 }, clock() - began, reply.tokens, reply.thinking, effort,
+                    reply.web.count, searchAt?.let { (searchEnd ?: clock()) - it } ?: 0L)
+                progress.answered(counts)
+                runCatching { TimingLog.i("AirhandTiming", "Planner answer $counts") }
+            }
             provider.rulesKept(profile, effort(), ahead)
             if (closed || !permit.active()) throw Lost(false)
             if (stream == null && !provider.picturesAhead) return ""
@@ -578,6 +604,11 @@ internal class PlannerLine(
             previous = checkNotNull(reply.id).also { require(it.isNotBlank()) }
             // What the provider counted, or else the most it can have been.
             held = if (reply.tokens.input > 0) reply.tokens.input + reply.tokens.output else bound + ClaudeLine.MAX_OUTPUT
+            // Keep the connection and cached rules, never the pages behind a search.
+            if (searched) {
+                clear()
+                progress.found(reply.web.links)
+            }
             if (stream == null) return ""
             val text = checkNotNull(reply.text)
             note(Event.ANSWER, clock() - began, picture?.size ?: 0, first, speed = served, asked = asked)
@@ -599,6 +630,7 @@ internal class PlannerLine(
             silence()
             limit()
             permit.unbind()
+            if (searchAt != null) progress.searching(false)
         }
     }
 
@@ -617,7 +649,7 @@ internal class PlannerLine(
         opened
     }
 
-    private fun receive(wire: ModelLink, permit: AccessWindow, asked: ServiceTier, heard: (String?) -> Unit): LineReply {
+    private fun receive(wire: ModelLink, permit: AccessWindow, asked: ServiceTier, searching: () -> Unit, heard: (String?) -> Unit): LineReply {
         var room = 1_048_576
         var words = false
         val read = provider.reader()
@@ -627,6 +659,7 @@ internal class PlannerLine(
             require(room >= 0)
             when (val event = read(checkNotNull(EngineJson.read(data)))) {
                 null -> Unit
+                LineEvent.Searching -> searching()
                 is LineEvent.Words -> if (permit.active()) { words = true; heard(event.text) }
                 is LineEvent.Done -> return event.reply
                 is LineEvent.Refused -> {
@@ -668,6 +701,7 @@ internal class PlannerLine(
         /** The regular speed took up to 6.5 s for a short answer, so it gets longer. */
         private const val SLOW_SILENCE_MS = 12_000L
         private const val CALL_MS = 25_000L
+        private const val SEARCH_MS = 90_000L
         /** What files may take of one question, in bytes, and what is always left for them. */
         private const val MOST_SIGHT = 48_000
         private const val LEAST_SIGHT = 4_000

@@ -16,7 +16,7 @@ The first line says when the call began, `clock_ms` (what `at_ms` in the lines c
 
 **A run that maps an app** has a record of its own, `<id>-map.rec`, with its lines beside it. It holds how the run ended and, for each press that left its page standing with something different on it, the name of the control, what the planner's model made of it and the model's reason in a few words. The names and the reason are in the sealed record only and never in Android's log. The last ten are kept, and they are counted by themselves: none of them pushes out a call or a request. A readable copy ends in `-map.json`. It is no conversation and does not stand in History.
 
-A private request also stays out of the saved conversations and out of anything sent to a Researcher. The planner of the same live conversation keeps it: what was asked, the result and the voice model's reply, so a later request can refer to them. The planner already receives the saved people with every request. These controls do not change what the voice model receives.
+A private request also stays out of the saved conversations. During the same live conversation, the planner keeps the request, the result and the voice model's reply so you can refer to them later. The planner already receives the saved people with every request. These controls do not change what the voice model receives.
 
 ## Readable copies
 

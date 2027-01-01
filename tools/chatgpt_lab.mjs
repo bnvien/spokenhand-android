@@ -12,10 +12,8 @@ const wrong = (body, ws) => Object.keys(body).filter(k => REFUSED.has(k)).concat
   ws ? [] : [body.stream === true ? '' : 'stream', body.store === false ? '' : 'store', Array.isArray(body.input) ? '' : 'input', body.previous_response_id ? 'previous_response_id' : ''].filter(Boolean))
 /** The answer that fits the form that was asked for. */
 const words = body => { const name = body.text?.format?.name, last = JSON.stringify(body.input ?? '')
-  const look = !body.previous_response_id && /(light|deep|pics)_/.exec(last)?.[1]
-  if (name === 'android_step' && look) return JSON.stringify({ skills: [], steps: [{ note: 'Looking it up', effect: 'NONE', act: look === 'pics'
-    ? { op: 'FindPictures', query: 'search a lamp', several: false }
-    : { op: 'Research', query: 'search a lamp', facts: '', picture: 'none', kind: look === 'deep' ? 'standard' : 'quick', answer: false } }], notes: '' })
+  if (name === 'android_step' && !body.previous_response_id && last.includes('pics_'))
+    return JSON.stringify({ skills: [], steps: [{ note: 'Looking it up', effect: 'NONE', act: { op: 'FindPictures', query: 'search a lamp', several: false } }], notes: '' })
   if (name === 'app_map') { const form = JSON.stringify(body.text.format.schema), said = body.input.at(-1).content.at(-1).text, all = (said.startsWith('[') ? JSON.parse(said)[0].controls : [{ n: 1 }]).map(c => ({ page: 1, n: c.n, does: 'opens', worth: 'some', shows: 'a page', leaves: 'nothing', at_once: 'no' }))
     return JSON.stringify(form.includes('"what"') ? { why: 'it moved', what: 'moved' } : form.includes('"controls"') ? { controls: all } : { pages: [], addresses: [] }) }
   if (name === 'android_step') return JSON.stringify({ skills: [], steps: [{ note: 'Answering', effect: 'NONE', act: { op: 'Finish', text: 'The stand-in answers number ' + ++answers + '.', evidence: '', announce: true } }], notes: '' })
@@ -32,7 +30,10 @@ const events = (body, ws) => { const id = 'resp_' + crypto.randomUUID(), end = (
   if (body.generate === false) return [end('response.completed')]
   const it = item(body), delta = { type: 'response.output_text.delta', item_id: it.id, output_index: 0, content_index: 0, delta: it.content[0].text }
   if (mode === 'late-limit') return [end('response.failed', { error: FULL })]
-  return [delta, { type: 'response.output_item.done', output_index: 0, item: it }, end('response.completed', ws ? { output: [it] } : {})] }
+  const search = body.tools?.some(t => t.name === 'web_search' || t.type === 'web_search') && JSON.stringify(body.input).includes('lookup_')
+  const output = search ? [{ type: 'web_search_call', id: 'web_1', status: 'completed', action: { type: 'search', sources: [{ url: 'https://example.org/lamp' }] } }, it] : [it]
+  return [...(search ? [{ type: 'response.web_search_call.searching' }] : []), { ...delta, output_index: output.length - 1 },
+    ...output.map((item, output_index) => ({ type: 'response.output_item.done', output_index, item })), end('response.completed', ws ? { output } : {})] }
 const note = (what, more) => log.push({ what, ...more })
 const refusal = h => kind(h) !== 'subscription' || mode === 'spent' || mode === 'dead' ? [401, { detail: 'not accepted' }] : null
 const frame = t => { const d = Buffer.from(t), h = d.length < 126 ? Buffer.from([129, d.length]) : d.length < 65536 ? Buffer.from([129, 126, d.length >> 8, d.length & 255]) : (() => { const x = Buffer.alloc(10); x[0] = 129; x[1] = 127; x.writeBigUInt64BE(BigInt(d.length), 2); return x })(); return Buffer.concat([h, d]) }

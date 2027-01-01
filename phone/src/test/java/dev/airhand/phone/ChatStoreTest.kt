@@ -69,7 +69,7 @@ class ChatStoreTest {
     private fun files() = File(folder, "outbox").list().orEmpty().toList()
 
     @Test fun savedAnswersCanStillMentionBothFormerNames() {
-        val previous = item("AskLightResearcher and AskDeepResearcher", ChatItem.Kind.ANSWER).copy(research = true)
+        val previous = item("AskLightResearcher and AskDeepResearcher", ChatItem.Kind.ANSWER).copy(webAnswer = true)
         assertTrue(chat.add(previous))
         now = process()
         assertEquals(previous, chat.item(previous.key))
@@ -329,7 +329,7 @@ class ChatStoreTest {
 
     @Test fun anItemComesBackAsItWas() {
         val full = ChatItem(ChatItem.fresh(), 5, ChatItem.Kind.ANSWER, "Line \"one\"\n- **two** \u00e9\ud83c\udf31", ChatItem.Quote("Call", "a\nb", "call:x:0", ChatItem.fresh()),
-            ChatItem.fresh(), ChatItem.fresh(), research = true)
+            ChatItem.fresh(), ChatItem.fresh(), webAnswer = true)
         assertEquals(full, ChatItem.read(full.write()))
         assertEquals("ChatItem(ANSWER)", full.toString())
         assertThrows(Exception::class.java) { ChatItem.read(full.write().replace(full.key, "../../elsewhere")) }
@@ -451,26 +451,9 @@ class ChatStoreTest {
         assertThrows(Exception::class.java) { PairSeal({ pair.public }, { pair.private }, "other".toByteArray()).open(sealed) }
     }
 
-    @org.junit.Ignore("known: old file answers without a private flag still enter research after update")
-    @Test fun reviewAnOlderFileAnswerIsStillPrivateAfterUpdating() {
-        // v4.16.4, Memory off. The file was already in chat, neither attached nor quoted
-        // in this question. FileStepTest reproduced the missing private flag on the answer.
-        val question = item("What flower did I list in my garden notes?", ChatItem.Kind.TYPED)
-        val old = item("You wrote marigold.", ChatItem.Kind.ANSWER, to = question.key)
-        val marked = item("You wrote hyacinth.", ChatItem.Kind.ANSWER, to = question.key).copy(private = true)
-        for (entry in listOf(question, old, marked)) assertTrue(chat.add(entry))
-        now = process()
-        // Fresh ChatDesk.seed on the first typed question after updating. Both answers
-        // are short and have no pictures. A newly marked answer is the control.
-        val t = SessionTranscript()
-        for (bubble in chat.recent()) {
-            val row = checkNotNull(bubble.item)
-            t.chat(row.key, row.owner, row.text, private = ChatScreen.private(row, of = chat::item))
-        }
-        assertEquals(3, t.size())
-        val packet = HostedSearch.request(Act.Research("What is a kite?"), conversation = t.researchBlock())
-        assertFalse("hyacinth" in packet)
-        assertFalse("Old answer included in the research request", "marigold" in packet)
+    @Test fun anOlderAnswerFlagSurvivesAnUpgrade() {
+        val answer = item("The museum opens at ten.", ChatItem.Kind.ANSWER).copy(webAnswer = true)
+        assertEquals(answer, ChatItem.read(answer.write().replace("web_answer", "research")))
     }
 
     @Test fun aFreshChatMustNotSeedItsPlannerWithCallsWhenHistoryIsOff() {

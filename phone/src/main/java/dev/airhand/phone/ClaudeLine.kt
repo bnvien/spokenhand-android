@@ -62,6 +62,7 @@ internal object ClaudeLine : LineProvider {
 
     private fun envelope(profile: LineProfile, effort: String, rules: Boolean, content: List<Any?>, room: Int, set: SkillSet, skills: String? = null) =
         linkedMapOf<String, Any?>("model" to profile.model, "max_tokens" to room, "stream" to true, "thinking" to mapOf("type" to "adaptive"),
+            "tools" to listOf(mapOf("type" to "web_search_20260318", "name" to "web_search", "max_uses" to 6, "allowed_callers" to listOf("direct"))),
             "output_config" to mapOf("effort" to effort, "format" to mapOf("type" to "json_schema", "schema" to schema))).apply {
             // What is the same for every request comes first and is kept. The skills of this one follow it.
             if (rules) put("system", listOf(text(LineWire.instructions(set), keep = true)) +
@@ -116,13 +117,25 @@ internal object ClaudeLine : LineProvider {
         var id: String? = null
         val usage = mutableMapOf<Any?, Any?>()
         val said = StringBuilder()
+        val web = LineSearch()
         var stop: Any? = null
         fun count(more: Any?) { (more as? Map<*, *>)?.forEach { (k, v) -> if (v != null) usage[k] = v } }
         fun number(key: String) = (usage[key] as? Number)?.toInt()?.takeIf { it >= 0 }
         return { event ->
             when (event["type"]) {
                 "message_start" -> { (event["message"] as Map<*, *>).let { id = it["id"] as String; count(it["usage"]) }; null }
-                "content_block_delta" -> (event["delta"] as Map<*, *>).takeIf { it["type"] == "text_delta" }?.let {
+                "content_block_start" -> {
+                    val block = event["content_block"] as Map<*, *>
+                    when (block["type"]) {
+                        "server_tool_use" -> { said.clear(); web.count++; LineEvent.Searching }
+                        "web_search_tool_result" -> {
+                            (block["content"] as? List<*>)?.forEach { web.source(it) }
+                            LineEvent.Searching
+                        }
+                        else -> null
+                    }
+                }
+                "content_block_delta" -> (event["delta"] as Map<*, *>).also { web.source(it["citation"], citation = true) }.takeIf { it["type"] == "text_delta" }?.let {
                     val words = it["text"] as String
                     said.append(words)
                     words.takeIf(String::isNotEmpty)?.let(LineEvent::Words)
@@ -138,7 +151,7 @@ internal object ClaudeLine : LineProvider {
                         "refusal" -> LineReply.End.DECLINED
                         else -> LineReply.End.FAILED
                     }, id, said.toString(), Tokens((number("input_tokens") ?: 0) + read + written, number("output_tokens") ?: 0, read), null,
-                        thinking = ((usage["output_tokens_details"] as? Map<*, *>)?.get("thinking_tokens") as? Number)?.toInt()))
+                        web = web, thinking = ((usage["output_tokens_details"] as? Map<*, *>)?.get("thinking_tokens") as? Number)?.toInt()))
                 }
                 "error" -> {
                     val error = event["error"] as? Map<*, *>
@@ -180,7 +193,7 @@ internal class ClaudeLink(private val key: (AccessWindow) -> String?, private va
         instanceFollowRedirects = false
         useCaches = false
         connectTimeout = 2_500
-        readTimeout = 25_000
+        readTimeout = 90_000
         open = this
         if (shut) throw IOException("Closed")
     }

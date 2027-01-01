@@ -101,7 +101,7 @@ internal class QuickChoice(private val skills: List<Skill>, /** The owner's own 
         /** The answers a question may have, at both companies. */
         private const val OPTIONS = 255
         /** What still works on a dark or locked phone: lookups, and what is shown in the chat. */
-        private val DARK = setOf("chat", "choosing", "pictures", "research", "shopping")
+        private val DARK = setOf("chat", "choosing", "pictures", "answer", "shopping")
 
         private val texts by lazy { checkNotNull(EngineJson.read(checkNotNull(QuickChoice::class.java.getResourceAsStream("/quick-choice.json")).bufferedReader().use { it.readText() })) }
         private val choices by lazy { (texts.getValue("moves") as Map<*, *>).entries.associate { (kind, what) -> kind as String to what as String } }

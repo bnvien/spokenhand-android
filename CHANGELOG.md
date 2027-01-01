@@ -2,6 +2,11 @@
 
 Newest first.
 
+## Unreleased
+
+- The planner can now look things up on the web as it works. For example, it can check when a library closes and put the time in a message.
+- Web searches use the planner you chose in Setup. The separate Researcher settings are gone. The Helper still finds pictures and sums up long conversations.
+
 ## 4.26.0 — December 31, 2026
 
 - SpokenHand can now answer a quick question as soon as it finds the fact.
