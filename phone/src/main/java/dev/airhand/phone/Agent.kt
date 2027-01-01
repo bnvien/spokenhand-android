@@ -421,6 +421,8 @@ internal interface BrainProgress {
     val said: List<String> get() = emptyList()
     /** What a small model chose for this request, if it is in by now ([QuickChoice]). Only the first question asks. */
     fun needs(): QuickChoice.Needs? = null
+    /** Whether it says that the web comes first. Waits a moment for that. Null: not known. */
+    fun web(): Boolean? = null
     fun note(note: String)
     fun first(step: Decision)
     /** The provider's whole answer is in, also one that cannot be used. */

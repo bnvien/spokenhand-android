@@ -141,8 +141,10 @@ internal class ChatGpt(private val vault: Vault, private val web: ChatGptWeb, pr
         fun running(profile: LineProfile): LineProfile = if (on && profile is OpenAiProfile) OnSubscription(profile) else profile
     }
 
-    private data class OnSubscription(private val own: OpenAiProfile) : LineProfile by own {
+    /** Web search on a connection makes each of its answers a second slower, and one opened without it refuses it later. So there are two. */
+    private data class OnSubscription(private val own: OpenAiProfile, override val searches: Boolean = false) : LineProfile by own {
         override val provider: LineProvider get() = ChatGptLine
+        override fun searching() = if (searches) null else copy(searches = true)
     }
 }
 

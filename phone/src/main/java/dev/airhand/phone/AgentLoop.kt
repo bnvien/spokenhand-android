@@ -716,6 +716,7 @@ internal class AgentLoop(
         private fun current() = request === active && permit.active()
         override val said get() = active.owner
         override fun needs() = quickAsked?.needs()
+        override fun web() = quickAsked?.web()
         var links: List<java.net.URI>? = null
         override fun found(links: List<java.net.URI>) { this.links = links }
         override fun searching(active: Boolean) {

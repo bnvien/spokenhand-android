@@ -18,15 +18,16 @@ class QuickChoiceFixture {
         val skills = QuickChoice.open(Skills.now(), dark = false)
         // The titles of invented maps, as the owner's own have them. A case takes the first [maps] of them, or all.
         val made = (file["maps"] as? List<*>)?.mapIndexed { n, title -> AppMap.of(OwnMap.read(title as String, "lab.app$n", title, 0, "", "HOME")) } ?: AppMaps.all
+        val web = file["web"] == true
         fun maps(case: Map<*, *>) = made.take((case["maps"] as? Number)?.toInt() ?: made.size)
         for (model in QuickModel.entries) {
             val name = "$from.${model.name.lowercase()}"
             File("$name.out").writeText(cases.joinToString("\n") { case ->
                 val facts = QuickChoice.facts(case["request"] as String, case["front_app"] as String, case["last_move"] as String?)
-                EngineJson.write(QuickChoice.body(facts, skills, maps(case), true, apps, model))
+                EngineJson.write(QuickChoice.body(facts, skills, maps(case), true, apps, model, web))
             })
             val answers = File("$name.answers").takeIf { it.isFile }?.readLines() ?: continue
-            File("$name.did").writeText(answers.withIndex().joinToString("\n") { (n, line) -> did(cases[n], QuickChoice.read(checkNotNull(EngineJson.read(line)), skills, maps(cases[n]), true, apps, model), apps) })
+            File("$name.did").writeText(answers.withIndex().joinToString("\n") { (n, line) -> did(cases[n], QuickChoice.read(checkNotNull(EngineJson.read(line)), skills, maps(cases[n]), true, apps, model, web), apps) })
         }
     }
 
@@ -42,6 +43,6 @@ class QuickChoiceFixture {
         // Whatever the limit is, so that it can be chosen from these.
         val choice = if (found.move == "none") null else LocalMoves.choose(found.move, found.app, said, view, apps, moves, true)
         return EngineJson.write(linkedMapOf("fixed" to told(fixed), "move" to found.move, "sure" to found.moveSure, "app" to found.app, "usable" to found.usable,
-            "needs" to found.sure, "map" to found.map?.title, "act" to told(choice?.step?.act), "why" to choice?.why))
+            "needs" to found.sure, "web" to found.web, "map" to found.map?.title, "act" to told(choice?.step?.act), "why" to choice?.why))
     }
 }

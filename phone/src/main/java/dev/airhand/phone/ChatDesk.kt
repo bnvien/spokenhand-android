@@ -156,9 +156,12 @@ internal class ChatDesk(private val phone: PhoneApp) : ChatTurns.Host {
         val files = ChatScreen.files(messages)
         files.filter { !chat.gone(it.id) }.takeIf { it.isNotEmpty() }?.let { progress(FileDesk.reading(it), looking = true) }
         val given = given(files, attached)
+        // Only whether the web comes first. What rests on something private, a photo or a file stays with the planner.
+        val quick = PhoneService.testQuick ?: if (test != null || context.privateRequest || apart.isNotEmpty() || files.isNotEmpty() || attached != null ||
+            !FasterPlanner.splits(brain.info.id) || !phone.providerReady(phone.quickModel.slot)) null else QuickChoice.web(phone.model, phone.quickModel)
         val loop = AgentLoop(context.planner(SessionActions(), phone.recorder, null),
             ChatHands(item, phone.resources.configuration.locales.toLanguageTags(), earlier, chat::gone),
-            permit, work = log, thread = context::text,
+            permit, work = log, thread = context::text, quick = quick?.begin(words, { "" }, null, false, permit.child()),
             web = WebResults(thread.web ?: thread.transcript.lastFull()?.let { AnswerCard(it, emptyList()) }) { step, access ->
                 progress(lookup, looking = true)
                 try { phone.findPictures(step, access) } finally { progress(THINKING) }

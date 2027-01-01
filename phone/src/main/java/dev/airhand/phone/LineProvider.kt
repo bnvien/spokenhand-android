@@ -8,6 +8,9 @@ internal interface LineProfile {
     val effort: String
     val speed: ServiceTier
     val provider: LineProvider
+    /** Its connection can search the web. Where that makes every step slower it cannot, and [searching] is the same planner on another one that can. */
+    val searches: Boolean get() = true
+    fun searching(): LineProfile? = null
     fun describe(part: Part): EngineInfo
 
     companion object {

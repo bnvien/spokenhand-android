@@ -1,4 +1,20 @@
 {
+  "elsewhere": {
+    "rule": "No web_search here. If the request or a later step needs a public fact missing from the phone, apps and conversation that may have changed, or a rule says to search the web, end with the step SearchWeb (NONE), even as the only one. Never give such a fact from memory or say you can't look it up.",
+    "act": {
+      "type": "object",
+      "properties": {
+        "op": {
+          "type": "string",
+          "const": "SearchWeb"
+        }
+      },
+      "required": [
+        "op"
+      ],
+      "additionalProperties": false
+    }
+  },
   "skills": {
     "order": [
       "choosing",
