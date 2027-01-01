@@ -2628,7 +2628,7 @@ internal class PhoneHands(
     private fun known(here: PageReader.Read, list: ScreenItem?, exact: Boolean): PageReader.Read? = pageRead?.takeIf { (read, at, area) ->
         val now = here.pieces.filter { it.inside }
         area == list?.area && SystemClock.uptimeMillis() - at < READ_KEPT && read.window == here.window &&
-            (!exact || read.end != PageReader.End.CHANGED && read.stale.isEmpty() && !read.loose) && now.isNotEmpty() &&
+            (!exact || read.end != PageReader.End.CHANGED && read.end != PageReader.End.STOPPED && read.stale.isEmpty() && !read.loose) && now.isNotEmpty() &&
             (PageReader.run(read.pieces, now) >= 0 || now.map { it.text } == read.stood.map { it.text }) }?.first
 
     /** The whole text of one item, or null when it has none of its own. */
@@ -2660,8 +2660,13 @@ internal class PhoneHands(
         }
         val here = if (act.part > 1 || act.reach == PageReader.Reach.HERE) readPage(PageReader.Reach.HERE, list) else null
         val read = here?.takeIf { it.end != PageReader.End.STOPPED }?.let { known(it, list, exact = false) }?.takeIf { act.part > 1 } ?: here?.takeIf { act.reach == PageReader.Reach.HERE } ?: readPage(act.reach, list)
-        if (read.end == PageReader.End.STOPPED) return null
+        if (read.end == PageReader.End.STOPPED) {
+            // Only when the owner speaks is the page still theirs to read: what was read until then goes along.
+            if (!read.moved || requestCurrent() && !speaking() || !available() || pause.paused || screenStop()) return null
+            pageRead = Triple(read, SystemClock.uptimeMillis(), list?.area)
+        }
         return sight(read.text, if (list == null) "the page" else "the list", listOfNotNull("Buttons are left out.",
+            "The owner said more, so the reading was broken off here. Use what it brought before you read or scroll again.".takeIf { read.end == PageReader.End.STOPPED },
             "The page goes on further down.".takeIf { !read.bottom }, "The page begins further up.".takeIf { !read.top },
             "A part of the page could not be read, so text may be missing.".takeIf { read.partial },
             "The page changed while it was read, so the reading ended there. What it brought stood on the page: if it holds the answer, that is the answer.".takeIf { read.end == PageReader.End.CHANGED },

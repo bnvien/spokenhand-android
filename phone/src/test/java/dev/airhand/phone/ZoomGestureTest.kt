@@ -48,6 +48,9 @@ class ZoomGestureTest {
         unproved(after.copy(frame = after.frame!!.late()))
         unproved(after.copy(imageBlock = PictureBlock.PRIVATE))
         unproved(page)
+        // Without a second capture: whether the planner sees another picture at all, also of a map that still moves.
+        assertTrue(ZoomGesture.changed(before, after.copy(frame = after.frame!!.late()), null))
+        assertFalse(ZoomGesture.changed(before, after.copy(frame = frame(500) { 0x101010 }), null))
         val left = before.copy(front = listOf(0, 0, 600, 1000))
         val rightChanged = left.copy(frame = frame(500) { if (it % 48 >= 24) 0xffffff else 0 })
         assertFalse(ZoomGesture.changed(left, rightChanged) { error("Other side only") })

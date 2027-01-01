@@ -61,7 +61,9 @@ internal object LocalMoves {
         }
         /** The same move as the last one, on the same page. */
         fun again(forward: Boolean): Choice {
-            val act = moves.on(view) as? Act.Scroll ?: return no("nothing")
+            val last = moves.on(view)
+            if (last is Act.Zoom && !forward) return page(last, "Once more")
+            val act = last as? Act.Scroll ?: return no("nothing")
             if (forward && act.direction != Direction.DOWN && act.direction != Direction.RIGHT) return no("nothing")
             return if (off(Shortcuts.Kind.SCROLL)) no("off") else direct(act, "Once more")
         }
