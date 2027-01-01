@@ -595,16 +595,18 @@ internal class VoiceSession(
             // The older playback API returns a tagged line instead of an AgentResult.
             fun playbackResult(line: String) {
                 val success = line.startsWith(VoiceOutcome.DONE)
+                pressed(line.removePrefix(VoiceOutcome.DONE))
                 finish(line, quiet = success, kind = if (success) VoiceOutcome.Kind.SUCCESS else VoiceOutcome.Kind.UNCERTAIN)
             }
             // No player in front took it, and nothing was pressed: a request like any other ([AgentLoop]).
-            fun onward() { if (!host.begin(request)) finish(NOT_STARTED) }
+            fun onward() { pressing = null; if (!host.begin(request)) finish(NOT_STARTED) }
             host.look { view ->
                 if (!current()) return@look
                 val step = view?.let { Playback.step(request, it, pause) }
                 if (view == null) return@look onward()
+                if (step == null && !Playback.hidden(view)) return@look onward()
+                pressing = if (pause) "Pause" else "Play"
                 if (step == null) {
-                    if (!Playback.hidden(view)) return@look onward()
                     return@look host.hiddenPlayback(active, pause) { if (current()) { if (it == null) onward() else playbackResult(it) } }
                 }
                 host.execute(active, step, listOf(request)) { result ->
@@ -656,6 +658,11 @@ internal class VoiceSession(
     override fun stopByVoice() = cancelTask(byVoice = true)
     override fun ownerStopped() = stopEarly()
 
+    /** The button of a player that was pressed without an agent, until its result is in. */
+    private var pressing: String? = null
+    /** No run tells the planner what came of it, so the conversation does. */
+    private fun pressed(result: String) { pressing = null; transcript()?.result(result, 0) }
+
     private fun cancelTask(byVoice: Boolean, retiringQuestion: Boolean = false) {
         if (closed) return
         if (!retiringQuestion) agent.cancelOutcomeRetry()
@@ -664,6 +671,7 @@ internal class VoiceSession(
         recording?.event("cancel_phone_task")
         asking = false
         pendingExchange = null
+        pressing?.let { pressed("I pressed $it but couldn’t confirm playback changed.") }
         // A Stop after the announced action went out is too late: say what happened, not "Cancelled".
         finish(readback?.late ?: "Cancelled. Check the app before retrying.")
         host.stopTask()

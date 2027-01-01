@@ -641,6 +641,20 @@ class LiveVoiceQuickTest {
         assertTrue(run.requests.isEmpty())
     }
 
+    @Test fun aShortcutThatRanIsNotAskedForAgainWithTheNextWords() {
+        // The second is so long that the hand-over comes late. The third goes on from the first, which is then named as what it is.
+        for ((words, length, told) in listOf(Triple("Show me the harbor map", 1_200, "Show me the harbor map"),
+            Triple("Look for a bakery by the river that has rye bread and opens early", 5_500, "Look for a bakery by the river that has rye bread and opens early"),
+            Triple("And dim the screen", 900, "And dim the screen (Earlier request in this conversation: Pause the video)"))) {
+            val run = Run()
+            run.hears(Heard(1_100, 200, 1_000, "Pause the video"), Heard(2_400L + length, 2_400, 2_400 + length, words))
+            assertEquals(listOf("Pause the video"), run.quick)
+            run.handsOver(2_700L + length, 2_500 + length)
+            assertEquals(listOf(told), run.requests)
+            assertTrue(run.adopted.isEmpty())
+        }
+    }
+
     @Test fun moreWordsAfterTheShortcutGoThroughLive() {
         val run = Run()
         run.turns.words(LiveVoiceWire.Words(true, "Scroll down", 1_000, 1_600), false)

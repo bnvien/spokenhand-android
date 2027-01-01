@@ -17,12 +17,15 @@ class PauseAnywhereTest {
         val pressed = mutableListOf<Act>()
         var players = 0
         override val approval = LiveApproval()
+        val transcript = SessionTranscript()
+        lateinit var live: VoiceSession
+        var silent = false
         override fun show(event: LiveEvent) { shown += event }
         override fun begin(words: String): Boolean { began += words; return true }
         override fun answer(words: String) = error("No question")
         override fun stopTask() = Unit
         override fun ended() = Unit
-        override fun execute(turn: Long, decision: Decision, ownerWords: List<String>, callback: (Done) -> Unit) { pressed += decision.act; callback(done) }
+        override fun execute(turn: Long, decision: Decision, ownerWords: List<String>, callback: (Done) -> Unit) { pressed += decision.act; if (!silent) callback(done) }
         override fun look(callback: (ScreenView?) -> Unit) = callback(view)
         override fun hiddenPlayback(turn: Long, pause: Boolean, callback: (String?) -> Unit) { players++; callback(hidden) }
 
@@ -36,7 +39,7 @@ class PauseAnywhereTest {
                 override fun seal(plain: ByteArray) = plain
                 override fun open(sealed: ByteArray) = sealed
             }, { false }, "test", background = {})
-            val live = VoiceSession(agent, this, recorder, "planner", { true }, { true }, {}, {}, pace = null, uptime = { 10_000L })
+            live = VoiceSession(agent, this, recorder, "planner", { true }, { true }, {}, {}, pace = null, uptime = { 10_000L }, transcript = { transcript })
             live.start()
             live.phoneTask(words, {}) { told += it }
         }
@@ -61,6 +64,20 @@ class PauseAnywhereTest {
         // Sent, but not confirmed: never a second time.
         for (room in listOf(Room(home, hidden = "I couldn’t confirm the playback change."), Room(player, done = Done.Unchanged(player)), Room(player, done = Done.Refused("Half done"))))
             assertTrue(room.ask("Pause the video").let { it.began.isEmpty() && it.told.single().kind == VoiceOutcome.Kind.UNCERTAIN })
+    }
+
+    /** No run keeps it, so the planner reads it in the conversation. */
+    @Test fun thePlannerLearnsWhatCameOfAPressedButton() {
+        fun Room.results() = transcript.all().filter { it.kind == SessionTranscript.Kind.RESULT }.map { it.text }
+        val unsure = "I pressed Pause but couldn’t confirm playback changed."
+        assertEquals(listOf(unsure), Room(player, done = Done.Unchanged(player)).ask("Pause the video").results())
+        assertEquals(listOf("Paused."), Room(home, hidden = VoiceOutcome.DONE + "Paused.").ask("Pause the video").results())
+        // The next request can come before the phone has looked.
+        val open = Room(player).apply { silent = true }.ask("Pause the video")
+        open.live.cancelPhoneTask()
+        open.live.cancelPhoneTask()
+        assertEquals(listOf(unsure), open.results())
+        assertEquals("Nothing was pressed", emptyList<String>(), Room(home).ask("Pause the video").results())
     }
 
     // In the loop.

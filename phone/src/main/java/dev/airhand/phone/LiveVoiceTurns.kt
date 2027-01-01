@@ -598,6 +598,9 @@ internal class LiveVoiceTurns(
             // equivalent whole command from that caption. Targets and corrections still go to Live.
             val prior = quickCaption
             quickCaption = null
+            // Behind a pause the words after a Shortcut that ran are a request of their own. That it ran, and what came of it, stands in the conversation.
+            val ran = prior?.takeIf { it !== caption && earlier.firstOrNull() == it.text.trim() }?.fired?.trim()
+            val asked = if (ran == null) whole else behind(whole, ran).ifEmpty { whole }
             val fired = prior?.takeIf { it === caption || earlier.firstOrNull() == it.text.trim() }
                 ?.takeIf { event.offset >= it.start && event.offset - it.end <= MAX_AGE_MS }?.fired?.trim()
             earlier.clear()
@@ -631,18 +634,18 @@ internal class LiveVoiceTurns(
             // One line: the phone refuses a request with a line break ("Give one short request"), as every Live follow-up was.
             // Only a follow-up gets it ("and again", "no, I meant Notes"). A whole command such as "scroll down" stays
             // plain, so the phone can run it at once without the planner.
-            val follows = followUp.containsMatchIn(Route.words(whole))
+            val follows = followUp.containsMatchIn(Route.words(asked))
             // The running agent already owns the earlier request. Pass only the newly heard words.
             val told = lastRequest?.takeIf { follows && !activeTask() }
-                ?.let { "$whole${LocalMoves.EARLIER}$it)" } ?: whole
+                ?.let { "$asked${LocalMoves.EARLIER}$it)" } ?: asked
             if (caption.control) note("caption is a control word, no task")
             if (!closed && !caption.control) {
                 timing("start path=live ${now() - caption.end} ms after the last word")
-                val turn = handoff(event.id, told, whole, caption.end)
-                allowLateBrake(whole, turn)
+                val turn = handoff(event.id, told, asked, caption.end)
+                allowLateBrake(asked, turn)
                 // "And again" then "one more time": keep pointing at the request that said what to do.
                 // A fresh "Open Store" supersedes even a much longer older instruction.
-                if (!follows || lastRequest == null || whole.split(' ').size > 3) lastRequest = whole
+                if (!follows || lastRequest == null || asked.split(' ').size > 3) lastRequest = asked
             }
         }
     }
