@@ -7,6 +7,19 @@ class ZoomGestureTest {
     private val page = ScreenView("viewer", "Viewer",
         listOf(ScreenItem(1, "list", scrollable = true, area = listOf(0, 0, 1000, 1000))), window = "viewer#1")
 
+    @Test fun aTappablePhotoCanBePinchedWithOrWithoutEdgeButtons() {
+        val photo = ScreenItem(1, "image", tappable = true, area = listOf(0, 0, 1000, 1000))
+        val edges = listOf(ScreenItem(2, "button", tappable = true, area = listOf(0, 0, 1000, 200)),
+            ScreenItem(3, "button", tappable = true, area = listOf(0, 800, 1000, 1000)))
+        for (direction in ZoomDirection.entries) for (buttons in listOf(emptyList(), edges)) {
+            val view = page.copy(items = listOf(photo) + buttons)
+            val (up, down) = checkNotNull(ZoomGesture.plan(view, direction, 1000, 1000, 10))
+            for (y in listOf(up.start, up.end, down.start, down.end)) assertTrue(y in 211..789)
+        }
+        val button = photo.copy(role = "button")
+        assertNull(ZoomGesture.plan(page.copy(items = listOf(button)), ZoomDirection.OUT, 1000, 1000, 10))
+    }
+
     @Test fun bothStrokesClearAFullWidthPanelAndTheOppositeToolbar() {
         for (direction in ZoomDirection.entries) for (above in listOf(true, false)) {
             val free = if (above) 100..480 else 520..900

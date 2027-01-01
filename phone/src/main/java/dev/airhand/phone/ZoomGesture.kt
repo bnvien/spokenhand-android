@@ -44,7 +44,7 @@ internal object ZoomGesture {
         if (inner < 2 * slop || outer - inner < 3 * slop) return null
         val controls = view.items.filter {
             it.editable || it.checked != null || it.role in setOf("button", "slider", "switch") ||
-                it.tappable && !it.scrollable
+                it.tappable && !it.scrollable && it.role != "image"
         }
         if (controls.any { it.area.size != 4 }) return null
         // Keep the full span a pinch needs. If a panel blocks it, try across the page above or below it.
