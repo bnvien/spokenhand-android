@@ -77,6 +77,10 @@ internal class ReadbackWindow {
         @Volatile var modelVoice = false
         /** When the warning phrase actually played, on the action worker's clock. */
         @Volatile var phraseEnd: Long? = null
+        var playback: PlaybackPosition? = null
+        var phraseThrough = -1L
+        @Volatile var lastVoice = -1L
+        @Volatile var newTurn = false
         @Volatile internal var phrase: PhraseSession? = null
         // Microphone frames kept while the one on-device recogniser hears the model's warning.
         internal var buffering = false
@@ -128,8 +132,20 @@ internal class ReadbackWindow {
      *  exactly as in 1.6.0. A warning in the model's own voice never drops or flushes it. */
     val holdsModelAudio get() = current.get()?.modelVoice == false
 
-    /** The playback path accepted [samples] at [index]. Only the ticket's warning session hears them. */
-    fun output(samples: ShortArray, index: Long) { current.get()?.phrase?.output(samples, index) }
+    /** Keep following this warning after the recogniser returns to the microphone.
+     * Live keeps sending quiet packets and can resume speaking during the countdown. */
+    fun output(samples: ShortArray, index: Long) {
+        val ticket = current.get() ?: return
+        if (!ticket.modelVoice || ticket.feedback) return
+        val last = samples.indexOfLast { it !in -PhraseSession.AUDIBLE..PhraseSession.AUDIBLE }
+        if (last >= 0 && !ticket.newTurn) ticket.lastVoice = index + last
+        ticket.phrase?.output(samples, index)
+    }
+    /** A question after the warning starts a new turn. Speaking over it leaves it playing. */
+    fun newSpeech() {
+        val ticket = current.get() ?: return
+        if (ticket.phraseEnd != null && ticket.playback?.sounding == false) ticket.newTurn = true
+    }
     /** The provider's transcript of the model's own speech. Only the ticket's warning session reads it. */
     fun caption(text: String) { current.get()?.phrase?.caption(text) }
     fun tap(ticket: Ticket, session: PhraseSession): Boolean = synchronized(ticket) {
@@ -450,11 +466,31 @@ internal class SpokenFinal(
                 val late = maxOf(0L, now() - end)
                 ticket.playing = false
                 ticket.stopWindow = end..end + WINDOW_MS
+                var checked = ticket.phraseThrough
+                var extra = 0L
+                fun followVoice(elapsed: Long): Long {
+                    val playback = ticket.playback ?: return 0
+                    val sample = ticket.lastVoice
+                    if (sample > checked && extra < MAX_EXTRA_MS) {
+                        // Until the speaker reaches the last sound, keep Stop open up to the cap.
+                        val at = playback.playedAt(sample)
+                        if (at == null && elapsed < MAX_EXTRA_MS) {
+                            ticket.stopWindow = end..end + MAX_EXTRA_MS + WINDOW_MS
+                            return MAX_EXTRA_MS
+                        }
+                        checked = sample
+                        // A flush (-1) must never shorten time already earned by played words.
+                        extra = if (at == null) MAX_EXTRA_MS else (at + 1 - end).coerceIn(extra, MAX_EXTRA_MS)
+                        ticket.stopWindow = end..end + extra + WINDOW_MS
+                    }
+                    return extra
+                }
                 fun pending() = ticket.speechPending && ticket.listener?.available == true || ticket.second?.pending == true
-                fun waitUntil(limit: Long, grace: Boolean = false): Boolean {
+                fun waitUntil(duration: Long, grace: Boolean = false): Boolean {
                     while (valid()) {
                         val elapsed = now() - end
                         if (elapsed < 0) return false
+                        val limit = duration + if (grace) extra else followVoice(elapsed)
                         // A replayed microphone backlog must reach the present before the window can close.
                         val caught = ticket.listener?.caughtUp != false
                         if (caught && (elapsed >= limit || grace && !pending())) return true
@@ -467,6 +503,7 @@ internal class SpokenFinal(
                     return false
                 }
                 if (!waitUntil(WINDOW_MS)) return refused()
+                if (ticket.modelVoice) timing("voice_extra ms=$extra limited=${extra == MAX_EXTRA_MS}")
                 val grace = pending()
                 timing("window_end grace_used=$grace")
                 if (grace && !waitUntil(WINDOW_MS + GRACE_MS, grace = true)) return refused()
@@ -501,6 +538,7 @@ internal class SpokenFinal(
 
     companion object {
         private const val WINDOW_MS = 1_500L
+        private const val MAX_EXTRA_MS = 4_000L
         /** Longest wait for the microphone recogniser to catch up after the model's warning. */
         private const val CATCH_UP_MS = 4_000L
         // Ten synthetic Lab2 fed-source trials: exact partial at 758–783 ms from onset.

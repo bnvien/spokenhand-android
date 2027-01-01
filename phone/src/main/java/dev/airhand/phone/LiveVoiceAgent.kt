@@ -944,6 +944,7 @@ internal class LiveVoiceAgent(
         adopt = ::adopt,
         now = { sentMs },
         newSpeech = { word ->
+            host.readback?.newSpeech()
             // The caption trails the words. Both ends are on Live's microphone clock.
             updates.heard(clockMs() - (sentMs - word.end))
             replyAudioEndMs = null

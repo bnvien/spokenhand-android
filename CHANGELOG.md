@@ -11,6 +11,7 @@ Newest first.
 - In a call you can think for up to eight seconds in the middle of a sentence, and SpokenHand still hears it as one request.
 - "Zoom out again" and "a bit more" after a zoom work at once, as they do after a scroll.
 - SpokenHand now uses the map of an app from the start when your request can only be done there, even if you don't name the app.
+- If the voice keeps talking after announcing a message, call or other final action, you now get 1.5 seconds to say “Stop” after it finishes. The countdown starts at most four seconds after the announcement. You can still stop the action while the voice is speaking.
 
 ## 4.28.0 — January 1, 2027
 
