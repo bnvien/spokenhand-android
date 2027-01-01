@@ -302,8 +302,8 @@ internal sealed interface Act {
         val engine: SearchEngine
     }
     data class AskDeepResearcher(override val query: String, val facts: String = "",
-                                 val picture: ResearchPicture? = null) : Lookup {
-        override val engine get() = ResearchSettings.deepResearcher
+                                 val picture: ResearchPicture? = null, val thorough: Boolean = false) : Lookup {
+        override val engine get() = ResearchSettings.deepResearcher.let { if (thorough) it.copy(maxCalls = 6) else it }
         override fun toString() = "AskDeepResearcher"
     }
     data class AskLightResearcher(override val query: String) : Lookup {

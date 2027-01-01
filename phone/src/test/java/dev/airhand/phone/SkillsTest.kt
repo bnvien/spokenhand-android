@@ -125,7 +125,7 @@ class SkillsTest {
      * beside the version before it, on Claude Sonnet 5.6 alone. Not tried: the words for all skills ahead. */
     @Test fun theTextsAreTheOnesThatWereTried() {
         val all = Skills.all.joinToString("\n") { "${it.needed}\n${it.text}" } + Skills.Way.entries.joinToString("\n") { Skills.way = it; Skills.now().menu }
-        assertEquals("747cb54b127b716a3926c7654e4a40b154cd3dfa2d6645c2dea7d944a014c3b1", MessageDigest.getInstance("SHA-256").digest(all.toByteArray()).joinToString("") { "%02x".format(it) })
+        assertEquals("c906c7f780a577e02372f5532d15916f3ab348fe5657f4d54a74984d00bd046a", MessageDigest.getInstance("SHA-256").digest(all.toByteArray()).joinToString("") { "%02x".format(it) })
     }
 
     // ---- On the line
@@ -220,7 +220,7 @@ class SkillsTest {
 
     @Test fun whatDoesMoreThanLookWaitsForTheRules() {
         for (more in listOf(put, copy, step("""{"op":"Finish","text":"Done","evidence":"","announce":true,"photo":""}"""),
-            step("""{"op":"AskDeepResearcher","query":"Tides","facts":"","picture":"none","answer":true}"""), step("""{"op":"Tap","target":{"ref":1}}""", "COMMIT"))) {
+            step("""{"op":"AskDeepResearcher","query":"Tides","facts":"","picture":"none","thorough":false,"answer":true}"""), step("""{"op":"Tap","target":{"ref":1}}""", "COMMIT"))) {
             val link = Link(answer(more, skills = listOf("copying")), answer(home))
             val early = Early()
             assertEquals(more, Act.Home, line(companies[0], link).Request().ask(early = early).act)
@@ -306,7 +306,7 @@ class SkillsTest {
     /** What to buy. Research belongs to another skill, so both come together, and its findings come back for the store. */
     @Test fun shoppingBeginsWithResearchAndLosesNoQuestionToIt() {
         for (profile in companies) {
-            val ask = step("""{"op":"AskDeepResearcher","query":"Desk lamps for reading","facts":"","picture":"none","answer":false}""")
+            val ask = step("""{"op":"AskDeepResearcher","query":"Desk lamps for reading","facts":"","picture":"none","thorough":false,"answer":false}""")
             val link = Link(answer(skills = listOf("shopping", "research")), answer(ask))
             val brain = line(profile, link).Request()
             val decision = brain.ask()
@@ -450,7 +450,7 @@ class SkillsTest {
         assertEquals(Act.PutInChat("Tea"), line(companies[1], bare).Request().ask().act)
         assertTrue(bare.rules(1).isEmpty() && "You gave no step" in bare.data(1))
         // A step whose skill is closed still brings the skill, if its rules are not there yet.
-        val research = step("""{"op":"AskDeepResearcher","query":"Tides","facts":"","picture":"none","answer":true}""")
+        val research = step("""{"op":"AskDeepResearcher","query":"Tides","facts":"","picture":"none","thorough":false,"answer":true}""")
         val closed = Link(answer(research), answer(research))
         assertTrue(line(companies[1], closed).Request().ask().act is Act.AskDeepResearcher)
         assertTrue(told("research") in closed.rules(1).single())

@@ -165,7 +165,13 @@ class LineWireTest {
     @Test fun researchIsAskedForAloneAndSaysWhatItWants() {
         val light = act(answer(step("""{"op":"AskLightResearcher","query":"Height of the Eiffel Tower"}""")))
         assertEquals(Act.AskLightResearcher("Height of the Eiffel Tower") to "collect", light.act to light.research?.mode)
-        fun deep(picture: String, answer: Boolean) = act(answer(step("""{"op":"AskDeepResearcher","query":"Compare","facts":"","picture":$picture,"answer":$answer}""")))
+        fun deep(picture: String, answer: Boolean, thorough: Boolean = false) = act(answer(step("""{"op":"AskDeepResearcher","query":"Compare","facts":"","picture":$picture,"thorough":$thorough,"answer":$answer}""")))
+        assertEquals(1, (light.act as Act.Lookup).engine.calls)
+        for (answer in listOf(true, false)) for (thorough in listOf(false, true)) {
+            val lookup = deep("\"none\"", answer, thorough).act as Act.AskDeepResearcher
+            assertEquals(if (thorough) 6 else 3, lookup.engine.calls)
+            assertEquals(ResearchSettings.lightResearcher.effort, lookup.engine.effort)
+        }
         assertEquals("collect", deep("\"none\"", true).research?.mode)
         assertEquals("prepare", deep("\"screen\"", false).research?.mode)
         assertEquals(Act.LookCloser(1, 2, 3, 4), (deep("""{"left":1,"top":2,"right":3,"bottom":4}""", true).act as Act.AskDeepResearcher).picture?.area)

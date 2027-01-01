@@ -1399,7 +1399,7 @@ internal class FasterPlannerProbe(private val host: Instrumentation, private val
             while (scope.active() && SystemClock.elapsedRealtime() < end) Thread.sleep(50)
             if (!scope.active()) throw java.io.IOException("cancelled")
             WebEvidence(findings, mapOf(java.net.URI("https://example.org/lamps") to "example.org"), draft = DeepResearcherDraft("The Harlow Arc 5 leads.", findings, false)) }
-        fun ask(query: String) = answer(step(op("AskDeepResearcher", "query" to query, "facts" to "", "picture" to "none", "answer" to false), note = "Reading lamp tests"))
+        fun ask(query: String) = answer(step(op("AskDeepResearcher", "query" to query, "facts" to "", "picture" to "none", "thorough" to false, "answer" to false), note = "Reading lamp tests"))
         fun search(name: String) = step(op("Type", "target" to target("Search Lab Bazaar", "field"), "text" to name, "submit" to true), note = "Looking for the first one")
         fun read(reach: String = "here") = step(op("ReadText", "target" to null, "reach" to reach, "part" to 1), note = "Reading the results")
         fun told(text: String) = step(op("Finish", "text" to text, "evidence" to "", "announce" to true, "photo" to ""))

@@ -24,13 +24,13 @@ class ClaudeSearchTest {
         // Without this nothing is cached within the answer, and it costs more than twice as much.
         assertEquals(mapOf("type" to "ephemeral"), sent["cache_control"])
         val tools = (sent["tools"] as List<*>).map { it as Map<*, *> }
-        assertEquals(listOf("web_search" to 6, "web_fetch" to 6, "code_execution" to null), tools.map { it["name"] to it["max_uses"] })
+        assertEquals(listOf("web_search" to 3, "web_fetch" to 3, "code_execution" to null), tools.map { it["name"] to it["max_uses"] })
         for (tool in tools.take(2)) assertEquals(listOf("direct"), tool["allowed_callers"])
         assertEquals(mapOf("enabled" to true), tools[1]["citations"])
         assertEquals(20_000, tools[1]["max_content_tokens"])
         // The same rules and the same words as Sol gets.
         val sol = checkNotNull(EngineJson.read(HostedSearch.request(step, ResearchSettings.deepResearcher, now = "2026-12-25T10:00:00-08:00", conversation = "They talked about kettles.")))
-        assertEquals(DeepResearcher.RULES + "\nYou have at most 6 web calls in all, searches and page openings together. Running code does not count.", sent["system"])
+        assertEquals(DeepResearcher.RULES + "\nYou have at most 3 web calls in all, searches and page openings together. Running code does not count.", sent["system"])
         assertEquals(DeepResearcher.RULES, sol["instructions"])
         assertEquals(sol["input"], ((sent["messages"] as List<*>).single() as Map<*, *>)["content"])
     }

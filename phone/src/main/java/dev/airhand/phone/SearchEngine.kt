@@ -65,7 +65,7 @@ internal object ResearchSettings {
     }
 
     private fun deep(by: ModelChoice, effort: String) = deepMs(by.speed).let { most ->
-        SearchEngine(by.model, effort, by.speed, "medium", 6, true, by.model.deep, 1200, most, most.toInt(),
+        SearchEngine(by.model, effort, by.speed, "medium", 3, true, by.model.deep, 1200, most, most.toInt(),
             progress = "Thinking through your question.", progressIntervalMs = 5_000L, againMs = 60_000L)
     }
     /** How long a deep question may take. At the regular speed two took 46 and 58 s, and the answer comes only at the end. */

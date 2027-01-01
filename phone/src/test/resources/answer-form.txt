@@ -1,7 +1,7 @@
 answer {skills: list of 0 to 2 [choosing|shopping|research|memory|contacts|copying|pictures|files|chat], steps: list of 0 to 4 [{note: text, effect: NONE|CHANGE|COMMIT, act: null}], notes: text up to 1000}
 Ask {text: text, relation: text}
 Ask {text: text}
-AskDeepResearcher {query: text, facts: text, picture: (none|screen or {left: integer, top: integer, right: integer, bottom: integer}), answer: boolean}
+AskDeepResearcher {query: text, facts: text, picture: (none|screen or {left: integer, top: integer, right: integer, bottom: integer}), thorough: boolean, answer: boolean}
 AskLightResearcher {query: text}
 Back {}
 Control {control: media_volume|ring_volume|alarm_volume|call_volume|notification_volume|flashlight|media, value: text}
