@@ -1875,6 +1875,8 @@ internal class AgentLoop(
                 // tap can still prompt a different, corrected target.
                 // The phone's own refusal of a direct operation is the planner's to work around; the same request
                 // again still ends it below.
+                if (result.reason.endsWith(SpokenFinal.LAST_TAP) && !executor.phoneRefused)
+                    return end(AgentState.COMMIT, result.reason, FeedbackKind.AGENT_HANDOVER)
                 if (!executor.declined && !executor.phoneRefused) return end(AgentState.FAILED, result.reason, FeedbackKind.AGENT_FAILED)
                 declined[key to act.reviewTarget(view)] = result.reason
             }

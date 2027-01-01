@@ -346,6 +346,7 @@ internal class AgentExecutor(
             phoneRefused = true
             return Done.Refused(reason, untouched = true)
         }
+        if (!Languages.now.announces) return refuse(ON_SCREEN, "last_tap")
         if (DirectRequest.isCall(request) && DirectRequest.number(request) == null) return refuse(NO_NUMBER, "direct_no_number")
         runCatching { hands.requestRefusal(request) }.getOrElse { DirectRequest.refused(DirectRequest.Refusal.REJECTED) }
             ?.let { return refuse(it, "direct_refused") }
@@ -376,6 +377,7 @@ internal class AgentExecutor(
             phoneRefused = true
             return Done.Refused(reason, untouched = true)
         }
+        if (!Languages.now.announces) return refuse(ON_SCREEN, "last_tap")
         val desk = hands.notices() ?: return refuse(Notices.Access.NOT_GRANTED.sentence, "notice_unavailable")
         val target = runCatching { desk.target(act.id, act.who, act.app) }.getOrElse { Notices.Target.None(Notices.NO_MATCH) }
         val reply = when (target) {
@@ -557,6 +559,8 @@ internal class AgentExecutor(
     }
 
     companion object {
+        /** For the planner: what has no last tap on a screen is never done in a language without announcements. */
+        const val ON_SCREEN = "Not done: in the owner's language the last tap is theirs. Prepare it on the screen, such as the draft in the chat or the number in the dialer, and Finish."
         /** A direct call whose address names no phone number, or a code. */
         const val NO_NUMBER = "A direct call needs a phone number in its address, not a code with * or #. Nothing was dialled. Do it on screen instead."
         fun sameScreen(first: ScreenView, second: ScreenView) =

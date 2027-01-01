@@ -108,7 +108,7 @@ internal fun voiceSession(phone: PhoneApp, choice: EngineChoice, host: SessionHo
             { events -> AndroidPhraseListener(phone, events) { SpokenFinal.log(it) } }, capable = { WarningCapability.present },
             record = { phone.recorder.warning(it) })
         // Whether this phone's recogniser gives word timings for fed audio: once per process.
-        WarningCapability.check(phone, readback)
+        if (Languages.now.announces) WarningCapability.check(phone, readback)
     }
     return session
 }
