@@ -587,6 +587,31 @@ class AskFirstTest {
         assertEquals(2, told.count { it == TaskStep.Confirmed })
     }
 
+    /** A final swipe or drag has no button to find again. So after the yes the whole page has to be the one they were asked on. */
+    @Test fun aFinalSwipeOrDragIsAskedAboutAndNeedsTheSamePage() {
+        val mail = ScreenView("mail", "Mail", listOf(ScreenItem(1, "list", scrollable = true, area = listOf(0, 100, 1000, 900)), ScreenItem(2, "text", "Jo Diaz · Invoice", within = 1, area = listOf(0, 300, 1000, 400)),
+            ScreenItem(3, "text", "Bin", area = listOf(0, 910, 1000, 990))), window = "w").pictured()
+        val fewer = mail.copy(items = mail.items.map { if (it.ref == 2) it.copy(text = "Ada Reed · Lunch") else it })
+        val swipe = Decision(Act.Swipe(DropSpot(800, 350), DropSpot(100, 350)), "Deleting the mail from Jo Diaz", Effect.COMMIT)
+        for (step in listOf(swipe, swipe.copy(act = Act.DragDrop(2, 3)))) for (decides in listOf(YES, null, NO)) for (later in listOf(mail, fewer)) {
+            val case = "${step.act} $decides ${later === mail}"
+            plan.clear(); did.clear(); told.clear()
+            screen = mail
+            plan += step
+            val loop = AgentLoop(brain, phone, AccessWindow.agent({ time }) { true }, approval, onSay = { told += it }, readAnswer = { _, _, _ -> decides })
+            assertEquals(case, AgentState.ASK to "Deleting the mail from Jo Diaz. Shall I do it?", loop.start("Delete the mail from Jo Diaz", "run").let { it.state to it.summary })
+            assertTrue(case, did.isEmpty())
+            screen = later
+            // The planner is asked only when it has to tell, and afterwards.
+            if (decides == null && later === mail) then(step)
+            then(Decision(Act.Finish("That is all.", ""), "Answering"))
+            loop.spoken("Yes")
+            val done = decides != NO && later === mail
+            assertEquals(case, if (done) listOf(step.act) else emptyList(), did)
+            assertEquals(case, done, TaskStep.Confirmed in told)
+        }
+    }
+
     /** Two numbers of one person are two calls, though the question sounds the same. */
     @Test fun anotherNumberOfTheSamePersonIsAskedAbout() {
         fun call(number: String) = Decision(Act.Request("android.intent.action.CALL", "tel:$number", "", "", emptyList(), true), "Calling", Effect.COMMIT, kind = AgentGate.Kind.CALL)

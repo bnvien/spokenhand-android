@@ -10,6 +10,8 @@ internal class HeldStep(val step: Decision, private val action: ActionFacts, vie
     private val app = view.app
     private val window = view.window
     private val control = AnnouncedAction.control(view, step.act)
+    /** A swipe or a drag has no button that could be found again, so the whole page has to be the one they were asked on. */
+    private val page = view.takeIf { step.act is Act.Swipe || step.act is Act.DragDrop }
     private val mark = control?.let { AnnouncedAction.mark(view, it) }
 
     /** Who is online is no part of what was asked. */
@@ -23,6 +25,7 @@ internal class HeldStep(val step: Decision, private val action: ActionFacts, vie
 
     /** The step on a fresh look at the page: its one control ([AnnouncedAction.mark]) with the same facts. Null when anything of it has changed. */
     fun on(view: ScreenView, apps: List<String>): Decision? {
+        if (page != null) return step.takeIf { Hands.sameApproval(page, view) }
         if (control == null) return step
         if (view.app != app || view.window != window) return null
         return view.items.filter { it.tappable && it.enabled && AnnouncedAction.mark(view, it) == mark }.map { step.copy(act = when (val act = step.act) {

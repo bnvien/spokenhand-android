@@ -180,7 +180,7 @@ One language at a time. Your phone and its apps have to be set to English, and S
 - It cannot unlock the phone, and a call starts only on the unlocked screen.
 - It is not instant: a task of several steps often takes ten seconds or more, and some tasks fail.
 - With **Spoken answers** off it takes no step it knows to be final, such as sending, calling or buying, because it cannot ask you out loud.
-- Some final steps stay yours: a swipe or a drag that cannot be undone, or a spot in a picture. It gets everything ready and leaves the last touch to you.
+- A final step on a spot in a picture, where no button can be recognized, stays yours. It gets everything ready and leaves the last tap to you.
 - Some apps hide their content from it.
 - The app's own pages are in English. The voice speaks one language at a time, English or Vietnamese so far.
 
