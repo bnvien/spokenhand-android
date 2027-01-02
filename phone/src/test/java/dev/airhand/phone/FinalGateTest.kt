@@ -233,6 +233,24 @@ class FinalGateTest {
         }
     }
 
+    /** Two messages in one request: a stop before the second one must still say that the first is out. */
+    @Test fun aSecondOneThatDoesNotGoOutTakesNothingFromTheFirst() {
+        val first = "Stopped. " + FinalGate.already(AgentGate.Kind.SEND, true)
+        for (stopped in listOf(true, false)) with(Tap()) {
+            assertTrue(run() is Done.Changed)
+            gate.stepBegins()
+            if (stopped) onTheWay = { gate.voiceStop(); assertEquals(first, gate.late); assertTrue(gate.unsent) }
+            else { took = false; comes = { Done.Refused(Hands.MISSING, untouched = true) } }
+            assertTrue(run().untouched())
+            assertEquals(first, gate.late)
+            assertTrue(gate.unsent)
+            onTheWay = {}; took = true; comes = { Done.Changed(page) }
+            run()
+            assertEquals(FinalGate.tooLate(AgentGate.Kind.SEND, true), gate.late)
+            assertFalse(gate.unsent)
+        }
+    }
+
     @Test fun whatWasStoppedSaysSoAndWhatCouldNotBeAskedSaysWhy() {
         for ((how, stop) in stops) with(Tap()) {
             drawing = { frame(); stop(); true }

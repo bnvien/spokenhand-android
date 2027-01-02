@@ -40,6 +40,7 @@ internal class FinalGate(
             target: FinalAction? = null, dispatch: (() -> Boolean) -> Done): Done {
         fun refused(reason: String) = Done.Refused(reason, untouched = true)
         if (yes?.same(action) != true) return refused(LAST_TAP).also { timing("outcome=last_tap") }
+        val before = dispatchedFinal
         val ticket = begin(kind) ?: return refused(INTERRUPTED).also { timing("outcome=stopped") }
         fun live() = owns(ticket) && current() && canAsk()
         fun valid() = live() && stopReady(ticket, now())
@@ -60,7 +61,11 @@ internal class FinalGate(
             val result = dispatch(::valid)
             val untouched = result is Done.Refused && result.untouched
             // A new request can have begun meanwhile. What came of this one is nothing of that one's.
-            if (kind != null && ticket.task == task) dispatchedFinal = if (untouched) null else kind to (result !is Done.Refused)
+            if (ticket.task == task) {
+                sent = !untouched
+                // One that has not gone out takes nothing away from what went out before it.
+                if (untouched) { dispatchedFinal = before; wentOn = before != null } else if (kind != null) dispatchedFinal = kind to (result !is Done.Refused)
+            }
             if (untouched && !valid()) return withheld()
             val reason = (result as? Done.Refused)?.let { FinalAction.reason(it, target) }
             val outcome = FinalAction.outcome(result, reason)
@@ -72,7 +77,8 @@ internal class FinalGate(
     /** From here on it is this action's turn. Null while another one has it. */
     fun begin(kind: AgentGate.Kind? = null) = Ticket(kind, task).takeIf { current.compareAndSet(null, it) }?.also {
         begun = true
-        dispatchedFinal = null
+        sent = false
+        wentOn = dispatchedFinal != null
         aimEpoch = Any()
     }
 
@@ -127,17 +133,19 @@ internal class FinalGate(
     /** Counts the requests. */
     @Volatile private var task = 0
     @Volatile private var begun = false
+    /** The newest final action has gone out. */
+    @Volatile private var sent = false
     /** The final action this request sent out, and whether it was seen to be done. Null before any. A stop
-     *  behind it is too late, and the answer must say so rather than "Cancelled". Cleared by the next final action, which has not gone out. */
+     *  behind it is too late, and the answer must say so rather than "Cancelled". It stands until another one has gone out. */
     @Volatile var dispatchedFinal: Pair<AgentGate.Kind, Boolean>? = null
     /** The request has begun something else since then. */
     @Volatile private var wentOn = false
     /** A final step of this request was about to be done and has not gone out. */
-    val unsent get() = begun && dispatchedFinal == null
+    val unsent get() = begun && !sent
     /** What a stop is answered with when an action had gone out. Null when none had. */
     val late get() = dispatchedFinal?.let { (kind, done) -> if (wentOn) "Stopped. " + already(kind, done) else tooLate(kind, done) }
 
-    fun newTask() { task++; dispatchedFinal = null; begun = false }
+    fun newTask() { task++; dispatchedFinal = null; begun = false; sent = false }
     fun stepBegins() { wentOn = dispatchedFinal != null }
 
     // Android's yes and its change of the audio mode come on the main thread. The latter
@@ -146,7 +154,7 @@ internal class FinalGate(
     /** Android took it. From here on it may be done. The look that tells takes a second or more, and a lock or a stop can come within it. */
     fun dispatched() {
         val ticket = current.get() ?: return
-        if (ticket.task == task) { dispatchedFinal = (ticket.kind ?: return) to false; wentOn = false }
+        if (ticket.task == task) { sent = true; dispatchedFinal = (ticket.kind ?: return) to false; wentOn = false }
         if (ticket.kind == AgentGate.Kind.CALL) onCallAccepted?.invoke()
     }
 

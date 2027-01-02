@@ -243,7 +243,8 @@ internal class LiveVoiceTurns(
         if (event.delta.all { it.isWhitespace() || it in ".!?" }) return // Also the full stop of the request itself.
         // Ignore replays, but an opening quote can arrive as punctuation at the caption edge.
         if (event.end < lastWordEnd || event.end == lastWordEnd && !QUOTE_START.containsMatchIn(event.delta)) return
-        val late = lateName + event.delta
+        // The full stop of the sentence before can come in the same piece.
+        val late = (lateName + event.delta).trimStart { it.isWhitespace() || it in ".,!?" }
         fun stops(words: String) = Languages.now.plain(words).trim().trimEnd('.', '!').lowercase() in BRAKE
         val stop = stops(late) || Goodbye.stops(late) || brake(late) && OwnName.bare(late).any { stops(it.rest) }
         if (!stop && !closed && event.start > lastWordEnd && OwnName.begins(late)) { lateName = late; return }

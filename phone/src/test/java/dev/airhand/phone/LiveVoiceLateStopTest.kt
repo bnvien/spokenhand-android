@@ -145,10 +145,16 @@ internal class LiveVoiceLateStopTest : VoiceAudio, VoiceAgentHost, LiveVoiceTran
         assertTrue(cancelled)
     }
 
-    @org.junit.Ignore("known: a full stop in the same piece hides a late Stop")
     @Test fun reviewALateStopWithThePeriodInItsPacketStillWorks() {
         lateControl(". Stop")
         assertTrue(cancelled)
+    }
+
+    @Test fun aLateCancelWithThePeriodInItsPacketWorksAndAQuotedOneDoesNot() {
+        for ((words, stops) in listOf(". Cancel" to true, ", stop." to true, ". “Stop”" to false)) with(LiveVoiceLateStopTest()) {
+            lateControl(words)
+            assertEquals(words, stops, cancelled)
+        }
     }
 
     @Test fun reviewALateNamedFarewellEndsTheCall() {
