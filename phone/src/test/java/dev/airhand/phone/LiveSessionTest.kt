@@ -332,6 +332,30 @@ class LiveSessionTest {
         }
     }
 
+    /** One confirmation: nothing at the yes, and behind the confirmation only what is new. What went wrong is told in full. */
+    @Test fun behindTheConfirmationTheVoiceSaysOnlyWhatIsNew() {
+        assertTrue(ASK_FIRST, "A plain yes or no you delegate without a word" in ASK_FIRST)
+        val agent = object : VoiceAgent {
+            override val id = VoiceAgents.LIVE_2
+            override fun start(host: VoiceAgentHost) = Unit
+            override fun close() = Unit
+        }
+        val recorder = SessionRecorder(java.io.File("."), object : RecordSeal {
+            override fun seal(plain: ByteArray) = error("No recording")
+            override fun open(sealed: ByteArray) = error("No recording")
+        }, { false }, "test", background = {})
+        val live = VoiceSession(agent, host, recorder, "planner", { awake }, { true }, {}, {}, pace = null, uptime = { 10_000L })
+        fun told(state: AgentState, confirmed: Boolean): String {
+            var text = ""
+            live.ownerTask("Write to Mira", "Write to Mira", {}) { text = it.text }
+            live.result(AgentResult(state, "The note is with Mira.", 2, "run", FeedbackKind.AGENT_VISIBLE, 1, confirmed = confirmed), null)
+            return text
+        }
+        assertEquals("Done: The note is with Mira.", told(AgentState.FINISH, false))
+        assertEquals("Done: The note is with Mira.$BESIDES", told(AgentState.FINISH, true))
+        for (state in listOf(AgentState.FAILED, AgentState.UNVERIFIED, AgentState.COMMIT)) assertFalse("$state", BESIDES in told(state, true))
+    }
+
     @Test fun onlyTheAnswerToAPendingQuestionCarriesTheOriginalExchange() {
         val agent = object : VoiceAgent {
             override val id = VoiceAgents.LIVE_2

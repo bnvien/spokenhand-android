@@ -990,6 +990,126 @@ internal class LiveVoiceAgentTest : VoiceAudio, PlaybackPosition, VoiceAgentHost
         return agent.dialogue
     }
 
+    /** One confirmation. What the voice says as it hands over a plain yes or no to a final step is not heard, and what came of it is. Everything else is heard. */
+    @Test fun behindAPlainAnswerToAFinalStepOnlyWhatCameOfItIsHeard() {
+        for ((asked, read, heard) in listOf(Triple(ASK_FIRST + question, "plain", 0), Triple(ASK_FIRST + question, "over", 0),
+            Triple(ASK_FIRST + question, "more", 200), Triple(ASK_FIRST + question, "late", 200), Triple(question, "nothing", 200))) LiveVoiceAgentTest().apply {
+            level = UpdateLevel.NORMAL
+            delegatedAt(1000)
+            playUntil(3_000)
+            done(VoiceOutcome(asked, kind = VoiceOutcome.Kind.QUESTION))
+            playUntil(4_000)
+            live(600, 5)
+            assertEquals("The question", 600, heardMs(5))
+            playUntil(6_000)
+            words("Yes", 5_600)
+            handOff("answer", 5_800)
+            playUntil(6_300)
+            assertEquals(2, requests.size)
+            live(100, 7)
+            if (read == "late") playUntil(8_400)
+            if (read == "plain" || read == "more") agent.step(TaskStep.Answered(plain = read == "plain"))
+            if (read != "over") live(100, 7)
+            if (read != "over") playUntil(9_000) // A no is over at once.
+            done(VoiceOutcome("Done: It is with Mira."))
+            playUntil(10_000)
+            live(300, 9)
+            assertEquals("$read $trace", heard to 300, heardMs(7) to heardMs(9))
+        }
+    }
+
+    private fun confirmations() = commentary().count { it["content"] == JUST_DONE }
+    private fun agreed(chosen: UpdateLevel = UpdateLevel.NORMAL) {
+        level = chosen
+        delegatedAt(1000)
+        playUntil(3_000)
+        done(VoiceOutcome(ASK_FIRST + question, kind = VoiceOutcome.Kind.QUESTION))
+        playUntil(4_000)
+        live(600, 5)
+        playUntil(6_000)
+        words("Yes", 5_600)
+        handOff("answer", 5_800)
+        playUntil(6_300)
+        agent.step(TaskStep.Answered(plain = true))
+        playUntil(7_500)
+    }
+
+    /** It is heard once and whole, whether the planner's silent ending comes before it, in the middle of it or behind it. */
+    @Test fun theConfirmationIsHeardOnceWheneverTheTaskEnds() {
+        for (chosen in UpdateLevel.entries) for (end in listOf("before", "within", "behind")) LiveVoiceAgentTest().apply {
+            agreed(chosen)
+            agent.step(TaskStep.Confirmed)
+            assertEquals("At once", 1, confirmations())
+            val over = { done(VoiceOutcome("Done: It is with Mira.", quiet = true)) }
+            if (end == "before") {
+                playUntil(8_000)
+                over()
+                assertFalse("Anything else now would drop it", silent().any { "completed silently" in it["content"] as String })
+            }
+            playUntil(8_500)
+            live(300, 7)
+            if (end == "within") over()
+            live(300, 7)
+            playUntil(10_000)
+            if (end == "behind") over()
+            live(200, 8)
+            assertEquals("$chosen $end: all of it, and nothing behind it", 600 to 0, heardMs(7) to heardMs(8))
+            playUntil(20_000)
+            assertEquals(1, confirmations())
+            assertFalse("$sent", commentary().any { "with Mira" in it["content"] as String })
+        }
+    }
+
+    /** What the planner has to add, a failure or the rest of the request, is heard behind it. */
+    @Test fun whatFollowsTheConfirmationIsHeardToo() {
+        agreed()
+        agent.step(TaskStep.Confirmed)
+        playUntil(8_500)
+        live(300, 7)
+        playUntil(10_000)
+        done(VoiceOutcome("Failed: It was not sent.", kind = VoiceOutcome.Kind.FAILURE))
+        playUntil(11_000)
+        live(300, 9)
+        assertEquals(300 to 300, heardMs(7) to heardMs(9))
+    }
+
+    /** They speak as it is done: it waits. Once they are heard to want something new it is not said any more, neither before nor over the answer to that. */
+    @Test fun theConfirmationNeverTalksOverANewRequest() {
+        for (asked in listOf(false, true)) LiveVoiceAgentTest().apply {
+            agreed()
+            if (asked) agent.step(TaskStep.Confirmed)
+            words("Now open", 7_200)
+            if (!asked) agent.step(TaskStep.Confirmed)
+            assertEquals(if (asked) 1 else 0, confirmations())
+            live(200, 7)
+            words(" Maps", 7_500)
+            handOff("next", 7_700)
+            playUntil(8_600)
+            assertEquals("$trace", listOf("Now open Maps"), revisions)
+            assertEquals("asked=$asked", 0, heardMs(7))
+            playUntil(12_000)
+            assertEquals("asked=$asked", if (asked) 1 else 0, confirmations())
+            done(VoiceOutcome("Done: Maps is open."))
+            playUntil(13_000)
+            live(300, 9)
+            assertEquals("asked=$asked", 300, heardMs(9))
+        }
+    }
+
+    /** Words that come to nothing only put it off. With silent replies it is never said. */
+    @Test fun anUnsaidConfirmationIsTheResult() {
+        for (silent in listOf(false, true)) LiveVoiceAgentTest().apply {
+            agreed()
+            muteReplies = silent
+            words("Hm", 7_400)
+            agent.step(TaskStep.Confirmed)
+            assertEquals(0, confirmations())
+            done(VoiceOutcome("Done: It is with Mira.", quiet = true))
+            playUntil(12_000)
+            assertEquals("silent=$silent $sent", if (silent) 0 else 1, confirmations().coerceAtMost(1))
+        }
+    }
+
     /** All of it in the order in which it was said, and nothing from before the question was given to the voice. */
     @Test fun whatWasSaidSinceTheQuestionGoesWithTheAnswer() {
         fun asked(said: String = question, answer: Int = 118_500, more: LiveVoiceAgentTest.() -> Unit = {}) = LiveVoiceAgentTest().run {

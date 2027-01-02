@@ -4,6 +4,7 @@ Newest first.
 
 ## Unreleased
 
+- In Vietnamese, one short confirmation after your yes, and sooner. As soon as SpokenHand has sent the message, placed the call or the order or deleted something, you hear only that, such as "Đã gửi rồi.", about three seconds earlier than before. It no longer says first that it is about to do it, and no longer repeats the name and the message. If the app then reports a problem, or there is more to tell, you hear that too. After a plain no you hear once that nothing was done. In English nothing changes.
 - SpokenHand no longer guesses from the English name of a button whether a last step sends a message, calls, pays, posts or deletes. The planner, which reads the whole page, says it. So the announcement, the question before a last step and the answer to a late "Stop" fit in apps in any language, and money sent with a button called "Send" is not taken for a message.
 - SpokenHand can find more unlabeled buttons, swipe across buttons in any language and take another look when the typing field changes.
 - When you say "yes" to a question or "Continue" after a "Stop", SpokenHand taps only the button it told you about, also when that button has no name. If another one has taken its place, nothing is tapped. "Stop" during the announcement of a swipe or a drag is no longer reported as a failure.

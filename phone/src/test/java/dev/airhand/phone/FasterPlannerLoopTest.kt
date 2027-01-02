@@ -397,6 +397,7 @@ class FasterPlannerLoopTest {
                 is TaskStep.Doing -> "say ${it.words}, done ${lab.acts.size}"
                 TaskStep.Ended -> "over, done ${lab.acts.size}"
                 TaskStep.Ending -> "result next"
+                is TaskStep.Answered, TaskStep.Confirmed -> "the voice's own"
             } }).start("Look at the kettle", "run")
         }
         loop(null, "Opening Lab Shop")

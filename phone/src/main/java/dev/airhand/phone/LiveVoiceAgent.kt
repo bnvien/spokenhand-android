@@ -402,6 +402,38 @@ internal class LiveVoiceAgent(
         for (event in held.events) if (!stopped) accept(event)
     }
 
+    /** Live's first words as it hands over an answer about a final step. They wait until the phone has read it ([TaskStep.Answered]), and behind a
+     *  plain yes or no they stay unheard: what comes of it follows, and one confirmation is enough. */
+    private var unread: ((plain: Boolean) -> Unit)? = null
+
+    private fun untilRead(id: String, own: Matched, open: (Matched) -> Unit) {
+        val held = Matched(own.owed, own.sounding).also { it.events += own.events }
+        matched = held
+        fun read(plain: Boolean) {
+            if (matched !== held) return
+            unread = null
+            if (task == id && !plain) return open(held)
+            if (task == id) gate(true, "answered")
+            replay(held)
+        }
+        unread = ::read
+        later(READ_MS) { read(false) }
+    }
+
+    /** The task whose final step is done, until the voice is free to say so. */
+    private var unconfirmed: String? = null
+    /** The voice was asked to say so, and is not through with it. */
+    private var confirming = false
+
+    private fun confirm(id: String) {
+        if (stopped || unconfirmed != id || task != id || muted()) return
+        if (voiceTaken(false)) return later(TaskUpdates.RETRY_MS) { confirm(id) }
+        unconfirmed = null
+        spokenTaskUpdate("confirmed")
+        confirming = true
+        update(id, JUST_DONE, true)
+    }
+
     private fun openHandOver(opened: HandOver, sounding: Long?) {
         // Sound from before this request plays out unheard first.
         withheld.audibleEnd = if (finishing != null) submitted.audibleEnd else sounding
@@ -665,6 +697,7 @@ internal class LiveVoiceAgent(
             outcomeRetry = null
             handOver = null
             parting = null
+            confirming = false
         }
         overlapped = false
         lastUpdate = false
@@ -964,7 +997,7 @@ internal class LiveVoiceAgent(
             if (state == VoiceAgentState.TALKING && finishing == null) spokeOver(word)
             else {
                 if (finishing != null && atOnce()) cutFinishing("at_once")
-                if (handOver != null) gate(true, "owner")
+                if (handOver != null || confirming) gate(true, "owner")
                 if (discardedThrough?.let { word.start > it } == true) {
                     discardedThrough = null
                     // The owner's new turn ends the cut-off answer: its last sound cannot cost them the next reply.
@@ -1386,7 +1419,7 @@ internal class LiveVoiceAgent(
                 endFinishing("live_stopped")
                 finishing = null
                 pausedSince(clockMs())
-                if (lastUpdate || handOver?.heard == true) gate(true, "update_end")
+                if (lastUpdate || confirming || handOver?.heard == true) gate(true, "update_end")
                 rest()
                 finishEnding()
                 if (!stopped && settleAt != null) later((settleAt - clockMs()).coerceAtLeast(0)) {
@@ -1454,8 +1487,10 @@ internal class LiveVoiceAgent(
     override fun step(step: TaskStep) {
         if (stopped) return
         // When a step begins and ends, to compare with when it is heard. Never its words.
-        val event = when (step) { is TaskStep.Doing -> if (step.words == null) "unnamed" else "named"; TaskStep.Ended -> "ended"; TaskStep.Ending -> "ending" }
+        val event = when (step) { is TaskStep.Doing -> if (step.words == null) "unnamed" else "named"; TaskStep.Ended -> "ended"; TaskStep.Ending -> "ending"; is TaskStep.Answered -> "answered"; TaskStep.Confirmed -> "confirmed" }
         decision("Live step $event at_ms=${clockMs()} mic_ms=$sentMs")
+        if (step is TaskStep.Answered) return unread?.invoke(step.plain) ?: Unit
+        if (step == TaskStep.Confirmed) { unconfirmed = task; return confirm(task ?: return) }
         updates.step(step)
         if (step != TaskStep.Ended) announcing = null
         handOver?.let {
@@ -1567,13 +1602,19 @@ internal class LiveVoiceAgent(
         toldResultAt = null
         dropAnswer()
         dialogue = openQuestion?.let { dialogue(it.words, it.spokenFrom) }
+        val final = openQuestion?.text?.startsWith(ASK_FIRST) == true
         retireQuestion()
         goodbyeAsked = null
         // The words this request was made of. Anything the owner says after them withdraws an end it asked for.
         val asks = Ending(speechBoundary = turns.heardThrough, revision = ownerRevision)
-        val complete: (VoiceOutcome) -> Unit = { result ->
+        val complete: (VoiceOutcome) -> Unit = { given ->
             later(0) {
                 if (task == id && !stopped) {
+                    unread?.invoke(true)
+                    // The task was faster than a free moment for the confirmation, which is then its result.
+                    val result = if (unconfirmed != id || muted()) given else if (given.quiet) given.copy(text = JUST_DONE, quiet = false)
+                        else given.copy(text = given.text.removeSuffix(BESIDES))
+                    unconfirmed = null
                     task = null
                     val goodbye = leaving
                     leaving = null
@@ -1591,7 +1632,7 @@ internal class LiveVoiceAgent(
                     // A step under way is said now, so a quick task can end in the middle of its update. With nothing else
                     // to say the update is heard out, and the voice closes behind it.
                     val opening = handOver?.heard == true && state == VoiceAgentState.TALKING
-                    if (outcome.quiet && !mutedTurn && (updates.speaking || opening) && state == VoiceAgentState.TALKING) lastUpdate = true
+                    if (outcome.quiet && confirming || outcome.quiet && !mutedTurn && (updates.speaking || opening) && state == VoiceAgentState.TALKING) lastUpdate = true
                     else if (outcome.quiet && !outcome.stoppedLocally && finishing != null) letFinish("task")
                     else if (!mutedTurn && (outcome.stoppedLocally || outcome.quiet)) silence()
                     if (outcome.stoppedLocally) {
@@ -1600,7 +1641,8 @@ internal class LiveVoiceAgent(
                     } else if (outcome.quiet) {
                         // The planner retains the actual outcome in the session
                         // thread. Do not give Live a sentence it may echo later.
-                        update(id, "Visible action completed silently.", false)
+                        // Nor anything while it is about to say that it is done: it would drop that.
+                        if (!confirming) update(id, "Visible action completed silently.", false)
                     } else {
                         if (oldWords() || turns.unsettledInput && turns.newWordsAfter(checkNotNull(asks.speechBoundary)))
                             answerLater(Answer(id, outcome))
@@ -1640,8 +1682,8 @@ internal class LiveVoiceAgent(
         }
         val handsOver = HandOver(goodbye = Goodbye.closes(original))
         if (open) {
-            openHandOver(handsOver, checkNotNull(held).sounding)
-            replay(held)
+            fun say(own: Matched) { openHandOver(handsOver, own.sounding); replay(own) }
+            if (final) untilRead(id, checkNotNull(held), ::say) else say(checkNotNull(held))
             if (stopped) return
         } else if (held?.owed == true && level != UpdateLevel.QUIET && host.readback?.active != true) announce(id, handsOver)
         if (dropped.isNotEmpty()) later(HAND_OVER_MS) { rememberDropped() }
@@ -2017,6 +2059,8 @@ internal class LiveVoiceAgent(
             "or only a phone call, which the phone has you announce right before it dials, say nothing."
         /** Longer than a hand-off waits for the owner's last words before its task starts. */
         private const val MATCHED_MS = 600L
+        /** Longer than the phone takes to read an answer ([FinalAnswer.MOST_MS]). */
+        private const val READ_MS = 2_000L
         /** Live needs 0.9 s or more from being asked to its first sound. */
         private const val WARNING_STARTS_MS = 700L
         /** Longer than a caption takes to follow the owner's first word. */

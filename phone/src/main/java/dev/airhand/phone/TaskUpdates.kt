@@ -23,6 +23,10 @@ internal sealed interface TaskStep {
     data object Ended : TaskStep
     /** A result, a question or a final action's warning comes next, so nothing is said before it. */
     data object Ending : TaskStep
+    /** The owner's answer to a question was read. [plain]: it was only a yes or a no to a final step, so what comes of it is all there is to say. */
+    data class Answered(val plain: Boolean) : TaskStep
+    /** The final step they said yes to is done. That is told at once. What else there is to do or to see goes on. */
+    data object Confirmed : TaskStep
 }
 
 /** One line of the voice during a task. [words] were cleared for speech by [SpokenStep]; null: there is nothing to name. */
@@ -284,6 +288,7 @@ internal class TaskUpdates(
             }
             TaskStep.Ended -> { phase = Phase.OVER; waiting = false }
             TaskStep.Ending -> { phase = Phase.ENDING; step = null; waiting = false }
+            is TaskStep.Answered, TaskStep.Confirmed -> Unit // The voice's own.
         }
         arm()
     }
