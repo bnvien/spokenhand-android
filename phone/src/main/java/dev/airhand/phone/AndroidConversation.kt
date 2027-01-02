@@ -105,7 +105,7 @@ internal class AndroidEars(
         else send(Hearing.Failed(when (error) {
             SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "Microphone busy."
             SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE, SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED ->
-                if (Languages.now.isEnglish) "Check US English in Setup." else "Setup › Language has the download for ${Languages.now.name}."
+                if (Languages.now.isEnglish) "Check US English in Setup." else "Setup › Calls has the download for ${Languages.now.name}."
             else -> "On-device speech stopped ($error)."
         }))
     }

@@ -302,7 +302,7 @@ internal class PhoneApp : Application() {
         get() = OwnName.given
         set(value) { OwnName.given = value; preferences.edit().putString("assistant_name", OwnName.given).apply(); instant?.lines?.changed() }
 
-    /** Setup › Language: what the assistant speaks and understands. From the next call and message. */
+    /** Setup › Calls › Language: what the assistant speaks and understands. From the next call and message. */
     var language: Language
         get() = Languages.now
         set(value) { Languages.now = value; preferences.edit().putString("language", value.code).apply(); instant?.lines?.changed() }

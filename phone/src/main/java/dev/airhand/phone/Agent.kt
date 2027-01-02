@@ -396,13 +396,12 @@ internal data class AgentResult(
 
 internal data class Turn(val decision: Decision, val result: String)
 
-/** Synchronous callbacks on the deciding thread. The consumer also checks the gate.
- * Emit at most one complete first step, only if early navigation is safe. */
-/** What one planner answer took. Numbers and the effort's name only. [firstMs]: to the first word, null when there was none. */
+/** Times from the start of the request to the first word, first complete step and whole answer. */
 internal class AnswerNumbers(val firstMs: Long?, val wholeMs: Long, val tokens: Tokens, val thinking: Int?, val effort: String,
-                             val searches: Int = 0, val searchMs: Long = 0) {
+                             val searches: Int = 0, val searchMs: Long = 0, val stepMs: Long? = null) {
     override fun toString() = "first_ms=${firstMs ?: "none"} whole_ms=$wholeMs input_tokens=${tokens.input} cached_tokens=${tokens.read} " +
         "output_tokens=${tokens.output} thinking_tokens=${thinking ?: "unknown"} effort=$effort" +
+        stepMs?.let { " step_ms=$it" }.orEmpty() +
         if (searches > 0) " searches=$searches search_ms=$searchMs" else ""
 }
 
@@ -412,6 +411,7 @@ internal class Tidied(val held: Int, val next: Int, val steps: Int) {
     override fun toString() = "held_tokens=$held next_tokens=$next steps=$steps"
 }
 
+/** Synchronous callbacks on the deciding thread. The consumer checks the first step again before it runs. */
 internal interface BrainProgress {
     /** Ephemeral evidence for this decision only, separate from history and recording. */
     val closer: CloserLook? get() = null

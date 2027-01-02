@@ -37,8 +37,28 @@ class DescribedTargetsTest {
         val view = page(item(1, "button", "Refine"), item(2, "button", "Narrow down"))
         val got = miss(view, step("Filters", "Refine", "Narrow down"))
         assertEquals(DescribedTargets.Why.SEVERAL, got.why)
-        // The kind of control may tell them apart, as for the first name.
-        assertEquals(2, found(page(item(1, "row", "Refine"), item(2, "button", "Narrow down")), step("Filters", "Refine", "Narrow down")))
+        assertEquals(DescribedTargets.Why.SEVERAL, miss(page(item(1, "row", "Refine"), item(2, "button", "Narrow down")), step("Filters", "Refine", "Narrow down")).why)
+    }
+
+    @Test fun aPointOrRoleOnlyBreaksATieOnThePageThatWasShown() {
+        val page = page(item(1, "row", "Birch"), item(2, "button", "Birch"))
+        val step = step("Birch")
+        val pointed = step.copy(act = mapOf("op" to "Tap", "target" to mapOf("label" to "Birch", "role" to "button", "x" to 30, "y" to 100)))
+        assertEquals(1, found(page, pointed.copy(from = page)))
+        assertEquals(2, found(page, step.copy(from = page)))
+        for (target in listOf(step, pointed)) assertEquals(DescribedTargets.Why.SEVERAL, miss(page, target).why)
+        assertEquals(DescribedTargets.Why.NOT_FOUND, miss(page(item(1, "button", "")), pointed).why)
+        assertEquals(1, found(page(item(1, "button", "White Birch stand")), step))
+        assertNull(found(page(item(1, "button", "Birchwood")), step))
+    }
+
+    @Test fun aTitleOverTwoButtonsDoesNotPickTheSmallerOneOrAnAlternateName() {
+        val title = item(1, "text", "Dawn").copy(tappable = false)
+        val small = item(2, "button", "").copy(area = title.area)
+        val large = item(3, "button", "").copy(area = listOf(0, 50, 1000, 175))
+        val view = page(title, small, large, item(4, "button", "Morning"))
+        assertEquals(DescribedTargets.Why.SEVERAL, miss(view, step("Dawn", "Morning")).why)
+        assertEquals(2, found(page(title.copy(within = 2), small, large), step("Dawn")))
     }
 
     @Test fun anotherNameIsTheWholeNameOrTheTitle() {

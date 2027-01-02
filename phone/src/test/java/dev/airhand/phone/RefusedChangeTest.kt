@@ -46,7 +46,11 @@ class RefusedChangeTest {
         assertEquals(AgentState.FAILED, result.state)
         assertFalse(result.summary, "was sent" in result.summary)
         assertNull(result.spoken)
-        // Nor when the planner called it a mere change.
-        assertEquals(AgentState.FAILED, run(send.copy(effect = Effect.CHANGE), end("Your message was sent.")).state)
+    }
+
+    @Test fun aRefusedChangeUsesThePlannersExplanationWhateverTheLabel() {
+        val result = run(send.copy(effect = Effect.CHANGE), end("The draft is still here."))
+        assertEquals(AgentState.FINISH, result.state)
+        assertEquals("The draft is still here.", result.summary)
     }
 }

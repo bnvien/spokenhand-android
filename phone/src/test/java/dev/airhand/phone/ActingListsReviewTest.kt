@@ -77,7 +77,7 @@ class ActingListsReviewTest {
             "remove mine" to rows - rows[i], "replace mine" to replace(i, Row(4)), "incoming" to listOf(Row(4)) + rows.take(3))
     }
 
-    /** Six stationary and four moved or missing per button. Compare the old and new last look, never tapping anything. */
+    /** Six stationary and four moved or missing per button. Check the last look without tapping anything. */
     @Ignore("known and left as it is: the app does something else here")
     @Test fun aStationaryButtonIsNeverLostOrRedirected() {
         var bad = 0
@@ -86,29 +86,20 @@ class ActingListsReviewTest {
             var stood = 0
             var refused = 0
             var wrong = 0
-            var oldWrong = 0
-            var oldRefused = 0
-            var newWrong = 0
             val failures = mutableListOf<String>()
             for ((i, was) in buttons(before).withIndex()) for ((change, entries) in changes(i)) {
                 val after = page(app, linked, entries)
                 val stationary = entries.getOrNull(i)?.key == i
                 if (stationary) stood++
                 fun key(now: ScreenItem?) = now?.let { entries[buttons(after).indexOf(it)].key }
-                val old = key(ScreenReader.shifted(was, after))
-                val now = key(ScreenReader.shifted(was, after)?.takeUnless {
-                    AgentGate.turnedFinal(before, Act.Tap(was.ref), after, it)
-                })
-                if (old == null && stationary) oldRefused++
-                if (old != null && old != i) oldWrong++
+                val now = key(ScreenReader.shifted(was, after))
                 if (now == null && stationary) { refused++; failures += "lost $change" }
                 if (now != null && now != i) {
                     wrong++
                     failures += "wrong $change"
-                    if (old == i) newWrong++
                 }
             }
-            println("$app linked=$linked stood=$stood refused=$refused oldRefused=$oldRefused wrong=$wrong oldWrong=$oldWrong newWrong=$newWrong " +
+            println("$app linked=$linked stood=$stood refused=$refused wrong=$wrong " +
                 failures.groupingBy { it }.eachCount())
             bad += wrong + refused
         }

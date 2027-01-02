@@ -748,7 +748,7 @@ internal class AgentLoop(
             received = true
             sorting?.takeIf { it.active === active }?.let { active = usable(it) ?: return }
             if (!current() ||
-                !AgentGate.early(view, apps, step) || (key to step.act.stable(view)) in attempts ||
+                !AgentGate.preview(view, apps, step) || (key to step.act.stable(view)) in attempts ||
                 (key to step.act.reviewTarget(view)) in declined) return
             if (savedDetail(view, step.act, active)) return
             if (step.cite != null || step.showAnswer || executor.resolveTarget(view, apps, step, active.owner) != step ||
@@ -779,10 +779,8 @@ internal class AgentLoop(
 
     /** A named step on the screen that is there now. A control that is still loading is waited for, up to 1.5 s. One found
      * by another name the planner gave counts once it has been the match for [SAME_MS], as the page may still be loading the
-     * one with the first name. A final
-     * action is never taken from here: the planner must have named its control on the screen it was shown. [swiped]: an
-     * earlier step of the same answer moved the page. */
-    private fun match(active: Request, shown: ScreenView, next: Decision, swiped: Boolean): Pair<ScreenView, DescribedTargets.Result> {
+     * one with the first name. A COMMIT must stand alone on the page the planner saw. */
+    private fun match(active: Request, shown: ScreenView, next: Decision): Pair<ScreenView, DescribedTargets.Result> {
         val step = (next.act as Act.Later).step
         var view = shown
         var found = DescribedTargets.resolve(view, step)
@@ -811,16 +809,6 @@ internal class AgentLoop(
             view = look(quick = true) ?: break
             found = DescribedTargets.resolve(view, step)
         }
-        // The control itself looks final although the plan did not say so, and the planner was not shown this very control on
-        // this very page: it is asked again with the page in front of it, and marks the step itself. A swipe can bring up a
-        // page with the same controls, such as the next photo, which only its picture tells apart.
-        // One found by another name than the first is always asked again.
-        val act = (found as? DescribedTargets.Result.Found)?.decision?.act
-        val ref = act?.let(AgentGate::finalRef)
-        val guessed = (found as? DescribedTargets.Result.Found)?.way == DescribedTargets.Way.OTHER_NAME
-        if (act != null && ref != null && AgentGate.finalInPlan(view, act) && (guessed || swiped || !DescribedTargets.seen(view, step.from, ref)))
-            return view to DescribedTargets.Result.Miss(DescribedTargets.Why.FINAL,
-                "This step looks final, and its control or page is new, so it did not run. Look at the screen and decide there.")
         return view to found
     }
 
@@ -1159,7 +1147,6 @@ internal class AgentLoop(
         val planned = ArrayDeque<Decision>()
         var callSpeech = 0L
         // A step since the last question moved the page under the planner's plan.
-        var swiped = false
         // The last step can have opened a page that is still empty.
         var led = false
         // A step that was made and is not among the steps yet. New words can end the turn before it is.
@@ -1330,7 +1317,7 @@ internal class AgentLoop(
                 led = false
                 if (next.act is Act.Later) {
                     val began = System.nanoTime()
-                    val (now, found) = match(active, view, next, swiped)
+                    val (now, found) = match(active, view, next)
                     val waited = (System.nanoTime() - began) / 1_000_000
                     if (!permit.active()) return stopped()
                     if (request !== active) { plans.cancelled++; continue }
@@ -1356,7 +1343,6 @@ internal class AgentLoop(
                 val preview = Preview(active, view, apps, key,
                     closer?.takeIf { closerSpeech == speech && it.matches(view) }, savedPhoto, sight)
                 closer = null
-                swiped = false
                 unproved = false
                 val call = permit.child()
                 val about = Thinking(active, view, apps).takeIf { !acted }
@@ -1983,7 +1969,6 @@ internal class AgentLoop(
                 }
                 if (request !== active) continue
             }
-            if (act is Act.Scroll || act is Act.ScrollBy || act is Act.Place) swiped = true
             ran = act to view
             turned = result is Done.Changed && result.turned
             if (turned) visits.remove(key)
@@ -2056,7 +2041,7 @@ internal class AgentLoop(
             if (result is Done.Refused) {
                 // A message, call or purchase that did not go out must never sound done. Of any other refused step the planner was told, and
                 // its own words say how it stands now. They are always heard.
-                if (decision.effect == Effect.COMMIT || decision.effect == Effect.CHANGE && AgentGate.looksFinal(view, act)) refusedFinal = AgentExecutor.toOwner(result.reason)
+                if (decision.effect == Effect.COMMIT) refusedFinal = AgentExecutor.toOwner(result.reason)
                 else if (decision.effect == Effect.CHANGE) visibleMoves = false
             } else {
                 refusedFinal = null

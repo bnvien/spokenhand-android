@@ -44,7 +44,7 @@ class SaveInAPlanTest {
 
     /** A new note and its Save in one answer. The sheet with Save opens on the way. */
     @Test fun aPlannedSaveRunsWithoutANewQuestion() {
-        for ((sheet, saved) in listOf(emptyList<ScreenItem>() to true, listOf(item(5, "Delete all notes", "text")) to false)) {
+        for (sheet in listOf(emptyList(), listOf(item(5, "Delete all notes", "text")))) {
             var open = false
             val acts = mutableListOf<Act>()
             val hands = object : Hands {
@@ -61,7 +61,7 @@ class SaveInAPlanTest {
                     else Decision(Act.GiveUp("Enough"), "Done")
             }
             AgentLoop(brain, hands, AccessWindow.agent({ 0L }) { true }).start("Keep this filter", "one")
-            assertEquals(if (saved) listOf<Act>(Act.Tap(3), Act.Tap(2)) else listOf<Act>(Act.Tap(3)), acts)
+            assertEquals(listOf<Act>(Act.Tap(3), Act.Tap(2)), acts)
         }
     }
 }

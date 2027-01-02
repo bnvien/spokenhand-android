@@ -9,11 +9,34 @@ class SetupTextsTest {
 
     @Test fun thePageAndTheCountGoThroughOneList() {
         assertTrue("for (grant in Grant.entries) when (grant) {" in AppSource.body(setup, "LinearLayout.permissions"))
-        assertEquals(11, Grant.entries.size)
+        assertEquals(10, Grant.entries.size)
         assertEquals("Camera stands below Microphone", Grant.MICROPHONE.ordinal + 1, Grant.CAMERA.ordinal)
         assertEquals(Grant.entries.size, Grant.entries.map { it.title }.distinct().size)
         // Read notifications counts only if it is on and Android allows it.
         assertTrue("Grant.READ_NOTIFICATIONS -> NoticeReader.switchedOn(this) && NoticeReader.granted(this)" in AppSource.text("Missing"))
+    }
+
+    /** The power button has a card of its own in Calls, and nothing of it is left in Permissions. */
+    @Test fun thePowerButtonIsSetUpInCalls() {
+        val calls = AppSource.body(setup, "LinearLayout.callsPage")
+        val order = listOf("assistantName()", "powerButton()", "languages()", "heading(\"What you hear and see\")")
+        assertEquals(order, order.filter { it in calls }.sortedBy { calls.indexOf(it) })
+        assertTrue(Grant.entries.none { "assistant" in it.title.lowercase() })
+        assertTrue("settings(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS))" in AppSource.body(setup, "LinearLayout.powerButton"))
+        // Looked up each time the page comes back, not only when it is built.
+        assertTrue("AssistantService.selected(this)" in AppSource.body(setup, "refresh"))
+    }
+
+    /** The language has a card of its own there too. What is said about it stands in the card, and the phone is asked about the download only while the page is open. */
+    @Test fun theLanguageIsChosenInCalls() {
+        val card = AppSource.body(setup, "LinearLayout.languages")
+        val order = listOf("heading(\"Language\")", "What you and your assistant speak.", "dropdown(\"Language\"", "note = notice()", "packLine = notice()", "packButton = action(\"Download\"", "Your phone isn’t set to English.", "addView(below")
+        assertEquals(order, order.filter { it in card }.sortedBy { card.indexOf(it) })
+        assertTrue("note.tell(\"End the call to change the language.\")" in card && "status" !in card)
+        assertEquals("Once when the page comes, once for another choice", 2, setup.split("pack.look()").size - 1)
+        assertTrue("pack.look()" in AppSource.body(setup, "refresh").substringAfter("Page.CALLS ->").substringBefore("Page.PERMISSIONS ->"))
+        assertTrue("pack.close()" in AppSource.body(setup, "fill") && "pack.close()" in AppSource.body(setup, "onPause"))
+        assertFalse("LANGUAGE" in setup.substringAfter("enum class Page").substringBefore("}"))
     }
 
     /** Whatever is written between quotes in the app that ships, but for the names on the disk, which stay. */
@@ -44,9 +67,9 @@ class SetupTextsTest {
             assertTrue(key, "\"$key\"" in app)
     }
 
-    @Test fun theLastTwoEntriesAreCallsAndLogs() {
+    @Test fun callsStandsBelowAiModelsAndLogsIsTheLast() {
         val home = AppSource.body(setup, "LinearLayout.home")
-        val order = listOf("Page.ASSISTANT", "Page.MEMORY", "Page.HISTORY", "SkillsActivity.TITLE", "InstructionsActivity.TITLE", "\"Shortcuts\"", "Page.PERMISSIONS", "Page.CALLS", "DataActivity.TITLE", "Page.RECORDINGS")
+        val order = listOf("Page.ASSISTANT", "Page.CALLS", "Page.MEMORY", "Page.HISTORY", "SkillsActivity.TITLE", "InstructionsActivity.TITLE", "\"Shortcuts\"", "Page.PERMISSIONS", "DataActivity.TITLE", "Page.RECORDINGS")
         assertEquals(order, order.sortedBy { home.indexOf(it) })
         assertTrue(order.all { it in home })
         assertTrue("keysSummary = entry(Page.ASSISTANT)" in home && "permissionsSummary = entry(Page.PERMISSIONS)" in home)

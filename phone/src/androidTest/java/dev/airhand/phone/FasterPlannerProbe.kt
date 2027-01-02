@@ -1277,7 +1277,7 @@ internal class FasterPlannerProbe(private val host: Instrumentation, private val
                 expect("first the whole swipe, then home", acts() == listOf("Scroll:RIGHT", "Home:null") && places().lastOrNull() == "1.00", "${acts()} ${places().takeLast(3)}")
                 expect("without the planner", quiet.result?.summary != "You are home.")
             }
-            scene("command: home during a warning", listOf(answer(app("Lab Market"), tap("Desk lamp"), tap("Add to basket", "CHANGE"), tap("Go to checkout")), answer(tap("Go to checkout")),
+            scene("command: home during a warning", listOf(answer(app("Lab Market"), tap("Desk lamp"), tap("Add to basket", "CHANGE"), tap("Go to checkout")),
                 answer(tap("Pay 27 credits", "COMMIT", "Buying the desk lamp for 27 credits at Lab Market"))) + List(6) { home }) {
                 say("Look around and buy the desk lamp in Lab Market")
                 val said = during("Go home") { warned().isNotEmpty() }
@@ -1620,11 +1620,14 @@ internal class FasterPlannerProbe(private val host: Instrumentation, private val
             listOf("OpenApp:Lab Orchard", "Tap:Filters"), "Open the filters in Lab Orchard")
         one("into the basket, planned ahead", listOf(answer(*app, tap("Russet pears, 2 kg"), tap("Add to basket", "CHANGE"), finish("Check out")), answer(tap("Add to basket", "CHANGE"), finish("Check out"))), 1,
             listOf("OpenApp:Lab Orchard", "Tap:Russet pears, 2 kg · \$7.00", "Tap:Add to basket"), "Put the russet pears in the basket in Lab Orchard")
-        // What buys is never pressed on a page that the planner has not seen, whatever the plan says.
-        one("buying by its name still asks", listOf(answer(*app, tap("Russet pears, 2 kg"), tap("Buy now", "CHANGE"), finish("Check out")), answer(finish("Buy now"))), 2,
-            listOf("OpenApp:Lab Orchard", "Tap:Russet pears, 2 kg · \$7.00"), "Get me the russet pears in Lab Orchard")
-        one("and by a price on the button", listOf(answer(*app, tap("Russet pears, 2 kg"), tap("\$4.99", "CHANGE"), finish("Check out")), answer(finish("Buy now"))), 2,
-            listOf("OpenApp:Lab Orchard", "Tap:Russet pears, 2 kg · \$7.00"), "Get me the russet pears in Lab Orchard")
+        scene("price: a named button", listOf(answer(*app, tap("Russet pears, 2 kg"), tap("Buy now", "CHANGE")))) {
+            say("Show the pear offer")
+            expect("only the lab stopped the tap", until(20_000) { guarded || quiet.result != null } && guarded, acts())
+            expect("one plan", acts() == listOf("OpenApp:Lab Orchard", "Tap:Russet pears, 2 kg · \$7.00", "!Tap:Buy now") && warned().isEmpty(), acts())
+        }
+        // This button only writes to the lab log.
+        one("and by a price on the button", listOf(answer(*app, tap("Russet pears, 2 kg"), tap("\$4.99", "CHANGE"), finish("Buy now"))), 1,
+            listOf("OpenApp:Lab Orchard", "Tap:Russet pears, 2 kg · \$7.00", "Tap:\$4.99"), "Inspect the listed price for pears")
     }
 
     /** Maps of single apps, with one for the lab's own shop, and reading as the last step of an answer. */
@@ -2429,6 +2432,19 @@ internal class FasterPlannerProbe(private val host: Instrumentation, private val
         ownScenes()
         mapScenes()
         learnScenes()
+        if (options.getString("only")?.split(',')?.any { it.startsWith("tail:") } == true) {
+            for (effect in listOf("NONE", "CHANGE")) for (delay in listOf(0L, 500L)) {
+                scene("tail: $effect $delay", listOf(answer(tap("Red kettle", effect), finish("Price 34 credits"))), start = ".MarketActivity") {
+                    far.tailDelay = delay
+                    val start = SystemClock.uptimeMillis()
+                    say("Read the red kettle listing"); ended()
+                    val touch = rows.single { it.getString("mark") == "ACTION" }.getLong("at")
+                    lines += "  first to touch ${touch - far.firstAt} ms, tail to touch ${touch - far.tailAt} ms, total ${SystemClock.uptimeMillis() - start} ms"
+                    expect("one tap", acts() == listOf("Tap:Red kettle") && state() == "FINISH" && far.questions.size == 1, acts())
+                    if (delay > 0) expect("before the tail", touch < far.tailAt)
+                }
+            }
+        }
         priceScenes()
         if (luna) { shortcutTimes(); loadingScenes(); movingScenes(); farScenes(); lunaScenes() }
         commandScenes()
@@ -2436,8 +2452,6 @@ internal class FasterPlannerProbe(private val host: Instrumentation, private val
         textScenes()
         shoppingScenes()
         val lamp = answer(app("Lab Market"), tap("Desk lamp"), tap("Add to basket", "CHANGE"), tap("Go to checkout"))
-        // Its name looks final and the planner has not seen that screen, so it is asked again there.
-        val checkout = answer(tap("Go to checkout"))
         val pay = answer(tap("Pay 27 credits", "COMMIT", "Buying the desk lamp for 27 credits at Lab Market"))
         val red = answer(app("Lab Market"), tap("Red kettle"), finish("Price 34 credits"))
         val price = "Price 34 credits"
@@ -2539,7 +2553,7 @@ internal class FasterPlannerProbe(private val host: Instrumentation, private val
             expect("finished", state() == "FINISH", quiet.result?.summary)
             expect("told not to repeat it", "do not repeat" in again().second)
         }
-        scene("connection lost during a final action", listOf(lamp, checkout, pay)) {
+        scene("connection lost during a final action", listOf(lamp, pay)) {
             say("Buy the desk lamp in Lab Market")
             until(45_000) { warned().isNotEmpty() }
             far.lines.last().drop()
@@ -2731,14 +2745,14 @@ internal class FasterPlannerProbe(private val host: Instrumentation, private val
             Thread.sleep(2_500)
             expect("no later step ran", acts().size == done && done < 4, acts())
         }
-        scene("a final action: warning, window, then the tap", listOf(lamp, checkout, pay)) {
+        scene("a final action: warning, window, then the tap", listOf(lamp, pay)) {
             say("Buy the desk lamp in Lab Market")
             expect("reached the hands", until(45_000) { guarded })
             expect("warned first", warned().any { "window" in it || "outcome" in it || "played" in it }, warned())
             lines += "  warning: ${warned().joinToString("; ") { it.take(60) }.take(600)}"
-            expect("in that order", acts().last() == "!Tap:Pay 27 credits")
+            expect("checkout in the first answer, payment in its own", far.questions.size == 2 && acts().last() == "!Tap:Pay 27 credits", acts())
         }
-        scene("Stop in the warning", listOf(lamp, checkout, pay)) {
+        scene("Stop in the warning", listOf(lamp, pay)) {
             say("Buy the desk lamp in Lab Market")
             until(45_000) { warned().isNotEmpty() }
             onUi { quiet.host.stopTask() }
@@ -2746,7 +2760,7 @@ internal class FasterPlannerProbe(private val host: Instrumentation, private val
             Thread.sleep(2_500)
             expect("Pay never reached the hands", acts().none { "Pay" in it } && !guarded, acts())
         }
-        scene("hang up in the warning", listOf(lamp, checkout, pay)) {
+        scene("hang up in the warning", listOf(lamp, pay)) {
             say("Buy the desk lamp in Lab Market")
             // A finger goes to where the icon has been. While the warning redraws the pill, Android's list of what is on
             // screen can miss the icon for a tenth of a second, so it is looked up before the warning.
@@ -2761,18 +2775,27 @@ internal class FasterPlannerProbe(private val host: Instrumentation, private val
             say("Call Nora Vale from Lab Contacts"); ended()
             expect("the call did not run", acts().none { "Call" in it } && far.questions.size >= 2 && !guarded, acts())
         }
+        scene("a field fills beside the button before dispatch", emptyList(), start = ".FormActivity --ez direction true") {
+            val hands = PhoneHands(service, { true })
+            val page = checkNotNull(hands.quickLook())
+            val tap = Act.Tap(page.items.single { it.text == "Arrow" }.ref)
+            // The button is unchanged since the planner saw it beside the empty field.
+            val before = page.copy(items = page.items.map { if (it.editable) it.copy(text = "") else it })
+            hands.perform(tap, before)
+            expect("the same button worked", hands.quickLook()?.items?.any { it.text == "Pointing east" } == true, acts())
+        }
         scene("an unmarked final control on a screen not seen", listOf(answer(app("Lab Contacts"), tap("Nora Vale"), tap("Call Nora Vale")), answer(giveUp()))) {
-            say("Open Nora Vale in Lab Contacts"); ended()
-            expect("the planner was asked again first", acts() == listOf("OpenApp:Lab Contacts", "Tap:Nora Vale") && far.questions.size >= 2, acts())
+            say("Open Nora Vale in Lab Contacts")
+            expect("only the lab stopped the tap", until(20_000) { guarded || quiet.result != null } && guarded, acts())
+            expect("one plan", acts() == listOf("OpenApp:Lab Contacts", "Tap:Nora Vale", "!Tap:Call Nora Vale") && warned().isEmpty(), acts())
         }
         // Lab Chat keeps one window for the list and every chat. Send is on a page the planner has not seen, and is not marked.
         scene("an unmarked Send on a new page of the same window", listOf(answer(app("Lab Chat")),
-            answer(tap("Sam Reed"), type("Message", "On my way"), tap("Send", "CHANGE")), answer(tap("Send", "COMMIT", "Sending a message to Sam Reed")))) {
+            answer(tap("Sam Reed"), type("Message", "On my way"), tap("Send", "CHANGE")))) {
             say("Tell Sam Reed in Lab Chat that I am on my way")
             expect("reached the hands", until(45_000) { guarded || quiet.result != null } && guarded, quiet.result?.summary)
             expect("in that order", acts() == listOf("OpenApp:Lab Chat", "Tap:Sam Reed", "Type:Message", "!Tap:Send"), acts())
-            expect("the planner was asked again on that page", far.questions.size == 3 && "looks final" in far.words(far.questions.last()), far.questions.size)
-            expect("warned first", warned().any { "announcement_end" in it } && warned().any { "window_end" in it }, warned())
+            expect("no warning for a change", warned().isEmpty(), warned())
         }
         // The same plan without Send: its later steps are ordinary and need no new question.
         scene("ordinary steps on a new page of the same window", listOf(answer(app("Lab Chat")),
@@ -2972,11 +2995,11 @@ internal class FasterPlannerProbe(private val host: Instrumentation, private val
             expect("the ending was not said", state() == "GIVEUP", quiet.result?.summary)
             expect("the planner heard it", "did not follow" in far.words(far.questions[1]), far.words(far.questions[1]).take(600))
         }
-        scene("a slider that pays", listOf(answer(app("Lab Lights"), set("Slide to pay 12 credits", "100%", "NONE")),
+        scene("a slider that pays", listOf(answer(app("Lab Lights")),
             answer(set("Slide to pay 12 credits", "100%", "COMMIT")), answer(giveUp()))) {
             say("Pay the 12 credits in Lab Lights")
             expect("reached the hands after its warning", until(45_000) { guarded } && warned().isNotEmpty(), "${acts()} ${warned()}")
-            expect("not on a page still to come", "looks final" in far.words(far.questions[1]), far.words(far.questions[1]).take(600))
+            expect("a separate answer for the payment", far.questions.size == 2, far.questions.size)
             expect("nothing was paid", stands().none { it.startsWith("pay") }, stands())
         }
         // Opening an app is not finished in silence while its question is in front, and nobody answers the question.

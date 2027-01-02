@@ -2,6 +2,13 @@
 
 Newest first.
 
+## Unreleased
+
+- SpokenHand can tap a button while it is still planning the rest of your request. If several buttons on a new page match the same name, it takes another look before choosing.
+- Holding the power button starts a call, from any app while the phone is unlocked. Setup › Calls now has a card for it, "Power button": tap "Set up" and choose SpokenHand as your assistant. The card shows when that is done, and a tap there lets you change it. The row "Default assistant" in Permissions is gone, because the card does the same.
+- The language of the assistant is now chosen in Setup › Calls, in a card below "Power button". It has the download for typing by voice and the words that stop the assistant or end a call, as before. The page Language is gone.
+- In Setup, Calls moves up to the second place, right below AI Models.
+
 ## 4.29.0 — January 1, 2027
 
 - Setup has a new page, Language. Choose what the assistant speaks and understands: English as before, or Tiếng Việt as the first of more languages. The page shows the words that stop the assistant and the ones that end a call. "Stop", "Cancel" and "Bye" work in every language. SpokenHand's own pages stay in English, and your phone has to be set to English too.

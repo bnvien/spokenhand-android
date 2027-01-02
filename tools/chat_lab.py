@@ -1,6 +1,6 @@
 """The chat on a lab emulator with a scripted planner, driven from the shell so that locks, a killed app and a restart are real.
 
-  AIRHAND_AVD=Airhand_Lab2 tools/android python3 tools/chat_lab.py [--no-restart] [--page] [--search] [--typed] [--lookup] [--repairs] [--web] [--files] [--models] [--first] [--name] [--lists] [--shop] [--skills] [--instructions] [--language] [--goodbye]
+  AIRHAND_AVD=Airhand_Lab2 tools/android python3 tools/chat_lab.py [--no-restart] [--page] [--search] [--typed] [--lookup] [--repairs] [--web] [--files] [--models] [--power] [--first] [--name] [--lists] [--shop] [--skills] [--instructions] [--language] [--goodbye]
 
 Free: nothing is sent to a provider. It installs the debug app of this checkout, sets a PIN for its scenes and removes it again, and
 deletes the lab chat's bubbles, the lab's saved conversations included. What is read back are counts and a hash, from the app's own log.
@@ -2127,7 +2127,7 @@ def says(name, limit=8):
 
 
 KEYS = ["API keys", "SpokenHand works with your own keys. They are protected by Android Keystore."]
-SETUP = ("AI Models", "Language", "Memory", "History", "Skills", "Instructions", "Shortcuts", "Permissions", "Calls", "Export and import", "Logs")
+SETUP = ("AI Models", "Calls", "Memory", "History", "Skills", "Instructions", "Shortcuts", "Permissions", "Export and import", "Logs")
 
 
 BOXES = {
@@ -2527,7 +2527,7 @@ def permission_scenes():
         return now[now.index(name) + 1]
 
     to_setup()
-    check("permissions: optional ones that are off have no line", below("Permissions") == "Calls", below("Permissions"))
+    check("permissions: optional ones that are off have no line", below("Permissions") == "Export and import", below("Permissions"))
     press("Permissions")
     rows = [w for w in words_on() if w in ("SpokenHand controls", "Microphone", "Camera", "Contacts")]
     check("permissions: Camera stands below Microphone", rows == ["SpokenHand controls", "Microphone", "Camera", "Contacts"], rows)
@@ -2550,7 +2550,7 @@ def permission_scenes():
     service()
     lab("arm")
     to_setup()
-    check("permissions: nor is one named that is allowed", below("Permissions") == "Calls", below("Permissions"))
+    check("permissions: nor is one named that is allowed", below("Permissions") == "Export and import", below("Permissions"))
     shell(f"pm revoke {APP} android.permission.RECORD_AUDIO; pm clear-permission-flags {APP} android.permission.RECORD_AUDIO user-set user-fixed")
     service()
     lab("arm")
@@ -2562,6 +2562,73 @@ def permission_scenes():
     check("permissions: two of them are counted", below("Permissions") == "2 needed permissions missing", below("Permissions"))
     shell(f"pm grant {APP} android.permission.RECORD_AUDIO; pm revoke {camera}")
     service()
+
+
+def power_scenes():
+    """Setup, Calls: the card that makes SpokenHand the assistant behind the power button, before and after, and back from Android's settings."""
+    role = "android.app.role.ASSISTANT"
+    about = "Hold it to start a call, from any app while the phone is unlocked."
+    chosen = "SpokenHand is your assistant"
+    before = shell(f"cmd role get-role-holders {role}").strip()
+    turned("cmd uimode night no; settings put system font_scale 1.0; cmd device_state state 0")
+
+    def assistant(app):
+        """Chosen outside the app, as Android's own page does it."""
+        shell(f"cmd role {'add' if app else 'remove'}-role-holder {role} {app or APP}")
+        wait(lambda: (APP in shell("settings get secure voice_interaction_service")) == (app == APP), 10)
+
+    def card():
+        now = words_on()
+        at = now.index("Power button") if "Power button" in now else len(now)
+        return [w.lstrip("\ufffc ") for w in now[max(at - 1, 0):at + 4]]
+
+    def to_settings(word):
+        return press(word, away=lambda: re.search(r"com\.android\.settings|permissioncontroller", focus()))
+
+    try:
+        assistant("")
+        to_setup()
+        rows = [w for w in words_on() if w in SETUP]
+        check("power: Calls is the second row of Setup", rows == list(SETUP), rows)
+        picture("power-0-main")
+        press("Permissions")
+        check("power: nothing of it is left in Permissions", "Media controls" in words_on() and not any("assistant" in w.lower() for w in words_on()), words_on())
+        back()
+        press("Calls")
+        now = card()
+        check("power: the card stands between the name and the language", now[1:] == ["Power button", about, "Set up", "Language"], now)
+        told = [t for t in read_out("list-told") if t["id"] == "setup_power"]
+        check("power: a screen reader hears what is set up", len(told) == 1 and (told[0]["kind"], told[0]["says"]) == ("Button", "Set up the power button") and told[0]["high"] >= 48, told)
+        picture("power-1-set-up")
+        check("power: the button opens Android's settings", to_settings("Set up"), front())
+        picture("power-2-android")
+        assistant(APP)
+        back()
+        now = card()
+        check("power: back from there the card says that it is done", now[1:] == ["Power button", about, chosen, "Language"], now)
+        told = [t for t in read_out("list-told") if t["id"] == "setup_power"]
+        check("power: and a screen reader that it can be changed", len(told) == 1 and (told[0]["kind"], told[0]["words"], told[0]["does"]) == ("Button", chosen, "Change") and told[0]["high"] >= 48, told)
+        picture("power-3-done")
+        check("power: a tap there opens the same settings", to_settings(chosen), front())
+        assistant("")
+        back()
+        check("power: taken away again, the button is back", card()[3:4] == ["Set up"], card())
+        for name, command in (("folded-dark", "cmd uimode night yes"), ("unfolded-dark", "cmd device_state state 2"), ("unfolded", "cmd uimode night no"),
+                              ("large-letters", "cmd device_state state 0; settings put system font_scale 1.8"), ("large-letters-dark", "cmd uimode night yes")):
+            turned(command)
+            for app, word in (("", "Set up"), (APP, chosen)):
+                assistant(app)
+                # Android tells the page nothing while it stays in front.
+                back()
+                if not app:
+                    picture(f"power-{name}-main")
+                press("Calls")
+                check(f"power: {name}, {word}", card()[1:4] == ["Power button", about, word], card())
+                picture(f"power-{name}-{'done' if app else 'set-up'}")
+    finally:
+        shell("am force-stop com.android.settings")
+        assistant(before)
+        turned("cmd uimode night no; settings put system font_scale 1.0; cmd device_state state 0")
 
 
 def attachment_scenes():
@@ -2583,7 +2650,7 @@ def attachment_scenes():
 
     to_setup()
     words = words_on()
-    check("Setup: the entries in their order, and nothing below those from Language to Shortcuts", [w for w in words if w in SETUP] == list(SETUP) and words[words.index("Language"):words.index("Permissions") + 1] == list(SETUP[1:8]), words)
+    check("Setup: the entries in their order, and nothing below those from Calls to Shortcuts", [w for w in words if w in SETUP] == list(SETUP) and words[words.index("Calls"):words.index("Permissions") + 1] == list(SETUP[1:8]), words)
     chat()
     typed("chat-file", "Lease 2027.pdf|Budget.xlsx::file has Garden")
     typed("chat-file", "Pump manual.pdf|Harbor receipt.pdf::file has Outline")
@@ -3453,7 +3520,7 @@ def skill_scenes():
     # ---- The row in Setup
     to_setup()
     words = words_on()
-    check("skills: the row stands between History and Shortcuts, without a count", [w for w in words if w in SETUP][2:6] == ["History", "Skills", "Instructions", "Shortcuts"] and words[words.index("Skills") + 1] == "Instructions", words)
+    check("skills: the row stands between History and Shortcuts, without a count", [w for w in words if w in SETUP][3:7] == ["History", "Skills", "Instructions", "Shortcuts"] and words[words.index("Skills") + 1] == "Instructions", words)
     picture("k1-setup")
     press("Skills")
     now = there()
@@ -3690,7 +3757,7 @@ def instruction_scenes():
 
 
 def language_scenes():
-    """Setup, Language: the list, the words that stop and end a call, what is left to the owner, and that a call keeps its language."""
+    """Setup, Calls, Language: the list, the words that stop and end a call, that the last tap is the person's, and that a call keeps its language."""
     texts = {path.stem: json.loads(path.read_text(encoding="utf-8")) for path in (ROOT / "phone/src/main/resources/languages").glob("*.json")}
     english = texts["en"]
 
@@ -3703,10 +3770,25 @@ def language_scenes():
         tap = [w for w in now if "the last tap is yours" in w]
         return all(w in now for w in (texts[code]["name"], "Stop it with", line(code, "stop"), "End a call with", line(code, "goodbye"))) and bool(tap) != texts[code]["announcements"], now
 
+    def where(word):
+        return next((w["y"] for w in read_out("list-sheet") if w["text"].lstrip("\ufffc ") == word), None)
+
+    def seen(word):
+        """Brings the card into sight, down to [word] in it."""
+        wide, high = map(int, re.findall(r"(\d+)x(\d+)", shell("wm size"))[-1])
+        for _ in range(6):
+            if where(word) < high * .9:
+                break
+            does(f"input swipe {wide // 2} {high * 2 // 3} {wide // 2} {high // 2} 700", 3)
+
+    def last(code):
+        return line(code, "goodbye") if texts[code]["announcements"] else "Messages, calls and purchases: SpokenHand gets everything ready, and the last tap is yours."
+
     def looks_of(code):
         for name, command in (("folded", "cmd uimode night no; settings put system font_scale 1.0; cmd device_state state 0"), ("dark", "cmd uimode night yes"), ("unfolded-dark", "cmd device_state state 2"),
                               ("unfolded", "cmd uimode night no"), ("large-letters", "cmd device_state state 0; settings put system font_scale 1.8")):
             turned(command)
+            seen(last(code))
             check(f"language {code}: {name}", *stands(code))
             picture(f"language-{code}-{name}")
         turned("settings put system font_scale 1.0")
@@ -3716,19 +3798,22 @@ def language_scenes():
     lab("keys")
     to_setup()
     words = words_on()
-    check("language: the row stands below AI Models", words[words.index("AI Models"):][:3].count("Language") == 1, words)
+    check("language: it has no row of its own in Setup", "Language" not in words and "Calls" in words, words)
     picture("language-setup")
-    press("Language")
+    press("Calls")
+    seen(last("en"))
     check("language: English says what its words are and keeps nothing back", *stands("en"))
     picture("language-en")
     before = "en"
     for code in sorted(set(texts) - {"en"}):
+        stood = where("What you and your assistant speak.")
         press(texts[before]["name"])
         listed = words_on()
         check("language: the list has every one by its own name", {t["name"] for t in texts.values()} <= set(listed), listed)
         picture(f"language-list-{code}")
         press(texts[code]["name"])
         check(f"language {code}: chosen", *stands(code))
+        check(f"language {code}: the page stays where it is", abs(where("What you and your assistant speak.") - stood) <= 2, (stood, where("What you and your assistant speak.")))
         looks_of(code)
         back()
         press("Instructions")
@@ -3739,11 +3824,11 @@ def language_scenes():
         picture(f"language-{code}-instructions")
         back()
         back()
-        press("Language")
+        press("Calls")
         before = code
     back()
     to_setup()
-    press("Language")
+    press("Calls")
     check("language: it is kept", *stands(before))
     back()
     back()
@@ -3751,10 +3836,12 @@ def language_scenes():
     lab("head-call")
     wait(lambda: facts().get("session") == "true", 15)
     to_setup()
-    press("Language")
+    press("Calls")
+    seen("Stop it with")
     press(texts[before]["name"])
     press("English")
-    check("language: a call keeps the one it began with", stands(before)[0] and "End the call to change the language." in words_on(), words_on())
+    told, high = "End the call to change the language.", int(re.findall(r"x(\d+)", shell("wm size"))[-1])
+    check("language: a call keeps the one it began with, and says so right below the field", stands(before)[0] and told in words_on() and where(texts[before]["name"]) < where(told) < min(high * .95, where("Stop it with")), words_on())
     picture("language-in-a-call")
     hang_up()
     lab("language", "en")
@@ -4612,6 +4699,7 @@ def main():
     parser.add_argument("--web", action="store_true", help="only pictures from the web")
     parser.add_argument("--files", action="store_true", help="only files on a message")
     parser.add_argument("--setup", action="store_true", help="only Setup, Permissions, History and the page of attachments")
+    parser.add_argument("--power", action="store_true", help="only the card for the power button in Setup, Calls, a part of --setup")
     parser.add_argument("--models", action="store_true", help="only AI Models and Shortcuts, a part of --setup")
     parser.add_argument("--first", action="store_true", help="only what is missing at first: the bubble, a part of --page, and Setup's first steps, a part of --setup")
     parser.add_argument("--name", action="store_true", help="only the assistant's name")
@@ -4638,7 +4726,7 @@ def main():
                        env=dict(os.environ, AIRHAND_CHAT_HEADERS=recordings))
         return
     # Without a part, everything runs. Parts can run on several labs at the same time.
-    only = [name for name in ("main", "page", "search", "typed", "lookup", "repairs", "voice", "zoom", "sideways", "player", "next", "early", "web", "files", "setup", "models", "first", "name", "lists", "shop", "skills", "instructions", "map", "maps", "press", "stay", "several", "owner", "in_step", "language", "goodbye") if getattr(args, name) not in (None, False)]
+    only = [name for name in ("main", "page", "search", "typed", "lookup", "repairs", "voice", "zoom", "sideways", "player", "next", "early", "web", "files", "setup", "power", "models", "first", "name", "lists", "shop", "skills", "instructions", "map", "maps", "press", "stay", "several", "owner", "in_step", "language", "goodbye") if getattr(args, name) not in (None, False)]
     PICTURES = args.pictures
     if PICTURES:
         PICTURES.mkdir(parents=True, exist_ok=True)
@@ -4731,6 +4819,8 @@ def main():
             bubble_scenes()
         if not only or args.setup:
             permission_scenes()
+        if not only or args.setup or args.power:
+            power_scenes()
         if not only or args.files or args.setup:
             attachment_scenes()
         if not only or args.name:
