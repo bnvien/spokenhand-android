@@ -2596,7 +2596,7 @@ def power_scenes():
         back()
         press("Calls")
         now = card()
-        check("power: the card stands between the name and the language", now[1:] == ["Power button", about, "Set up", "Language"], now)
+        check("power: the card stands right below the language", now[1:] == ["Power button", about, "Set up", "What you hear and see"] and [w for w in words_on() if w in ("Assistant's name", "Language", "Power button")] == ["Assistant's name", "Language", "Power button"], words_on())
         told = [t for t in read_out("list-told") if t["id"] == "setup_power"]
         check("power: a screen reader hears what is set up", len(told) == 1 and (told[0]["kind"], told[0]["says"]) == ("Button", "Set up the power button") and told[0]["high"] >= 48, told)
         picture("power-1-set-up")
@@ -2605,7 +2605,7 @@ def power_scenes():
         assistant(APP)
         back()
         now = card()
-        check("power: back from there the card says that it is done", now[1:] == ["Power button", about, chosen, "Language"], now)
+        check("power: back from there the card says that it is done", now[1:] == ["Power button", about, chosen, "What you hear and see"], now)
         told = [t for t in read_out("list-told") if t["id"] == "setup_power"]
         check("power: and a screen reader that it can be changed", len(told) == 1 and (told[0]["kind"], told[0]["words"], told[0]["does"]) == ("Button", chosen, "Change") and told[0]["high"] >= 48, told)
         picture("power-3-done")

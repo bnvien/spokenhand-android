@@ -275,9 +275,9 @@ class SettingsActivity : Screen() {
     private fun LinearLayout.callsPage() {
         addView(card().apply { assistantName() }, -1, -2)
         gap(12)
-        addView(card().apply { powerButton() }, -1, -2)
-        gap(12)
         addView(card().apply { languages() }, -1, -2)
+        gap(12)
+        addView(card().apply { powerButton() }, -1, -2)
         gap(12)
         addView(card().apply {
             heading("What you hear and see")
