@@ -86,7 +86,8 @@ class ActingReviewTest {
         assertEquals(emptyList<String>(), actions)
     }
 
-    @Test fun anUnrelatedCountdownCannotKeepRefusingAStationaryDetailsButton() {
+    /** In the very look the planner had, a point tells two equal buttons apart. In any later one it only was a guess, so the planner looks again. */
+    @Test fun ofTwoEqualButtonsAPointDecidesOnlyInTheLookThePlannerHad() {
         fun shop(seconds: Int) = page(line("Sale ends in $seconds seconds", 10),
             line("Blue kettle", 410, "Button", "product"), button("Details", 410),
             line("Green kettle", 710, "Button", "product"), button("Details", 710))
@@ -96,10 +97,10 @@ class ActingReviewTest {
             val step = DescribedStep("Tap", mapOf("op" to "Tap", "target" to
                 mapOf("label" to "Details", "role" to "button", "x" to 900, "y" to 440)), "Details", Effect.NONE, from)
             assertEquals(from.items.drop(1), fresh.items.drop(1))
-            assertTrue(DescribedTargets.resolve(from.copy(), step) is DescribedTargets.Result.Found)
+            assertTrue(DescribedTargets.resolve(from, step) is DescribedTargets.Result.Found)
             DescribedTargets.resolve(fresh, step) is DescribedTargets.Result.Miss
         }
-        assertEquals("Refusals across 12 ticks", 0, misses)
+        assertEquals("A new look at each of 12 ticks", 12, misses)
     }
 
     private fun cards(first: Int, second: Int) = page(
