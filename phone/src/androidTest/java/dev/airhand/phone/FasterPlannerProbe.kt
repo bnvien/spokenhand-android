@@ -1554,6 +1554,18 @@ internal class FasterPlannerProbe(private val host: Instrumentation, private val
     /** Pages that open empty and fill late, never, or at once, each as it was before and as it is now. The wait is the time
      *  from the planner's answer to its next question. */
     private fun pageScenes() = with(LineAnswers) {
+        for (kind in listOf("bar", "swap")) {
+            val edit = step(op("Type", "target" to JSONObject().put("ref", 1), "text" to "hoa tím", "submit" to false))
+            scene("editor: $kind", listOf(answer(edit, finish("hoa tím"))), start = ".SwipeActivity --es scene editor-$kind") {
+                say("Find violet flowers"); ended()
+                val page = PhoneHands(service, { true }).observe()
+                expect("only the new editor was filled", page?.items?.singleOrNull { it.editable }?.let {
+                    it.hint == "Tìm tranh" && it.text == "hoa tím"
+                } == true, acts())
+                expect("one answer", state() == "FINISH" && far.questions.size == 1, far.questions.size)
+                expect("one edit", acts().count { it.startsWith("Type:") } == 1 && acts().size == if (kind == "bar") 2 else 1, acts())
+            }
+        }
         fun slow(ms: Int) = ".SlowActivity --ei ms $ms"
         fun waits() = shell("logcat -d -v brief -s AirhandTiming").lines().filter { "page_load" in it }.map { it.substringAfter("page_load ").trim() }
         fun page(name: String, ms: Int, full: Boolean, waited: Boolean, both: Boolean = true) = listOfNotNull(true.takeIf { both }, false).forEach { off ->
@@ -1593,6 +1605,26 @@ internal class FasterPlannerProbe(private val host: Instrumentation, private val
             val told = far.questions.getOrNull(1)?.let(far::words).orEmpty()
             lines += "  Address: question after ${far.gaps.getOrNull(1)} ms"
             expect("the new page", "Lamp 3, 23 credits" in told && "its page has changed" in told && state() == "FINISH", told.take(300))
+        }
+        scene("page: a planned row moves before the click", listOf(answer(tap("Ready page"), tap("Lamp 5, 25 credits"),
+            finish("Lamp details"))), start = slow(0)) {
+            val watch = PhoneHands.testAllow
+            var shifted = false
+            PhoneHands.testAllow = { act, view ->
+                watch?.invoke(act, view) != false && true.also {
+                    if (!shifted && act is Act.Tap && view.items.any { it.ref == act.ref && it.text == "Lamp 5, 25 credits" }) {
+                        shifted = true
+                        shell("am start -W -n dev.airhand.lab/.SlowActivity --ez shorter true")
+                        check(until(3_000) { ui.windows.any { window -> window.root?.let {
+                            it.packageName == "dev.airhand.lab" && it.findAccessibilityNodeInfosByText("Lamp 5,").isNotEmpty() &&
+                                it.findAccessibilityNodeInfosByText("Lamp 1,").isEmpty()
+                        } == true } })
+                    }
+                }
+            }
+            try { say("Show me the fifth lamp in the loaded list"); ended() } finally { PhoneHands.testAllow = watch }
+            expect("the moving row was pressed once", shifted && acts() == listOf("Tap:Ready page", "Tap:Lamp 5, 25 credits"), acts())
+            expect("the first plan reached the details", state() == "FINISH" && far.questions.size == 1, "${state()} ${far.questions.size}")
         }
         scene("page: a planned scroll on a page that fills late", listOf(answer(tap("Late page"), step(op("ScrollBy", "direction" to "DOWN", "percent" to 50))), answer(finish("Search lamps"))), start = slow(1_800)) {
             say("Open the late page and look further down"); ended()

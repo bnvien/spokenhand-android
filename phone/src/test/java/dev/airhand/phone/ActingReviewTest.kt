@@ -78,11 +78,11 @@ class ActingReviewTest {
         val actions = mutableListOf<String>()
         var value = ""
         // PhoneHands reads the field again when it calls itself something else.
-        fun page() = ScreenView("example.app", "Example", listOf(field))
-        FieldSwap.type(node, landed, resolve = { FieldSwap.Found.No(FieldSwap.CHANGED) }, submit = true, final = false,
-            turned = { if (field.hint == search.hint) null else FieldSwap.check(page(), page(), field, typing) },
+        val was = RawNode("EditText", editable = true, hint = search.hint)
+        FieldSwap.type(node, landed, resolve = { error("same node") }, submit = true, final = false,
+            turned = { FieldSwap.check(was, "", "EditText", field.hint, "") },
             write = { FieldEdit.sameValue(search, value, false).also { if (it) { actions += "write ${field.hint}"; value = typing.text } } },
-            seen = { value == typing.text }, enter = { if (it.focused && value == typing.text) actions += "Enter" })
+            seen = { value == typing.text }, enter = { if (node.focused && value == typing.text) actions += "Enter" })
         assertEquals(emptyList<String>(), actions)
     }
 

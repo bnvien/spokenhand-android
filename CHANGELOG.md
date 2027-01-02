@@ -5,6 +5,7 @@ Newest first.
 ## Unreleased
 
 - SpokenHand no longer guesses from the English name of a button whether a last step sends a message, calls, pays, posts or deletes. The planner, which reads the whole page, says it. So the announcement, the question before a last step and the answer to a late "Stop" fit in apps in any language, and money sent with a button called "Send" is not taken for a message.
+- SpokenHand can find more unlabeled buttons, swipe across buttons in any language and take another look when the typing field changes.
 
 ## 4.31.0 — January 1, 2027
 

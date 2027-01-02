@@ -20,7 +20,7 @@ class AgentGateTest {
             "clock-alarms" to listOf(2, 4, 5, 6, 7, 8, 9, 10, 11, 13, 14, 15, 16),
             "clock-new-alarm" to listOf(2, 4, 5, 6, 7, 9, 12, 14, 15, 16, 17, 18, 20),
             "settings-display" to listOf(3, 6, 8, 9, 11, 12, 13, 14),
-            "maps-home" to listOf(3, 4, 5, 7, 10, 12, 13, 15, 17, 18, 22),
+            "maps-home" to listOf(4, 5, 6, 8, 12, 14, 15, 17, 19, 20, 24),
             "messages-inbox" to listOf(2, 7, 9, 11, 13, 15)
         )
         assertTrue(controls.values.sumOf { it.size } >= 40)

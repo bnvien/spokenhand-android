@@ -28,8 +28,7 @@ internal class RawNode(
     val value: String = "",
     /** A slider the app lets Android set to a value. Its [value] says where it stands. */
     val settable: Boolean = false,
-    /** Only in a reading for its exact text ([PageText]): its row in the list, what the web page calls it, and where it stands on that
-     * page also when it is out of sight. */
+    /** Web role for editable fields. [PageText] also reads rows, roles and positions off screen. */
     val row: Int = -1, val web: String = "", val place: List<Int> = emptyList(),
     /** The same: what the app itself calls this kind of control, in the phone's language, such as "Tab". */
     val called: String = "",
@@ -119,8 +118,7 @@ internal object ScreenReader {
         windows.filter { (it.kind == "app" || it.kind == "dialog") && it.root != null }.filter { window ->
             walk(window.root!!).any { n ->
                 n.editable && n.visible && (n.secret || n.text.isNotBlank() && !n.showingHint && n.text != n.hint &&
-                    !AgentGate.searchField(ScreenItem(0, if (AgentGate.searchRole(n.role)) "search" else "field",
-                        hint = n.hint, id = n.id.take(60), editable = true)) && !fields.own(window, n))
+                    !SearchBox.role(n) && !AgentGate.searchRole(n.id) && !fields.own(window, n))
             }
         }.map { it.app }.toSet()
 
@@ -471,13 +469,10 @@ internal object ScreenReader {
 
     private fun clean(s: String) = s.replace(Regex("\\s+"), " ").trim()
 
-    private val plainRoles = setOf("TextView", "Button", "ImageButton", "ImageView", "View",
-        "LinearLayout", "FrameLayout", "RelativeLayout", "RecyclerView", "Switch", "CheckBox")
-
     private fun role(n: RawNode): String {
         val type = n.role
         return when {
-            n.editable -> if (AgentGate.searchRole(type)) "search" else "field"
+            n.editable -> if (SearchBox.role(n)) "search" else "field"
             type.contains("Switch") || type.contains("Toggle") -> "switch"
             type.contains("CheckBox") -> "checkbox"
             type.contains("RadioButton") -> "radio"
@@ -552,11 +547,7 @@ internal object ScreenReader {
             // Field text is kept long enough to review a message before it is sent, and marked when cut.
             val value = full.take(MAX_FIELD)
             if (full.length > MAX_FIELD) cut[n] = full
-            // A selected chip can be reported as a tab. Keep the full control metadata
-            // for local review even when its displayed label or resource name is short.
-            val action = if (n.editable || n.role in plainRoles) null else AgentGate.actionName(n.role)
-            val ownHint = if (n.silent || n.editable) "" else clean(n.hint)
-            val localHint = if (action == null) ownHint else "$action $ownHint".trimEnd()
+            val localHint = if (n.silent || n.editable) "" else clean(n.hint)
             val row = when {
                 n.editable -> if (n.id.length > 60) RowInfo(value, hint, n.id, popup) else null
                 role == "row" || label.length > MAX_LABEL || localHint.isNotEmpty() || n.id.length > 60 ->
@@ -564,9 +555,8 @@ internal object ScreenReader {
                         .takeIf { popup || parts.size > 1 || it.text != text || it.hint.isNotEmpty() || it.id.length > 60 }
                 else -> null
             }
-            // Keep a bare action icon if its resource name identifies what a tap would do.
-            if (text.isNotEmpty() || n.editable || n.scrollable || n.settable || action != null ||
-                n.id.isNotEmpty() && AgentGate.actionName(n.id) != null) out += ScreenItem(
+            // Keep every actionable control, including icons with no accessible name.
+            out += ScreenItem(
                 ref = 0, role = role, rowInfo = row, text = if (n.editable) value else text, hint = hint,
                 value = if (n.silent) "" else n.value, settable = n.settable,
                 descriptionLabel = !n.editable && n.desc.isNotEmpty() && n.desc == text,
@@ -576,6 +566,7 @@ internal object ScreenReader {
                 more = n.scrollable && (n.scrollActions?.isEmpty() != true || clipsEntries(n, width, height)),
                 checked = checkable?.checked?.takeIf { checkable.checkable }, selected = n.selected,
                 enabled = n.enabled, area = area, held = n.longClickable && !n.clickable,
+                focused = n.editable && n.focused, editorClass = if (n.editable) n.role else "",
                 // A tab pager or carousel is not the feed: the planner is told which lists move sideways.
                 axis = if (Scrolling.axis(n) == Axis.HORIZONTAL) "horizontal" else ""
             ) to n

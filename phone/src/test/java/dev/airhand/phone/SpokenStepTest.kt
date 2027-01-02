@@ -8,7 +8,7 @@ class SpokenStepTest {
     private val chat = ScreenView("lab.chat", "Lab Chat", listOf(
         ScreenItem(1, "text", "Your parcel waits behind the green door until noon"),
         ScreenItem(2, "field", "", hint = "Message", editable = true),
-        ScreenItem(3, "field", "", hint = "Search", editable = true),
+        ScreenItem(3, "search", "", hint = "Search", editable = true),
         ScreenItem(4, "button", "Lab Harbor Folding Aluminium Reading Lamp", tappable = true)))
     private val owner = listOf("Find the Lab Harbor Folding Aluminium Reading Lamp in Lab Market")
     private fun say(note: String, act: Act = Act.Tap(4), view: ScreenView = chat, message: String = "", cite: Cite? = null) =

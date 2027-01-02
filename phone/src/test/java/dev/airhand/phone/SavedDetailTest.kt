@@ -20,11 +20,11 @@ class SavedDetailTest {
     private val book by lazy { PersonalMemory(File(folder.root, "facts"), seal, { true }) { emptyList() }.apply {
         remember(PersonalFact("home", "8 Birch Lane, postcode 40999")) } }
 
-    private inner class Form(val hint: String = "Street") : Hands {
+    private inner class Form(val hint: String = "Street", val role: String = "field") : Hands {
         val typed = mutableListOf<String>()
         override fun apps() = listOf("Fir")
         override fun observe() = ScreenView("lab.fir", "Fir", listOf(ScreenItem(1, "heading", "Delivery"),
-            ScreenItem(2, "field", typed.lastOrNull().orEmpty(), hint = hint, editable = true)))
+            ScreenItem(2, role, typed.lastOrNull().orEmpty(), hint = hint, editable = true)))
         override fun perform(act: Act, view: ScreenView): Done { typed += (act as Act.Type).text; return Done.Changed(observe()) }
     }
     private class Planner(val steps: List<Act>) : Brain {
@@ -72,7 +72,10 @@ class SavedDetailTest {
         val given = Form()
         run("Send the kettle to 8 Birch Lane", given, street, Act.Ask("Done?"))
         assertEquals(listOf("8 Birch Lane"), given.typed)
-        val search = Form("Search")
+        val ordinary = Form("Search")
+        run("When would the kettle come?", ordinary, street, Act.Ask("Which street?"))
+        assertTrue(ordinary.typed.isEmpty())
+        val search = Form("Tìm", "search")
         run("When would the kettle come?", search, street, Act.Ask("Done?"))
         assertEquals(listOf("8 Birch Lane"), search.typed)
     }

@@ -17,6 +17,23 @@ class ScreenReaderTest {
     private fun view(name: String) = checkNotNull(summary(name).first).view
     private val names = dir.listFiles()!!.map { it.name }.filter { it.endsWith(".windows.json") }.map { it.removeSuffix(".windows.json") }
 
+    @Test fun nestedIconsKeepTheirOwnBoundsAndHintWithoutInventingWords() {
+        val all = listOf(0, 0, 1000, 1000)
+        val icon = RawNode("ImageButton", id = "glyph", clickable = true, bounds = listOf(300, 300, 700, 700))
+        val held = RawNode("SendButton", hint = "Ghim", longClickable = true, bounds = listOf(700, 300, 900, 700))
+        val row = RawNode("View", text = "Ảnh", clickable = true, bounds = all, children = listOf(icon, held,
+            RawNode("ImageView", bounds = all), RawNode("Button", clickable = true, enabled = false, bounds = all)))
+        val page = RawWindow("app", "test.lab", "Album", row, true, all)
+        val read = checkNotNull(ScreenReader.summarize(listOf(page), 1000, 1000, { it }).first)
+        assertEquals(listOf(row, icon, held), read.sources)
+        val (_, button, longPress) = read.view.items
+        assertEquals("glyph", button.id)
+        assertEquals(icon.bounds, button.area)
+        assertTrue(button.tappable && button.text.isEmpty())
+        assertEquals("Ghim", longPress.fullHint)
+        assertTrue(longPress.held)
+    }
+
     @Test fun everyRecordedScreenIsCompactUniqueAndVisible() {
         assertTrue(names.size >= 12)
         for (name in names) {
@@ -43,7 +60,8 @@ class ScreenReaderTest {
             // nor which apps hold an unsaved edit: that never leaves the phone.
             assertEquals(name, v.copy(id = 0, blocks = emptyMap(), cut = emptySet(), beyond = emptyList(), window = "", under = "", front = emptyList(),
                 edits = emptySet(), foreign = false, listEntries = emptyMap(),
-                items = v.items.map { it.copy(truncated = it.truncated || it.ref in v.cut, rowInfo = null, more = false, viewId = "", overlay = false, descriptionLabel = false, held = false) }), ScreenJson.readView(json).copy(appName = v.appName))
+                items = v.items.map { it.copy(truncated = it.truncated || it.ref in v.cut, rowInfo = null, more = false, viewId = "", overlay = false, descriptionLabel = false, held = false,
+                    focused = false, editorClass = "") }), ScreenJson.readView(json).copy(appName = v.appName))
         }
     }
 

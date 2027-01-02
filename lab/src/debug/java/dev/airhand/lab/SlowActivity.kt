@@ -38,7 +38,14 @@ class SlowActivity : Activity() {
     }
 
     /** An address of this app while it is in front: the page stays as it is for a while, and then the next one comes. */
-    override fun onNewIntent(next: android.content.Intent) { super.onNewIntent(next); later.postDelayed({ rows() }, ms) }
+    override fun onNewIntent(next: android.content.Intent) {
+        super.onNewIntent(next)
+        if (next.getBooleanExtra("shorter", false)) {
+            body.removeViews(6, body.childCount - 6)
+            body.removeViews(1, 4)
+            (body.getChildAt(1) as Button).apply { setOnClickListener { text = "Lamp details" } }
+        } else later.postDelayed({ rows() }, ms)
+    }
 
     private fun rows(n: Int = 12) { body.removeAllViews(); body.addView(line("$n lamps for the desk")); for (i in 1..n) body.addView(button("Lamp $i, ${20 + i} credits")) }
 

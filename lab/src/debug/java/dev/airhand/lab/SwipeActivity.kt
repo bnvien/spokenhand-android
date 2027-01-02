@@ -90,6 +90,54 @@ class SwipeActivity : Activity() {
 
     override fun onCreate(saved: Bundle?) {
         super.onCreate(saved)
+        if (scene() == "editor-bar" || scene() == "editor-swap") return setContentView(LinearLayout(this).apply {
+            isFocusableInTouchMode = true
+            setPadding(60, 130, 60, 130)
+            val editor = android.widget.EditText(context).apply {
+                id = R.id.shop_search
+                hint = "Tìm tranh"
+                isSingleLine = true
+                visibility = View.GONE
+            }
+            val bar = if (scene() == "editor-bar") android.widget.Button(context).apply {
+                text = "Tìm tranh"
+                id = R.id.shop_search
+            } else android.widget.EditText(context).apply { hint = "Bộ sưu tập" }
+            bar.setOnClickListener {
+                bar.visibility = View.GONE
+                editor.visibility = View.VISIBLE
+                editor.requestFocus()
+            }
+            addView(bar, -1, -2)
+            addView(editor, -1, -2)
+        })
+        if (scene() == "album") return setContentView(LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            isFocusableInTouchMode = true
+            setPadding(60, 130, 60, 130)
+            addView(android.widget.EditText(context).apply {
+                id = R.id.shop_search
+                hint = "Tìm tranh"
+                isSingleLine = true
+            })
+            addView(FrameLayout(context).apply {
+                contentDescription = "Bộ sưu tập"
+                setOnClickListener { Log.i("LabSwipe", "album") }
+                addView(TextView(context).apply { text = "Bộ sưu tập"; textSize = 22f })
+                addView(android.widget.ImageButton(context).apply {
+                    setImageResource(android.R.drawable.ic_menu_gallery)
+                    setOnClickListener {
+                        contentDescription = "Đã chọn"
+                        setImageResource(android.R.drawable.checkbox_on_background)
+                        Log.i("LabSwipe", "gallery")
+                    }
+                }, FrameLayout.LayoutParams(180, 180, android.view.Gravity.CENTER))
+            }, LinearLayout.LayoutParams(-1, 0, 1f))
+            addView(android.widget.Button(context).apply {
+                text = "Xóa tranh"
+                setOnTouchListener(Pad { Log.i("LabSwipe", "swiped") })
+            }, LinearLayout.LayoutParams(-1, 0, 1f))
+        })
         if (scene().startsWith("drawer") || scene() == "feed") return drawer(scene() == "drawer-rtl")
         if (scene().startsWith("page-")) return setContentView(TextView(this).apply {
             val left = scene() == "page-left"

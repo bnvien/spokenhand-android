@@ -17,6 +17,26 @@ class DescribedTargetsTest {
         (DescribedTargets.resolve(view, step, others = true) as? DescribedTargets.Result.Found)?.let { DescribedTargets.used(view, it)!!.ref }
     private fun miss(view: ScreenView, step: DescribedStep) = DescribedTargets.resolve(view, step, others = true) as DescribedTargets.Result.Miss
 
+    @Test fun aPlannedNameCanFollowOneRowAcrossThePage() {
+        val row = item(7, "row", "Vườn mai")
+        val moved = row.copy(ref = 2, area = listOf(0, 80, 1000, 150))
+        val from = page(row)
+        val tap = Act.Tap(row.ref).apply { plannedTarget = step(row.text).target() }
+        fun find(view: ScreenView, act: Act = tap) = DescribedTargets.plannedTap(act, from, view)
+        assertNull(ScreenReader.shifted(row, page(moved)))
+        assertEquals(moved, find(page(moved)))
+        assertNull(find(page(moved), Act.Tap(row.ref)))
+        assertNull(find(page(moved), tap.copy()))
+        assertNull(find(page(moved, moved.copy(ref = 3, role = "button"))))
+        assertNull(find(page(moved.copy(text = "Hồ sen"))))
+        assertNull(find(page(moved.copy(secret = true))))
+        assertNull(find(page(moved.copy(enabled = false))))
+        assertNull(find(page(moved).copy(app = "elsewhere")))
+        assertNull(find(page(moved).copy(window = "another")))
+        assertNull(find(page(moved).copy(dialog = true)))
+        assertNull(find(page(moved).copy(secret = true)))
+    }
+
     @Test fun anotherNameFindsTheControlOnlyWhenAsked() {
         val view = page(item(1, "button", "Narrow down"), item(2, "button", "Sort"))
         val step = step("Filters", "Refine", "Narrow down")
@@ -107,7 +127,10 @@ class DescribedTargetsTest {
     /** Searching again where the box still holds the last search. */
     @Test fun anOldSearchIsReplaced() {
         for (hint in listOf("Search products", "Search in this shop", "Type to search", "Search messages"))
-            assertEquals(hint, 1, found(page(item(1, "field", "red kettle", hint, editable = true)), type("Search")))
+            assertEquals(hint, 1, found(page(item(1, "search", "red kettle", hint, editable = true)), type("Search")))
+        val generic = page(item(1, "field", "red kettle", "Search products", editable = true))
+        assertEquals(DescribedTargets.Why.FILLED, miss(generic, type("Search")).why)
+        assertEquals(1, found(generic, type("Search products")))
         assertEquals("By its resource", 1, found(page(item(1, "field", "red kettle", "Find search results here", editable = true).copy(id = "search_src_text")), type("Search")))
     }
 

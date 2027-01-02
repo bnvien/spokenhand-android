@@ -81,7 +81,7 @@ internal object SpokenStep {
 
     /** Text this step puts somewhere: a message, a form, the clipboard, Memory. What goes into a search box is the request. */
     private fun written(step: Decision, view: ScreenView, owner: List<String>, public: List<String>): List<String> = listOf(step.message) + when (val act = step.act) {
-        is Act.Type -> if (view.items.any { it.ref == act.ref && AgentGate.searchField(it) }) emptyList() else listOf(act.text)
+        is Act.Type -> if (view.items.any { it.ref == act.ref && SearchBox.field(it) }) emptyList() else listOf(act.text)
         is Act.Copy -> listOf(act.from, act.to)
         is Act.CopyReading -> listOf(act.text)
         // The hour of an alarm is no text. What is said of it has to pass as a count.

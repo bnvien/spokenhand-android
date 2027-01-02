@@ -404,7 +404,7 @@ internal class AgentLoop(
         else all.dropLast(1) + all.last().let { it.copy(decision = it.decision.copy(notes = notes)) } }
     /** A saved detail on its way into a page although nothing in the request points to it. A search box is no form. */
     private fun savedDetail(view: ScreenView, act: Act, active: Request): Boolean {
-        if (act !is Act.Type || view.items.any { it.ref == act.ref && AgentGate.searchField(it) }) return false
+        if (act !is Act.Type || view.items.any { it.ref == act.ref && SearchBox.field(it) }) return false
         val use = brain.taskMemory ?: return false
         // "Yes" to a question about the detail points to it as well.
         val asked = runCatching { active.exchange.wire().flatMap { it.values } }.getOrDefault(emptyList())
@@ -1407,6 +1407,11 @@ internal class AgentLoop(
                     view = now
                     fromPlan = true
                     val way = (found as DescribedTargets.Result.Found).way
+                    val tap = found.decision.act as? Act.Tap
+                    if (tap != null && !tap.double && tap.level == null && (way == DescribedTargets.Way.LABEL || way == DescribedTargets.Way.OTHER_NAME)) {
+                        val target = checkNotNull(next.act.step.target())
+                        tap.plannedTarget = if (way == DescribedTargets.Way.LABEL) target.copy(others = emptyList()) else target
+                    }
                     if (way != DescribedTargets.Way.NONE) plans.sought(AppMaps.of(now), found = true)
                     onPlanMove("named step found: ${way.name.lowercase()}, ${waited} ms")
                     found.decision
@@ -1911,7 +1916,7 @@ internal class AgentLoop(
                     act is Act.DragDrop -> true
                     consequential || AgentGate.targetsToggle(view, act) -> false
                     act is Act.Tap || act is Act.TapAt || act is Act.Swipe -> kind == AgentGate.Check.Allow
-                    act is Act.Type -> view.items.any { it.ref == act.ref && AgentGate.searchField(it) }
+                    act is Act.Type -> view.items.any { it.ref == act.ref && SearchBox.field(it) }
                     act is Act.Request -> act.screen && decision.effect == Effect.NONE
                     act == Act.Wait -> true
                     act is Act.Own -> act.move.shows
