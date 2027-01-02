@@ -59,7 +59,6 @@ class SettingsActivity : Screen() {
     private lateinit var status: TextView
     private lateinit var keysSummary: TextView
     private lateinit var permissionsSummary: TextView
-    private lateinit var languageSummary: TextView
     /** The line below each permission. Read notifications has more to say and keeps its own. */
     private val grantLines = mutableMapOf<Grant, TextView>()
     /** Android asks no more for these. Only its app settings can still allow them. */
@@ -199,7 +198,7 @@ class SettingsActivity : Screen() {
         // A line stands below a name only when something is missing or switched off that is needed.
         fun entry(page: Page, detail: String? = null) = item(page.icon, page.title, detail) { show(page) }
         keysSummary = entry(Page.ASSISTANT)
-        languageSummary = entry(Page.LANGUAGE)
+        entry(Page.LANGUAGE)
         // Memory has its own place on the main page.
         entry(Page.MEMORY)
         entry(Page.HISTORY)
@@ -345,7 +344,6 @@ class SettingsActivity : Screen() {
     /** What [packLine] says already. */
     private var packSaid: SpeechPack.State? = null
     private fun packStands(state: SpeechPack.State) {
-        if (current == Page.HOME) return languageSummary.missing(if (state == SpeechPack.State.THERE) "" else "Needs a download".takeIf { state != SpeechPack.State.NONE }.orEmpty())
         if (state == packSaid) return
         packSaid = state
         packLine?.tell(when (state) {
@@ -1108,7 +1106,6 @@ class SettingsActivity : Screen() {
             Page.HOME -> phone.missing().let {
                 keysSummary.missing(it.keyLine)
                 permissionsSummary.missing(it.grantLine)
-                pack.look()
             }
             Page.LANGUAGE -> pack.look()
             Page.PERMISSIONS -> {
