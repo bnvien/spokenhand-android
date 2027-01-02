@@ -406,13 +406,18 @@ class AskFirstTest {
     /** The owner begins to speak when the tap is on its way. What they say is not known yet, so it waits for them. */
     @Test fun wordsThatBeginBeforeTheTapHoldItBack() {
         var speech = 0L
-        plan += send
-        val loop = AgentLoop(brain, phone, permit, approval, speechStarts = { speech }, readAnswer = { _, _, _ -> YES })
-        loop.start("Write to Mira", "run")
-        atTap = { speech++ }
-        then(Decision(Act.Finish("Well.", ""), "Answering"))
-        loop.spoken("Yes")
-        assertTrue("$did", did.isEmpty())
+        for (step in listOf(send, Decision(Act.Swipe(DropSpot(800, 350), DropSpot(100, 350)), "Deleting the message", Effect.COMMIT))) {
+            plan.clear()
+            plan += step
+            val loop = AgentLoop(brain, phone, AccessWindow.agent({ time }) { true }, approval, speechStarts = { speech }, readAnswer = { _, _, _ -> YES })
+            assertEquals(AgentState.ASK, loop.start("Write to Mira", "run").state)
+            var onTheWay = false
+            atTap = { speech++; onTheWay = true }
+            then(Decision(Act.Finish("Well.", ""), "Answering"))
+            loop.spoken("Yes")
+            assertTrue("${step.act}", onTheWay)
+            assertTrue("$did", did.isEmpty())
+        }
     }
 
     /** One yes is one tap. What may have gone out is not done again, neither on the old yes nor by asking once more. */
@@ -686,6 +691,27 @@ class AskFirstTest {
             val done = decides != NO && later === mail
             assertEquals(case, if (done) listOf(step.act) else emptyList(), did)
             assertEquals(case, done, TaskStep.Confirmed in told)
+        }
+    }
+
+    /** A yes that comes with another step than the one it was given for asks about that step, and does neither. */
+    @Test fun aYesForOneStepIsAQuestionForAnother() {
+        fun swipe(what: String) = Decision(Act.Swipe(DropSpot(800, 350), DropSpot(100, 350)), "Deleting the mail from $what", Effect.COMMIT)
+        for ((first, other) in listOf((send to chat("See you at six")) to (send.copy(message = "See you at nine") to chat("See you at nine")),
+            (swipe("Jo Diaz") to screen) to (swipe("Ada Reed") to screen))) {
+            did.clear()
+            fun execute(what: Pair<Decision, ScreenView>, agreed: HeldStep? = null) = AgentExecutor(phone, AccessWindow.agent({ time }) { true }).forRun("run", approval).let { on ->
+                screen = what.second
+                on.execute("Do it", what.second, emptyList(), what.first, listOf("Do it"), agreed = agreed) to on.asks
+            }
+            val (_, asked) = execute(first)
+            assertNotNull(asked)
+            val (result, next) = execute(other, asked)
+            assertTrue("$result", result is Done.Refused && result.untouched)
+            assertTrue("$did", did.isEmpty())
+            assertNotEquals(asked!!.question, checkNotNull(next).question)
+            assertTrue(execute(other, next).first is Done.Changed)
+            assertEquals(listOf(other.first.act), did)
         }
     }
 

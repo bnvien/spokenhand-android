@@ -94,7 +94,7 @@ class FinalGateTest {
     }
 
     @Test fun withoutAnIconThatCanBePressedNothingIsTapped() {
-        val none = mapOf<String, Tap.() -> Boolean>("no icon" to { frame(usable = false); false }, "it was not drawn in time" to { false }, "the keyboard is over it" to { frame(); frame(usable = false); true },
+        val none = mapOf<String, Tap.() -> Boolean>("no icon" to { frame(usable = false); false }, "it was not drawn in time" to { false }, "nobody knows whether it was" to { frame(); false }, "the keyboard is over it" to { frame(); frame(usable = false); true },
             "it cannot be drawn" to { error("no window") })
         for ((why, draw) in none) with(Tap()) {
             drawing = { draw() }
