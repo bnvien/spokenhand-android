@@ -1,6 +1,5 @@
 package dev.airhand.phone
 
-import android.app.NotificationManager
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioManager
@@ -186,18 +185,6 @@ internal class AndroidReadback(private val app: PhoneApp, private val voice: Boo
             busy -> "focus"
             filtered -> "interruption_filter"
             else -> null
-        }
-
-        /**
-         * Whether Do Not Disturb takes the sound away although the track seems to play. Android leaves the sound of a call alone. Any
-         * other it takes away in "Total silence", and in the ordinary mode when the owner does not let the sound of apps through ([media]).
-         * What cannot be told counts as silent: a warning nobody heard allows nothing. The volume, a mute and the frames that were really
-         * played are checked as always.
-         */
-        fun silenced(filter: Int, call: Boolean, media: () -> Boolean) = !call && when (filter) {
-            NotificationManager.INTERRUPTION_FILTER_NONE -> true
-            NotificationManager.INTERRUPTION_FILTER_PRIORITY -> !runCatching(media).getOrDefault(false)
-            else -> false
         }
 
         /** Android reports frames played, whereas write returns bytes accepted. This track is mono PCM16. */

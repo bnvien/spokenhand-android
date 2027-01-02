@@ -11,31 +11,6 @@ import android.speech.SpeechRecognizer
 import android.system.Os
 import android.system.OsConstants
 
-/** One contiguous 24 kHz capture. Average over each 1.5 input samples, carrying
- * fractional samples across short reads. Little endian mono PCM16 for AndroidEars. */
-internal class StopPcm {
-    private var units = 0
-    private var sum = 0
-
-    fun convert(samples: ShortArray): ByteArray {
-        val bytes = ByteArray((samples.size * 2 + units) / 3 * 2)
-        var pos = 0
-        for (sample in samples) {
-            val take = minOf(3 - units, 2)
-            sum += sample * take
-            units += take
-            if (units == 3) {
-                val value = sum / 3
-                bytes[pos++] = value.toByte()
-                bytes[pos++] = (value shr 8).toByte()
-                units = 2 - take
-                sum = sample * units
-            }
-        }
-        return bytes
-    }
-}
-
 /** A ready callback is not evidence of source support. Only the service can drain
  * this pipe. A service ignoring the source never earns the right to veto a tap. */
 internal class StopResults(

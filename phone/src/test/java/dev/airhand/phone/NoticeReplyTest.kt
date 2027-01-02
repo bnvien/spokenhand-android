@@ -99,6 +99,55 @@ class NoticeReplyTest {
         } finally { Languages.now = Languages.english }
     }
 
+    /** One yes is one reply, to the very conversation they were asked about. */
+    @Test fun aYesSendsTheReplyOnceAndToNobodyElse() {
+        Languages.now = Languages.english
+        val moments = mapOf<String, (Source, Phone) -> Unit>(
+            "nothing" to { _, _ -> },
+            "another conversation took its place" to { source, _ -> source.raws[0] = chat(who = "Nell Ford") },
+            "it is gone" to { source, _ -> source.raws.clear() },
+            "it takes no reply any more" to { source, _ -> source.raws[0] = chat(reply = false) },
+            "the access is gone" to { source, _ -> source.access = Notices.Access.NOT_GRANTED },
+            "a stop at the last moment" to { source, phone -> source.late = { phone.spokenFinal!!.window.interrupt() } },
+            "a stop by voice then" to { source, phone -> source.late = { phone.spokenFinal!!.window.voiceStop() } })
+        for ((what, happens) in moments) {
+            val source = Source(mutableListOf(chat()))
+            val hands = Phone()
+            val phone = object : Hands by hands { override fun notices() = NoticeDesk(source) }
+            val executor = AgentExecutor(phone, permit).inACall()
+            val step = Decision(Act.ReplyNotice(NoticeDesk(source).let { (it.target(who = "Ari") as Notices.Target.One).notice.id }, "", "", "On my way"), "Replying", Effect.COMMIT)
+            val done = executor.withAYes(hands.observe(), step, listOf(words), between = { assertTrue(source.sent.isEmpty()); happens(source, hands) })
+            assertEquals(what, if (what == "nothing") listOf("k1" to "On my way") else emptyList(), source.sent)
+            assertEquals(what, what != "nothing", done is Done.Refused)
+            if (what != "nothing") continue
+            val again = executor.execute(words, hands.observe(), emptyList(), step, listOf(words))
+            assertTrue("The yes is used up, and the same is not sent twice: $again", again is Done.Refused && again.untouched && source.sent.size == 1)
+        }
+    }
+
+    /** The right to send is for once, and only as long as nothing stopped it. */
+    @Test fun thePermitIsGoodForOneReply() {
+        Languages.now = Languages.english
+        var spent = emptyList<Boolean>()
+        val hands = Phone()
+        var allowed = true
+        val final = DirectFinal(ActionFacts("Lab Chat", AgentGate.Kind.SEND, "Reply", listOf("Ari Lane"), listOf("On my way"), emptyList()), "") { permit ->
+            allowed = false
+            val stopped = permit.spend()
+            assertFalse(permit.holds())
+            allowed = true
+            spent = listOf(stopped, permit.spend(), permit.spend())
+            Done.Changed(hands.observe())
+        }
+        val executor = AgentExecutor(hands, permit).inACall()
+        val held = HeldStep(Decision(Act.Wait, "Replying", Effect.COMMIT), final.facts, hands.observe(), "", "")
+        executor.commitDirect(final, listOf(words), { allowed }) { held }
+        assertTrue("Nobody has said yes", spent.isEmpty())
+        executor.agreed = held
+        executor.commitDirect(final, listOf(words), { allowed }) { held }
+        assertEquals(listOf(false, true, false), spent)
+    }
+
     @Test fun aLongReplyIsAnnouncedByItsRecipientOnlyLikeAnyMessage() {
         val phone = Phone()
         val text = "I'm on my way now but the traffic is heavy so it might take another twenty minutes"

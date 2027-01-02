@@ -824,6 +824,15 @@ internal object VoiceRoute {
     private val byMedia = setOf(android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, android.media.AudioDeviceInfo.TYPE_BLE_HEADSET,
         android.media.AudioDeviceInfo.TYPE_BLE_SPEAKER, android.media.AudioDeviceInfo.TYPE_HEARING_AID)
     fun byMedia(type: Int) = type in byMedia
+    /**
+     * Whether Do Not Disturb takes away a sound that is not a call's, although the track seems to play: in "Total silence", and in the
+     * ordinary mode when the owner does not let the sound of apps through ([media]). What cannot be told counts as silent.
+     */
+    fun silenced(filter: Int, media: () -> Boolean) = when (filter) {
+        android.app.NotificationManager.INTERRUPTION_FILTER_NONE -> true
+        android.app.NotificationManager.INTERRUPTION_FILTER_PRIORITY -> !runCatching(media).getOrDefault(false)
+        else -> false
+    }
     fun personal(device: android.media.AudioDeviceInfo) = device.type in personal
     fun speaker(manager: AudioManager): android.media.AudioDeviceInfo? {
         val outputs = manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
@@ -842,7 +851,7 @@ internal class VoiceVolume(context: android.content.Context) {
     /** The voice goes to earbuds, a car or hearing aids over Bluetooth. */
     fun earbuds() = testEarbuds ?: manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).any { VoiceRoute.byMedia(it.type) }
     /** Do Not Disturb takes a sound away that is not a call's. */
-    fun filtered() = AndroidReadback.silenced(notifications.currentInterruptionFilter, false) {
+    fun filtered() = VoiceRoute.silenced(notifications.currentInterruptionFilter) {
         notifications.consolidatedNotificationPolicy.priorityCategories and android.app.NotificationManager.Policy.PRIORITY_CATEGORY_MEDIA != 0
     }
     /** The voice plays as media, so that the keys change what the earbuds follow. An assistant's sound has a volume of its own on Android 17. */

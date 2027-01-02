@@ -173,6 +173,31 @@ internal class ShortcutSilence(private val clock: () -> Long, private val echo: 
     }
 }
 
+/** One contiguous 24 kHz capture. Average over each 1.5 input samples, carrying
+ * fractional samples across short reads. Little endian mono PCM16 for AndroidEars. */
+internal class StopPcm {
+    private var units = 0
+    private var sum = 0
+
+    fun convert(samples: ShortArray): ByteArray {
+        val bytes = ByteArray((samples.size * 2 + units) / 3 * 2)
+        var pos = 0
+        for (sample in samples) {
+            val take = minOf(3 - units, 2)
+            sum += sample * take
+            units += take
+            if (units == 3) {
+                val value = sum / 3
+                bytes[pos++] = value.toByte()
+                bytes[pos++] = (value shr 8).toByte()
+                units = 2 - take
+                sum = sample * units
+            }
+        }
+        return bytes
+    }
+}
+
 /** Android's recognizer on a pipe. It never opens a microphone: if the recognizer does not take the pipe, it would open one of its own, and then it is ended for good. */
 internal class EarlyEars(private val context: Context, private val silence: ShortcutSilence, private val heard: (String, Boolean) -> Unit, private val log: (String) -> Unit) {
     private val main = Handler(Looper.getMainLooper())

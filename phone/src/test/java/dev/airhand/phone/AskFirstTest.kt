@@ -19,12 +19,18 @@ class AskFirstTest {
     private var atLook: () -> Unit = {}
     private var atPlan: () -> Unit = {}
     private var contact: String? = null
+    /** There is a voice, it can be used now, and the icon can be pressed. */
+    private var speaks = true
+    private var canAsk = true
+    private var icon = true
     /** What comes of a step. */
     private var comes: () -> Done = { Done.Changed(screen) }
     private fun chat(text: String, who: String = "Mira", more: List<ScreenItem> = emptyList()) = ScreenView("chat", "Chat", listOf(ScreenItem(1, "button", "Send", tappable = true, area = listOf(900, 750, 990, 880)),
         ScreenItem(2, "heading", who, area = listOf(0, 20, 900, 90)), ScreenItem(3, "field", text, "Message", editable = true, area = listOf(0, 750, 890, 880))) + more, window = "w").pictured()
     private val phone = object : Hands {
-        override val spokenFinal = inertSpeech { words, _ -> fail("Nothing is announced: $words") }
+        private val window = ReadbackWindow()
+        private val gate = SpokenFinal(window, { 0L }, { fail("Nothing is waited for") }, { window.stopFrame(it, icon, 0L); icon }, { words, _, _ -> throw AssertionError("Nothing is announced: $words") }, available = { canAsk })
+        override val spokenFinal get() = gate.takeIf { speaks }
         override fun apps() = listOf("Chat", "Maps")
         override fun contactName(number: String) = contact
         override fun observe(): ScreenView { atLook(); return screen }
@@ -378,6 +384,87 @@ class AskFirstTest {
         assertFalse(done)
         assertTrue(inertSpeech().run("Sending it.", { true }, agreed = true) { done = true; Done.Changed(screen) } is Done.Changed)
         assertTrue(done)
+    }
+
+    /** Spoken answers off, the phone locked, or no voice at all: nobody can be asked, so nothing is done and nothing waits for a yes. */
+    @Test fun withoutAVoiceNothingIsAskedOrDone() {
+        for (gone in listOf({ speaks = false }, { canAsk = false })) {
+            plan.clear(); told.clear()
+            speaks = true; canAsk = true
+            gone()
+            plan += send
+            then(sent, sent)
+            val loop = AgentLoop(brain, phone, AccessWindow.agent({ time }) { true }, approval, onSay = { told += it })
+            assertNotEquals(AgentState.ASK, loop.start("Write to Mira", "run").state)
+            assertFalse(loop.asksFirst)
+            assertTrue("$did", did.isEmpty())
+        }
+    }
+
+    /** They said yes, and then the voice, the icon or the screen is gone before the tap. */
+    @Test fun aYesIsWorthNothingWithoutAVoiceAndAnIcon() {
+        for ((why, gone) in listOf("no voice" to { speaks = false }, "answers off" to { canAsk = false }, "no icon" to { icon = false })) for (late in listOf(false, true)) {
+            if (late && why != "answers off") continue
+            speaks = true; canAsk = true; icon = true
+            val end = agreedTo(send) { if (late) atTap = { atTap = {}; gone() } else gone() }
+            assertEquals("$why $late", AgentState.FAILED to SpokenFinal.FAILED, end.state to end.summary)
+            assertTrue("$why $late $did", did.isEmpty())
+            assertFalse("$why $late", TaskStep.Confirmed in told)
+        }
+    }
+
+    /** The owner begins to speak when the tap is on its way. What they say is not known yet, so it waits for them. */
+    @Test fun wordsThatBeginBeforeTheTapHoldItBack() {
+        var speech = 0L
+        plan += send
+        val loop = AgentLoop(brain, phone, permit, approval, speechStarts = { speech }, readAnswer = { _, _, _ -> YES })
+        loop.start("Write to Mira", "run")
+        atTap = { speech++ }
+        then(Decision(Act.Finish("Well.", ""), "Answering"))
+        loop.spoken("Yes")
+        assertTrue("$did", did.isEmpty())
+    }
+
+    /** One yes is one tap. What may have gone out is not done again, neither on the old yes nor by asking once more. */
+    @Test fun whatMayHaveGoneOutIsNotDoneAgain() {
+        comes = { Done.Refused(SessionActions.UNCERTAIN) }
+        val end = agreedTo(send, send, send, Decision(Act.Finish("I can't tell whether it went out.", ""), "Answering"))
+        assertNotEquals("${end.summary} $did", AgentState.ASK, end.state)
+        assertEquals("$did", 1, did.size)
+        assertFalse(TaskStep.Confirmed in told)
+    }
+
+    /** A password on the page is neither read out nor sent to the model that reads the yes, and nothing final is written into it. */
+    @Test fun aSecretIsNoPartOfTheQuestion() {
+        val secret = ScreenItem(4, "field", "lantern-7", "Password", editable = true, secret = true, area = listOf(0, 500, 900, 600))
+        screen = chat("See you at six", more = listOf(secret))
+        val step = send.copy(recipient = "lantern-7", message = "lantern-7")
+        val held = checkNotNull(AgentExecutor(phone, permit).inACall().apply { execute("Write", screen, emptyList(), step, listOf("Write")) }.asks)
+        assertEquals("Shall I send this to Mira: “See you at six”?", held.question)
+        assertFalse("lantern-7" in EngineJson.write(FinalAnswer.body(held, listOf(false to held.question, true to "Yes"), QuickModel.LUNA)))
+        val typed = AgentExecutor(phone, permit).inACall()
+        assertTrue(typed.execute("Write", screen, emptyList(), Decision(Act.Type(4, "value", true), "Typing", Effect.COMMIT), listOf("Write")).let { it is Done.Refused && it.untouched })
+        assertNull(typed.asks)
+        assertTrue("$did", did.isEmpty())
+    }
+
+    /** Whom a call reaches is read from the page and the phone's contacts, never from the planner. A name has to belong to that number. */
+    @Test fun aCallNamesWhoeverThePageTiesToTheNumber() {
+        fun pad(vararg rows: ScreenItem) = ScreenView("dialer", "Phone", listOf(ScreenItem(1, "button", "Call", tappable = true, area = listOf(810, 750, 985, 870)),
+            ScreenItem(2, "field", "202-555-0138", "Phone number", editable = true, id = "digits")) + rows, window = "w").pictured()
+        val number = "the number ending in 0 1 3 8"
+        for ((page, saved, whom) in listOf(
+            Triple(pad(), null, number), Triple(pad(), "Nell Ford", "Nell Ford"),
+            Triple(pad(ScreenItem(3, "row", "Nell Ford +12025550138 · +1 202-555-0138", tappable = true)), null, "Nell Ford"),
+            Triple(pad(ScreenItem(3, "row", "Juno Hale +1 202-555-0199")), null, number),
+            Triple(pad(ScreenItem(3, "button", "Add 202-555-0138 to contacts", tappable = true)), null, number),
+            Triple(pad(ScreenItem(3, "row", "Nell Ford 202-555-0138"), ScreenItem(4, "row", "Juno Hale 202-555-0138")), null, number))) {
+            screen = page
+            contact = saved
+            val asked = AgentExecutor(phone, permit).inACall()
+            asked.execute("Call", page, emptyList(), Decision(Act.Tap(1), "Calling Sam", Effect.COMMIT, kind = AgentGate.Kind.CALL, recipient = "Sam"), listOf("Call"))
+            assertEquals("${page.items}", "Shall I call $whom?", asked.asks?.question)
+        }
     }
 
     @Test fun withoutACallNobodyCanBeAsked() {

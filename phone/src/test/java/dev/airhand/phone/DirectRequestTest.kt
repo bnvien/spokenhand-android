@@ -347,6 +347,22 @@ class DirectRequestTest {
         }
     }
 
+    /** One yes is one call, to the number they were asked about. */
+    @Test fun aYesPlacesTheCallOnceAndAStopAtTheLastMomentNone() {
+        Languages.now = Languages.english
+        for (stop in listOf(null, { it: ReadbackWindow -> it.interrupt() }, { it: ReadbackWindow -> it.voiceStop() })) with(Phone(home)) {
+            beforeDispatch = stop
+            val executor = AgentExecutor(this, permit).inACall()
+            val done = executor.withAYes(screen, direct, listOf("Call Sam Carter"), between = { assertEquals("Shall I call Sam Carter?", it.question); assertTrue(events.none { it.startsWith("request") }) })
+            assertEquals(stop == null, done is Done.Changed)
+            assertEquals("$events", if (stop == null) 1 else 0, events.count { it.startsWith("request") })
+            assertFalse("The planner does not go on by tapping", executor.phoneRefused)
+            val again = executor.execute("Call Sam Carter", screen, apps(), direct, listOf("Call Sam Carter"))
+            assertTrue("$again", again is Done.Refused && again.untouched)
+            assertEquals("The yes is used up", if (stop == null) 1 else 0, events.count { it.startsWith("request") })
+        }
+    }
+
     // A touch in the last moment holds back a tapped call. It must hold back a direct one too, and end it there.
     @Test fun aStopInTheLastMomentStillHoldsBackADirectCall() {
         with(Phone(home)) {
