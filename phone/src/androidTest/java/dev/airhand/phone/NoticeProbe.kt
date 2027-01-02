@@ -6,7 +6,7 @@ import android.os.SystemClock
 
 /**
  * Notifications on the lab: reads the lab app's synthetic notifications through the real listener, replies to the
- * conversation through AgentExecutor's guard (real 1.5 s Stop window, the warning recorded instead of played),
+ * conversation through AgentExecutor's guard (the yes is given at once),
  * marks it read, tries a late reply to the gone notification, and dismisses one. Reports codes and counts only.
  */
 internal class NoticeProbe(private val host: Instrumentation, private val report: Bundle) {

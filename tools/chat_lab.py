@@ -4001,7 +4001,7 @@ def goodbye_scenes(only=None):
             scene(f"language {code}: a final swipe ({way}) is asked about, and a yes makes it", mail(way, send("say", "yes")), False, lambda text: heard(text) and archived() == 1, away + sent_once)
         scene(f"language {code}: a final swipe on another page than they were asked on is not made", mail("archive", f"am start -W -S -n {lab_app}/.SwipeActivity --es scene photos", "sleep 2", send("say", "yes")), False, lambda text: archived() == 0, away)
         message("a no sends nothing", answers(send("say", "no")), False, 0, lambda text: "final_answer=NO" in text, question + ["haven’t done it"], sent_once)
-        message("a change is asked about again, and then a yes", lambda: (answers(send("say", "yes but fifteen minutes"))(), upon("Fifteen minutes late", 3.5, send("say", "yes"))), False, 1,
+        message("a change is asked about again, and then a yes", lambda: (answers(send("say", "yes but fifteen minutes"))(), upon("commentary.append .*Fifteen minutes late", 3.5, send("say", "yes"))), False, 1,
                 at_once, question + ["Shall I send this to Ari Lane: “Fifteen minutes late”?", *sent_once], twice)
         message("a question back sends nothing", answers(send("say", "what will you ask me")), False, 0)
         for word in dict.fromkeys((halt, "Stop")):
