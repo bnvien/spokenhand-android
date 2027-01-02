@@ -239,7 +239,7 @@ internal class MemoryConversation(private val book: PersonalMemory) {
     }
 
     private fun refused(fact: PersonalFact) = fact.value.isBlank() || fact.value.length > 300 || fact.value.any(LocalDraft::unsafeCharacter) ||
-        !fact.freeText && fact.person == null && (if (fact.key == "home" || fact.key == "work") noPlace else unsafe).containsMatchIn(fact.value)
+        !fact.freeText && fact.person == null && ((if (fact.key == "home" || fact.key == "work") noPlace else unsafe).containsMatchIn(fact.value) || Languages.now.namesSecret(fact.value))
 
     /**
      * An item of an import as this phone would keep it, or null where Memory refuses it. A person is linked again only when this phone's
@@ -250,7 +250,7 @@ internal class MemoryConversation(private val book: PersonalMemory) {
         if (!found.freeText && !person && found.key != "home" && found.key != "work" || person && !safeName(found.value)) return null
         val link = if (person) runCatching { contact(found.value) }.getOrNull()?.takeIf { it.name == found.value } else null
         val fact = found.copy(person = link).inOwnerWords()
-        return fact.takeUnless { refused(it) || secret.containsMatchIn(it.value) || DirectRequest.cardNumber(it.value) }
+        return fact.takeUnless { refused(it) || secret.containsMatchIn(it.value) || Languages.now.namesSecret(it.value) || DirectRequest.cardNumber(it.value) }
     }
 
     /** Every writer's save point. Free text is kept in the owner's words ([PersonalFact.inOwnerWords]). */

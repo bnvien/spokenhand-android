@@ -49,7 +49,7 @@ class InstructionsActivity : Screen() {
     }
 
     private fun LinearLayout.group(reader: Instruction.Reader) {
-        val texts = Instructions.of(reader)
+        val texts = Instructions.of(reader).filter(Languages.now::uses)
         if (reader != Instruction.Reader.entries.first()) gap(20)
         addView(row().apply {
             setPadding(dp(6), 0, dp(10), 0)
@@ -105,7 +105,7 @@ class InstructionsActivity : Screen() {
         title = one.title
         scrollPage().column().apply {
             setupHead(one.title, ::close)
-            addView(card().apply { label(one.text, 15).apply { id = R.id.skill_text; setLineSpacing(0f, 1.2f) } }, -1, -2)
+            addView(card().apply { label(Languages.now.read(one), 15).apply { id = R.id.skill_text; setLineSpacing(0f, 1.2f) } }, -1, -2)
         }
     }
 

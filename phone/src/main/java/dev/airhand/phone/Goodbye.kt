@@ -30,7 +30,7 @@ internal object Goodbye {
     private val anywhere = Regex("""\b(?:good ?bye|bye|hang up)\b""")
     private val ending = Regex("""(?:^|[^\p{L}\p{N}])(?:good ?bye|bye|hang up)(?: for now| now| please)*[^\p{L}\p{N}]*$""")
 
-    private fun plain(text: String) = text.trim().lowercase().replace('’', '\'').replace(Regex("\\s+"), " ")
+    private fun plain(text: String) = Languages.now.plain(text).trim().lowercase().replace('’', '\'').replace(Regex("\\s+"), " ")
 
     /** Also when the owner says the assistant's name with it: "Thanks, Velrin. Bye." */
     fun closes(turn: String) = (listOf(turn, OwnName.parts(turn)) + OwnName.bare(turn).map { it.rest }).any { said -> plain(said).let { it.length <= MAX_LENGTH && closing.matches(it) } }

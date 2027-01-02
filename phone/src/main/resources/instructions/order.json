@@ -19,5 +19,5 @@
  "voice": [
   ["voice-name", "voice-language", "voice-talking 1", "voice-delegating 1", "voice-talking 2", "voice-safety 1", "voice-starting 1", "voice-safety 2", "voice-starting 2", "voice-delegating 2", "voice-goodbye", "voice-updates 1", "voice-safety 3", "voice-chat", "voice-memory", "voice-safety 4", "voice-talking 3", "voice-updates 2", "voice-delegating 3", "voice-updates 3", "voice-safety 5"]
  ],
- "later": ["chat", "screen-off", "voice-screen-off"]
+ "later": ["chat", "screen-off", "planner-language", "planner-last-tap", "voice-screen-off"]
 }

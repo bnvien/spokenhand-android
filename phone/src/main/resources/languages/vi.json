@@ -1,0 +1,13 @@
+{
+ "name": "Tiếng Việt",
+ "english": "Vietnamese",
+ "speech": "vi-VN",
+ "sign_off": "Tạm biệt và hẹn gặp lại.",
+ "stop": ["Dừng lại|Dừng lại đi", "Dừng|Dừng đi", "Thôi|Thôi đi", "Hủy|Huỷ|Hủy bỏ|Huỷ bỏ"],
+ "stop_not": ["đừng", "đừng có", "chớ"],
+ "goodbye": ["Tạm biệt|Chào tạm biệt|Tạm biệt và hẹn gặp lại|Tạm biệt bạn|Tạm biệt em|Tạm biệt anh|Tạm biệt chị", "Cúp máy|Cúp máy đi", "Kết thúc cuộc gọi"],
+ "goodbye_with": ["cảm ơn", "cám ơn", "cảm ơn nhiều", "cám ơn nhiều", "rất nhiều", "cảm ơn bạn|cám ơn bạn|cảm ơn bạn nhiều|cám ơn bạn nhiều", "cảm ơn em|cám ơn em|cảm ơn em nhiều|cám ơn em nhiều", "cảm ơn anh|cám ơn anh|cảm ơn anh nhiều|cám ơn anh nhiều", "cảm ơn chị|cám ơn chị|cảm ơn chị nhiều|cám ơn chị nhiều", "được rồi", "xong rồi", "thế thôi", "vậy thôi", "chỉ vậy thôi", "hẹn gặp lại", "ok", "vâng", "dạ", "nhé", "nha", "ạ"],
+ "secrets": ["mật khẩu", "mật mã", "mã PIN", "số PIN", "số thẻ", "mã OTP", "mã xác thực", "mã xác minh", "mã bảo mật", "mã bí mật", "khóa bí mật|khoá bí mật", "khóa API|khoá API", "mã CVV"],
+ "announcements": false,
+ "phrases": {}
+}

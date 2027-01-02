@@ -192,6 +192,8 @@ internal class CallTrial(private val host: Instrumentation, private val report: 
         val script = JSONObject(input("script").readText())
         val pcm = ByteBuffer.wrap(input("pcm").readBytes()).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
         check(input("script").delete() && input("pcm").delete())
+        // Of the assistant, for this process only.
+        script.optString("language").takeIf { it.isNotEmpty() }?.let { Languages.now = Languages.stored(it) }
         val rtc = script.getString("connection") == "rtc"
         LiveCall.testEncoders = LabEncoders()
         // The library's own account of a change of network. Its addresses are already shortened.

@@ -302,6 +302,11 @@ internal class PhoneApp : Application() {
         get() = OwnName.given
         set(value) { OwnName.given = value; preferences.edit().putString("assistant_name", OwnName.given).apply(); instant?.lines?.changed() }
 
+    /** Setup › Language: what the assistant speaks and understands. From the next call and message. */
+    var language: Language
+        get() = Languages.now
+        set(value) { Languages.now = value; preferences.edit().putString("language", value.code).apply(); instant?.lines?.changed() }
+
     /** On by default. */
     var hideOrbAfterCall: Boolean
         get() = preferences.getBoolean("hide_orb_after_call", true)
@@ -441,6 +446,7 @@ internal class PhoneApp : Application() {
         OldRoutes.wipe(this, preferences)
         Shortcuts.load(preferences)
         OwnName.given = preferences.getString("assistant_name", "").orEmpty()
+        Languages.now = Languages.stored(preferences.getString("language", null))
         ThisPhone.line = ThisPhone.read(this)
         loadSkills()
         AppMaps.shelf = { maps.shelf() }

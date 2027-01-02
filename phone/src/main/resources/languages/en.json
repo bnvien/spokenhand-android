@@ -1,0 +1,13 @@
+{
+ "name": "English",
+ "english": "English",
+ "speech": "en-US",
+ "sign_off": "Bye for now.",
+ "stop": ["Stop", "Cancel"],
+ "stop_not": ["don't", "never"],
+ "goodbye": ["Bye", "Goodbye", "Hang up"],
+ "goodbye_with": ["okay", "thanks", "thank you"],
+ "secrets": ["password", "passcode", "PIN code", "card number", "security code", "API key"],
+ "announcements": true,
+ "phrases": {}
+}

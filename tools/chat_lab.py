@@ -1,6 +1,6 @@
 """The chat on a lab emulator with a scripted planner, driven from the shell so that locks, a killed app and a restart are real.
 
-  AIRHAND_AVD=Airhand_Lab2 tools/android python3 tools/chat_lab.py [--no-restart] [--page] [--search] [--typed] [--lookup] [--repairs] [--web] [--files] [--models] [--first] [--name] [--lists] [--shop] [--skills] [--instructions] [--goodbye]
+  AIRHAND_AVD=Airhand_Lab2 tools/android python3 tools/chat_lab.py [--no-restart] [--page] [--search] [--typed] [--lookup] [--repairs] [--web] [--files] [--models] [--first] [--name] [--lists] [--shop] [--skills] [--instructions] [--language] [--goodbye]
 
 Free: nothing is sent to a provider. It installs the debug app of this checkout, sets a PIN for its scenes and removes it again, and
 deletes the lab chat's bubbles, the lab's saved conversations included. What is read back are counts and a hash, from the app's own log.
@@ -2127,7 +2127,7 @@ def says(name, limit=8):
 
 
 KEYS = ["API keys", "SpokenHand works with your own keys. They are protected by Android Keystore."]
-SETUP = ("AI Models", "Memory", "History", "Skills", "Instructions", "Shortcuts", "Permissions", "Calls", "Export and import", "Logs")
+SETUP = ("AI Models", "Language", "Memory", "History", "Skills", "Instructions", "Shortcuts", "Permissions", "Calls", "Export and import", "Logs")
 
 
 BOXES = {
@@ -2583,7 +2583,7 @@ def attachment_scenes():
 
     to_setup()
     words = words_on()
-    check("Setup: the entries in their order, and nothing below those from Memory to Shortcuts", [w for w in words if w in SETUP] == list(SETUP) and words[words.index("Memory"):words.index("Permissions") + 1] == list(SETUP[1:7]), words)
+    check("Setup: the entries in their order, and nothing below those from Language to Shortcuts", [w for w in words if w in SETUP] == list(SETUP) and words[words.index("Language"):words.index("Permissions") + 1] == list(SETUP[1:8]), words)
     chat()
     typed("chat-file", "Lease 2027.pdf|Budget.xlsx::file has Garden")
     typed("chat-file", "Pump manual.pdf|Harbor receipt.pdf::file has Outline")
@@ -2879,6 +2879,13 @@ def press(word, away=None):
     now = sheet()
     end = time.monotonic() + 10
     while not here() and time.monotonic() < end:
+        now = sheet()
+    # A row further down comes into sight first.
+    wide, high = map(int, re.findall(r"(\d+)x(\d+)", shell("wm size"))[-1])
+    for _ in range(6):
+        if here()[-1]["y"] < high * .93:
+            break
+        does(f"input swipe {wide // 2} {high * 2 // 3} {wide // 2} {high // 3} 700", 3)
         now = sheet()
     spot = here()[-1]
     shell(f"input tap {spot['x']} {spot['y']}")
@@ -3595,7 +3602,8 @@ def instruction_scenes():
     order = json.loads((skills_size.parity.agent.RESOURCES / "instructions/order.json").read_text(encoding="utf-8"))
     names = list(dict.fromkeys(place.split(" ")[0] for places in order["planner"] + order["voice"] + [order["later"]] for place in places))
     sizes = json.loads(skills_size.told())
-    groups = [[name for name in names if heads[name]["for"] in (reader, "both")] for reader in ("planner", "voice")]
+    # The rules of another language are shown only while one is in use.
+    groups = [[name for name in names if heads[name]["for"] in (reader, "both") and name not in ("planner-language", "planner-last-tap")] for reader in ("planner", "voice")]
 
     def look():
         for _ in range(4):
@@ -3679,6 +3687,77 @@ def instruction_scenes():
     does("input tap {} {}".format(*was["rows"][0]["at"]))
     picture("i10-large-letters-text")
     shell("input keyevent BACK; settings put system font_scale 1.0; sleep 2")
+
+
+def language_scenes():
+    """Setup, Language: the list, the words that stop and end a call, what is left to the owner, and that a call keeps its language."""
+    texts = {path.stem: json.loads(path.read_text(encoding="utf-8")) for path in (ROOT / "phone/src/main/resources/languages").glob("*.json")}
+    english = texts["en"]
+
+    def line(code, key):
+        """The words as the page shows them: one spelling of each, the English ones behind."""
+        return ", ".join(dict.fromkeys(word.split("|")[0] for word in texts[code][key] + english[key]))
+
+    def stands(code):
+        now = words_on()
+        tap = [w for w in now if "the last tap is yours" in w]
+        return all(w in now for w in (texts[code]["name"], "Stop it with", line(code, "stop"), "End a call with", line(code, "goodbye"))) and bool(tap) != texts[code]["announcements"], now
+
+    def looks_of(code):
+        for name, command in (("folded", "cmd uimode night no; settings put system font_scale 1.0; cmd device_state state 0"), ("dark", "cmd uimode night yes"), ("unfolded-dark", "cmd device_state state 2"),
+                              ("unfolded", "cmd uimode night no"), ("large-letters", "cmd device_state state 0; settings put system font_scale 1.8")):
+            turned(command)
+            check(f"language {code}: {name}", *stands(code))
+            picture(f"language-{code}-{name}")
+        turned("settings put system font_scale 1.0")
+
+    turned("cmd uimode night no; settings put system font_scale 1.0; cmd device_state state 0")
+    lab("language", "en")
+    lab("keys")
+    to_setup()
+    words = words_on()
+    check("language: the row stands below AI Models", words[words.index("AI Models"):][:3].count("Language") == 1, words)
+    picture("language-setup")
+    press("Language")
+    check("language: English says what its words are and keeps nothing back", *stands("en"))
+    picture("language-en")
+    before = "en"
+    for code in sorted(set(texts) - {"en"}):
+        press(texts[before]["name"])
+        listed = words_on()
+        check("language: the list has every one by its own name", {t["name"] for t in texts.values()} <= set(listed), listed)
+        picture(f"language-list-{code}")
+        press(texts[code]["name"])
+        check(f"language {code}: chosen", *stands(code))
+        looks_of(code)
+        back()
+        press("Instructions")
+        extra = {"Another language": True, "The last tap": not texts[code]["announcements"]}
+        check(f"language {code}: Instructions has the rules in use", all((name in words_on()) == there for name, there in extra.items()), words_on())
+        press("Another language")
+        check(f"language {code}: with its name in them", any(f"The owner speaks {texts[code]['english']}." in w for w in words_on()), words_on())
+        picture(f"language-{code}-instructions")
+        back()
+        back()
+        press("Language")
+        before = code
+    back()
+    to_setup()
+    press("Language")
+    check("language: it is kept", *stands(before))
+    back()
+    back()
+    done("arm", line="armed service=")
+    lab("head-call")
+    wait(lambda: facts().get("session") == "true", 15)
+    to_setup()
+    press("Language")
+    press(texts[before]["name"])
+    press("English")
+    check("language: a call keeps the one it began with", stands(before)[0] and "End the call to change the language." in words_on(), words_on())
+    picture("language-in-a-call")
+    hang_up()
+    lab("language", "en")
 
 
 def goodbye_scenes(only=None):
@@ -3795,6 +3874,25 @@ def goodbye_scenes(only=None):
         return run
     scene("the floating icon in a long task", switch("planner #2", "errand that works"), True, lambda text: "planner #4" not in text)
     scene("the floating icon over a warning", switch("spoken_final announcement_audio", "send Ari that I am running late"), True, lambda _: sent() == 0)
+
+    # The same call in every other language there is a file for, with the first of its own words.
+    for path in sorted((ROOT / "phone/src/main/resources/languages").glob("*.json")):
+        code, own = path.stem, json.loads(path.read_text(encoding="utf-8"))
+        if code == "en":
+            continue
+        halt, leave, last = (own[key][0].split("|")[0] for key in ("stop", "goodbye", "goodbye_with"))
+        lab("language", code)
+        ask = f"ay exactly '{own['sign_off']}'"
+        scene(f"language {code}: a goodbye behind a request", lambda: shell(send("say", "open the clock") + "; sleep 2; " + send("bye", f"{leave}.")), True, answered)
+        scene(f"language {code}: thanks and goodbye in a long task", errand("works", f"{last}, {leave}."), True, whole, [ask], ["three stops"])
+        for word in (halt, "Stop"):
+            scene(f"language {code}: {word} ends the work and not the call", lambda: (shell(send("say", "errand that works")), upon("planner #2", .3, send("word", f"{word}.|500"))), False, lambda text: "planner #4" not in text)
+        scene(f"language {code}: the voice's goodbye behind a stop ends nothing", lambda: shell(send("bye", f"{halt}.")), False, lambda text: "goodbye refused by=reply reason=stop" in text)
+        if not own["announcements"]:
+            for how in ("", " by mistake"):
+                scene(f"language {code}: a message is written and not sent{how}", lambda: shell(send("say", "send Ari that I am running late" + how)), False,
+                      lambda text: sent() == 0 and "Type -> Changed" in text and "outcome=last_tap" in text and "announcement_start" not in text, ["make the last tap yourself"])
+        lab("language", "en")
 
 
 def in_step_scenes():
@@ -4528,6 +4626,7 @@ def main():
     parser.add_argument("--several", action="store_true", help="only several apps in one run, a part of --map")
     parser.add_argument("--owner", action="store_true", help="only what the owner does during a run, a part of --map")
     parser.add_argument("--in-step", action="store_true", dest="in_step", help="only what the voice and the planner know of each other")
+    parser.add_argument("--language", action="store_true", help="only Setup, Language")
     parser.add_argument("--goodbye", nargs="?", const="", metavar="WORDS", help="only a goodbye while something runs, is said or waits. With words: only the scenes whose name has them")
     parser.add_argument("--large", action="store_true", help="with a file of 50 MB, and what it takes")
     parser.add_argument("--pictures", type=Path, help="a folder for screenshots of those scenes")
@@ -4539,7 +4638,7 @@ def main():
                        env=dict(os.environ, AIRHAND_CHAT_HEADERS=recordings))
         return
     # Without a part, everything runs. Parts can run on several labs at the same time.
-    only = [name for name in ("main", "page", "search", "typed", "lookup", "repairs", "voice", "zoom", "sideways", "player", "next", "early", "web", "files", "setup", "models", "first", "name", "lists", "shop", "skills", "instructions", "map", "maps", "press", "stay", "several", "owner", "in_step", "goodbye") if getattr(args, name) not in (None, False)]
+    only = [name for name in ("main", "page", "search", "typed", "lookup", "repairs", "voice", "zoom", "sideways", "player", "next", "early", "web", "files", "setup", "models", "first", "name", "lists", "shop", "skills", "instructions", "map", "maps", "press", "stay", "several", "owner", "in_step", "language", "goodbye") if getattr(args, name) not in (None, False)]
     PICTURES = args.pictures
     if PICTURES:
         PICTURES.mkdir(parents=True, exist_ok=True)
@@ -4651,6 +4750,8 @@ def main():
                 map_scenes(part)
         if not only or args.in_step:
             in_step_scenes()
+        if not only or args.language:
+            language_scenes()
         if not only or args.player:
             player_scenes()
         if not only or args.next:

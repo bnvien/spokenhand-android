@@ -1876,13 +1876,15 @@ internal class AgentLoop(
                 continue
             }
             if ((result as? Done.Refused)?.untouched != true) loose = interrupted(decision, result)
+            if (result is Done.Refused && result.untouched && result.reason.endsWith(SpokenFinal.LAST_TAP))
+                return end(AgentState.COMMIT, result.reason, FeedbackKind.AGENT_HANDOVER)
             if (result is Done.Refused && decision.effect == Effect.COMMIT && result.untouched) {
                 // A Stop, failed announcement or changed screen ends this request. A control that was gone by the
                 // tap can still prompt a different, corrected target.
                 // The phone's own refusal of a direct operation is the planner's to work around; the same request
                 // again still ends it below.
                 if (!executor.declined && !executor.phoneRefused) return end(AgentState.FAILED, result.reason, FeedbackKind.AGENT_FAILED)
-                declined[key to act.reviewTarget(view)] = result.reason
+                declined[key to act.reviewTarget(view)] = AgentExecutor.toOwner(result.reason)
             }
             // The owner or another window came in between. Another look would only try it again on a page that is theirs now.
             if (Scrolling.taken(act, result)) return if (closing(active)) end(AgentState.FAILED, Scrolling.TAKEN) else continue
@@ -2054,7 +2056,7 @@ internal class AgentLoop(
             if (result is Done.Refused) {
                 // A message, call or purchase that did not go out must never sound done. Of any other refused step the planner was told, and
                 // its own words say how it stands now. They are always heard.
-                if (decision.effect == Effect.COMMIT || decision.effect == Effect.CHANGE && AgentGate.looksFinal(view, act)) refusedFinal = result.reason
+                if (decision.effect == Effect.COMMIT || decision.effect == Effect.CHANGE && AgentGate.looksFinal(view, act)) refusedFinal = AgentExecutor.toOwner(result.reason)
                 else if (decision.effect == Effect.CHANGE) visibleMoves = false
             } else {
                 refusedFinal = null

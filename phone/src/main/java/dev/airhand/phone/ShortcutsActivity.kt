@@ -37,7 +37,7 @@ class ShortcutsActivity : Screen() {
                         subheading(kind.title)
                         minHeight = dp(48)
                         isSaveEnabled = false
-                        isChecked = Shortcuts.on(kind)
+                        isChecked = kind !in Shortcuts.off
                         setOnCheckedChangeListener { _, checked -> Shortcuts.set(kind, checked) }
                     }, -1, -2)
                     label("Words: " + kind.words, 14, quiet)

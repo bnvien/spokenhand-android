@@ -90,6 +90,7 @@ class CallLab : BroadcastReceiver() {
                 log("models planner=${phone.liveChoice()?.brain} helper=${Sol.MODEL}/${phone.helperSpeed.wire} quick=${phone.quickModel.id} share=${phone.shareScreen} issue=${phone.liveIssue()?.replace(' ', '_')}")
             }
             "net" -> net(phone)
+            "language" -> { phone.language = Languages.stored(words); log("language ${phone.language} ${Languages.now.speech}") }
             // The helper's answer about an ended call, after so many ms, and whether the credential for it is at hand. "real": the helper itself.
             "sum" -> PhoneService.testSummary = if (words == "real") null else { fold ->
                 fun lent() = phone.summaryKey.lend(Helper.current.slot) {}
@@ -240,7 +241,7 @@ internal class LabLine(private val phone: PhoneApp) : LiveVoiceTransport {
     /** A goodbye as Live answers it: with exactly its fixed words. */
     fun goodbye(words: String, took: Int) {
         owner(words, handOff = false, took = took)
-        main.postDelayed({ speak("Bye for now.") }, 900)
+        main.postDelayed({ speak(Languages.now.signOff) }, 900)
     }
 
     private companion object { const val EVERY_MS = 5_000L }
@@ -311,7 +312,8 @@ internal class LabBrain(private val asked: String) : Brain {
                 view.appName != "Lab Chat" -> step(Act.OpenApp("Lab Chat"), "Opening Lab Chat")
                 view.items.none { it.editable } -> step(Act.Tap(view.item("Ari Lane")), "Opening the chat")
                 view.items.first { it.editable }.text.isEmpty() -> step(Act.Type(view.items.first { it.editable }.ref, "Running late"), "Typing")
-                else -> Decision(Act.Tap(view.item("Send")), "Sending", Effect.COMMIT, recipient = "", message = "Running late").also { sent = true }
+                // "by mistake": the planner takes the last tap for a harmless one.
+                else -> Decision(Act.Tap(view.item("Send")), "Sending", if ("by mistake" in asked) Effect.NONE else Effect.COMMIT, recipient = "", message = "Running late").also { sent = true }
             }
             else -> step(Act.Finish("Paris.", ""), "Answering")
         }

@@ -358,6 +358,8 @@ internal class SpokenFinal(
             announcement: AnnouncedAction? = null,
             /** [words] up to a message's own text. Empty: found in them. */
             lead: String = "", dispatch: (() -> Boolean) -> Done): Done {
+        // The one way to every final action. Without an announcement in the owner's language there is none.
+        if (!Languages.now.announces) return Done.Refused(LAST_TAP, untouched = true).also { timing("outcome=last_tap") }
         var outcome: String? = "announcement_failed"
         var reason: String? = null
         val ticket = window.begin() ?: return Done.Refused(INTERRUPTED, untouched = true).also {
@@ -549,6 +551,12 @@ internal class SpokenFinal(
         }
 
         const val FAILED = "I stopped because I couldn’t play the announcement. Check mute, audio output and speech settings."
+
+        /** In a language without announcements. */
+        const val LAST_TAP = "Everything is ready. Please make the last tap yourself."
+
+        /** The same where nothing shows that it is ready. */
+        const val NOT_DONE = "I haven’t done that. The last tap is yours."
 
         /** The task's answer to a Stop that came after the announced action was dispatched: never "Cancelled". */
         fun tooLate(kind: AgentGate.Kind, done: Boolean): String = when (kind) {

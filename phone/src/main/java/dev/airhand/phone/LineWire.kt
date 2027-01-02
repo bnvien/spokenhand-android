@@ -27,7 +27,7 @@ internal object LineWire {
     /** The rules every request needs, from their files. */
     val basics by lazy { Instructions.start(Instruction.Reader.PLANNER) }
     /** What stands before everything else in a conversation that has [set]. */
-    fun instructions(set: SkillSet, searches: Boolean = true): String = (if (searches) basics else apart) + set.menu + OwnName.line +
+    fun instructions(set: SkillSet, searches: Boolean = true): String = (if (searches) basics else apart) + set.menu + OwnName.line + Languages.now.line +
         ThisPhone.line.ifEmpty { null }?.let { "\n$it" }.orEmpty()
     val schema: Map<*, *> get() = spec.getValue("schema") as Map<*, *>
 

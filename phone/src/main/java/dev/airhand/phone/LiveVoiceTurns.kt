@@ -260,7 +260,7 @@ internal class LiveVoiceTurns(
         // Ignore replays, but an opening quote can arrive as punctuation at the caption edge.
         if (event.end < lastWordEnd || event.end == lastWordEnd && !QUOTE_START.containsMatchIn(event.delta)) return
         val late = lateName + event.delta
-        fun stops(words: String) = words.trim().trimEnd('.', '!').lowercase() in BRAKE
+        fun stops(words: String) = Languages.now.plain(words).trim().trimEnd('.', '!').lowercase() in BRAKE
         val stop = stops(late) || Goodbye.stops(late) || brake(late) && OwnName.bare(late).any { stops(it.rest) }
         if (!stop && !closed && event.start > lastWordEnd && OwnName.begins(late)) { lateName = late; return }
         brakeTurn = null
@@ -413,7 +413,7 @@ internal class LiveVoiceTurns(
             // fragment, a quoted phrase, or the last part of a longer request.
             if (!event.owner) return@later
             val bare = !caption.overlap && owner === caption && pending == null && !caption.continuation &&
-                (idle() || !echoes(caption)) && (FAREWELL.matches(text.trim()) || OwnName.bare(text).any { FAREWELL.matches(it.rest.trim()) })
+                (idle() || !echoes(caption)) && (listOf(text) + OwnName.bare(text).map { it.rest }).any { FAREWELL.matches(Languages.now.plain(it).trim()) }
             val refusal = if (bare) null else notClosing(caption) ?: "question".takeIf { asked(caption) }
             if (refusal == null) farewell(caption.end)
             else if (Goodbye.mentioned(text)) refused(refusal, caption.end)
@@ -648,7 +648,7 @@ internal class LiveVoiceTurns(
         private fun behind(text: String, fired: String) = text.drop(fired.length).trimStart(' ', '.', ',', '!')
         /** A stop stays a single stop when the name that follows it arrives in pieces. */
         private fun naming(text: String, whole: Boolean = true): Boolean {
-            val words = Route.words(text).split(' ')
+            val words = Route.words(Languages.now.plain(text)).split(' ')
             val stop = words.indexOfLast { it in BRAKE }
             return stop >= 0 && stop < words.lastIndex && (!whole || brake(words.take(stop + 1).joinToString(" "))) &&
                 OwnName.begins(words.drop(stop + 1).joinToString(" "))
