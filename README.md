@@ -113,7 +113,7 @@ https://github.com/user-attachments/assets/d7660767-d382-4bb2-b17a-361540ba6d5a
 
 </div>
 
-<p align="center">Choose a language in Setup › Language, then talk, ask and give commands in it. English and Vietnamese work today, and the app is built so that more can follow.</p>
+<p align="center">Choose a language in Setup › Calls, then talk, ask and give commands in it. English and Vietnamese work today, and the app is built so that more can follow.</p>
 
 | | Stops the assistant | Ends a call |
 | --- | --- | --- |
