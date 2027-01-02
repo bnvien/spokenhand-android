@@ -733,6 +733,35 @@ class AskFirstTest {
         }
     }
 
+    /** "No, only pay half" is another step, asked about anew, and never a yes to the whole. */
+    @Test fun anotherLevelOfTheSameSliderIsAskedAboutAnew() {
+        val half = paying("50%")
+        for ((next, done) in listOf(half to emptyList(), paying("100%") to listOf(paying("100%").act))) with(AskFirstTest()) {
+            screen = slider
+            val loop = asked(paying("100%"))
+            then(next, Decision(Act.Finish("That is all.", ""), "Answering"))
+            val result = loop.spoken("No, only pay half")
+            assertEquals(done, did)
+            if (next == half) {
+                assertEquals(AgentState.ASK, result.state)
+                plan.clear()
+                then(half, Decision(Act.Finish("That is all.", ""), "Answering"))
+                loop.spoken("Yes")
+                assertEquals(listOf(half.act), did)
+            }
+        }
+    }
+
+    /** It takes a level and no press. A yes to a press could never be carried out. */
+    @Test fun aPressOnASliderThatOnlyTakesALevelIsNotAskedAbout() {
+        screen = slider
+        then(paying(null), Decision(Act.Finish("That is all.", ""), "Answering"))
+        assertNotEquals(AgentState.ASK, loop().start("Pay for the ticket", "run").state)
+        assertTrue("$did", did.isEmpty())
+    }
+    private val slider = ScreenView("ferry", "Ferry", listOf(ScreenItem(1, "slider", "Slide to pay 12 credits", settable = true, value = "0%", area = listOf(50, 700, 950, 780))), window = "w").pictured()
+    private fun paying(level: String?) = Decision(Act.Tap(1, level = level), "Paying for the ticket", Effect.COMMIT, kind = AgentGate.Kind.BUY)
+
     /** A spot inside a row, such as an icon that Android doesn't list, stays that spot and never becomes a tap on the row. */
     @Test fun aSpotInsideARowIsTappedThereAndNotTheRow() {
         val albums = ScreenView("photos", "Albums", listOf(ScreenItem(1, "row", "Harbor walk", tappable = true, area = listOf(0, 250, 1000, 350)), ScreenItem(2, "text", "4 albums", area = listOf(0, 900, 1000, 950))), window = "w").pictured()
