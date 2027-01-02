@@ -2134,7 +2134,7 @@ BOXES = {
     "Planner": "The AI that works out the steps on your phone, does them and looks things up on the web.",
     "Helper": "The AI that finds pictures, sums up long conversations and sorts what you add while a task is running. It uses low effort.",
     "Decision model": "A very small AI that answers through the Decisions API of OpenAI or Google. It reads each request, the name of the open app and the names of your apps. In a call it reads your words as you speak. "
-                      "It picks the skills the planner needs and recognizes simple requests, which your phone then does right away.",
+                      "It picks the skills the planner needs and recognizes simple requests, which your phone then does right away. In a language other than English it also reads whom a message, call or purchase is for and what you answer when you are asked about it.",
 }
 #: Its two models in the list.
 LUNA, GEMINI = "OpenAI Decisions API\nOpenAI", "Gemini Decision 2\nGoogle"
@@ -2225,7 +2225,7 @@ def model_scenes():
     offered = choose("Decision model", "OpenAI Decisions API", GEMINI)
     check("models: two decision models with their companies", offered == [LUNA, GEMINI], offered)
     asked = [w.lstrip("\ufffc ") for w in words_on()]
-    check("models: it is said what Google receives", asked == ["Use Gemini Decision 2?", "Google receives your requests, in a call your words as you speak, the name of the open app and the names of your apps.", "Cancel", "Use"], asked)
+    check("models: it is said what Google receives", asked == ["Use Gemini Decision 2?", "Google receives your requests, in a call your words as you speak, the name of the open app and the names of your apps, and in a language other than English whom a final action is for.", "Cancel", "Use"], asked)
     picture("d2-confirm")
     press("Cancel")
     check("models: nothing changes on Cancel", models()["quick"] == "gpt-6-luna", models())
@@ -2243,7 +2243,7 @@ def model_scenes():
     said = words_on()
     check("models: with the key nothing is missing, also after a restart", "Google · Saved" in said and "Missing" not in said and models()["quick"] == "gemini-decision-2" and "Gemini Decision 2" in box("Decision model", said), said)
     asked = choose("Decision model", "Gemini Decision 2", LUNA) and words_on()
-    check("models: back to OpenAI it asks the same way", asked[:2] == ["Use OpenAI Decisions API?", "OpenAI receives your requests, in a call your words as you speak, the name of the open app and the names of your apps."], asked)
+    check("models: back to OpenAI it asks the same way", asked[:2] == ["Use OpenAI Decisions API?", "OpenAI receives your requests, in a call your words as you speak, the name of the open app and the names of your apps, and in a language other than English whom a final action is for."], asked)
     press("Use")
     said = words_on()
     check("models: a key nobody needs stays saved and in sight", "Google · Saved" in said and models()["quick"] == "gpt-6-luna", said)
@@ -3987,7 +3987,7 @@ def goodbye_scenes(only=None):
             message("a yes sends it", answers(send("say", "yes")), False, 1, lambda text: "final_answer=YES" in text, question + ["is sent"])
             message("a yes that only the planner is sure of sends it", answers(send("say", "fine")), False, 1, lambda text: "final_answer=unsure" in text, question + ["is sent"])
             message("a yes before the name was said sends nothing and is asked about again", lambda: (shell(send("say", "send Ari that I am running late")), upon("spoken_final outcome=asked", .3, send("say", "yes"))), False, 0,
-                    lambda text: text.count("commentary.append Nothing is done yet") == 2)
+                    lambda text: "final_answer=YES clear=false" in text and text.count("commentary.append Nothing is done yet") >= 2)
             message("a no sends nothing", answers(send("say", "no")), False, 0, lambda text: "final_answer=NO" in text, question + ["haven’t done it"])
             message("a change is asked about again, and then a yes", answers(send("say", "yes but fifteen minutes"), "sleep 7", send("say", "yes")), False, 1,
                     told=question + ["Shall I send this to Ari Lane: “Fifteen minutes late”?", "is sent"])
