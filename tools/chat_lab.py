@@ -2127,7 +2127,7 @@ def says(name, limit=8):
 
 
 KEYS = ["API keys", "SpokenHand works with your own keys. They are protected by Android Keystore."]
-SETUP = ("AI Models", "Memory", "History", "Skills", "Instructions", "Shortcuts", "Permissions", "Calls", "Export and import", "Logs")
+SETUP = ("AI Models", "Language", "Memory", "History", "Skills", "Instructions", "Shortcuts", "Permissions", "Calls", "Export and import", "Logs")
 
 
 BOXES = {
@@ -2583,7 +2583,7 @@ def attachment_scenes():
 
     to_setup()
     words = words_on()
-    check("Setup: the entries in their order, and nothing below those from Memory to Shortcuts", [w for w in words if w in SETUP] == list(SETUP) and words[words.index("Memory"):words.index("Permissions") + 1] == list(SETUP[1:7]), words)
+    check("Setup: the entries in their order, and nothing below those from Language to Shortcuts", [w for w in words if w in SETUP] == list(SETUP) and words[words.index("Language"):words.index("Permissions") + 1] == list(SETUP[1:8]), words)
     chat()
     typed("chat-file", "Lease 2027.pdf|Budget.xlsx::file has Garden")
     typed("chat-file", "Pump manual.pdf|Harbor receipt.pdf::file has Outline")
@@ -2879,6 +2879,13 @@ def press(word, away=None):
     now = sheet()
     end = time.monotonic() + 10
     while not here() and time.monotonic() < end:
+        now = sheet()
+    # A row further down comes into sight first.
+    wide, high = map(int, re.findall(r"(\d+)x(\d+)", shell("wm size"))[-1])
+    for _ in range(6):
+        if here()[-1]["y"] < high * .93:
+            break
+        does(f"input swipe {wide // 2} {high * 2 // 3} {wide // 2} {high // 3} 700", 3)
         now = sheet()
     spot = here()[-1]
     shell(f"input tap {spot['x']} {spot['y']}")
