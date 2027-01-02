@@ -312,7 +312,9 @@ class LineWireTest {
             assertTrue(said, LineWire.decode(answer(open("Lab Shop"), tap("Buy", effect = said)), shop).following.isEmpty())
             val plain = AgentWire.parse(mapOf("note" to "Going on", "effect" to said, "act" to mapOf("op" to "Tap", "ref" to 1)))
             assertEquals(said, Effect.COMMIT to kind, plain.effect to plain.kind)
-            val later = act(answer(tap("Sell", effect = said)), shop).act as Act.Later
+            val outer = act(answer(tap("Sell", effect = said)), shop)
+            assertEquals(said, AgentWire.effect(outer))
+            val later = outer.act as Act.Later
             assertEquals(said, Effect.COMMIT to kind, later.step.plainDecision().let { it.effect to it.kind })
         }
         for (bad in listOf("COMMIT_REPLACE", "COMMIT_", "CHANGE_SEND")) assertEquals(bad, LineWire.Reason.FORM, why(answer(tap("Buy", effect = bad))))

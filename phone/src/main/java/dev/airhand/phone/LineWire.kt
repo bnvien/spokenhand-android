@@ -333,7 +333,7 @@ internal object LineWire {
         if (!allowed(raw, open, opens(names, open, left, set), set)) null else bind(step(raw, shown), shown).takeIf { it.act !is Act.Later }
     }.getOrNull()
 
-    private fun later(step: DescribedStep) = Decision(Act.Later(step), step.note, step.effect())
+    private fun later(step: DescribedStep) = Decision(Act.Later(step), step.note, step.effect(), kind = step.kind)
 
     private fun bind(step: DescribedStep, view: ScreenView): Decision =
         when (val found = DescribedTargets.resolve(view, step)) {

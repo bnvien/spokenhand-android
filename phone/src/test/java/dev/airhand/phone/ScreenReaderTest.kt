@@ -34,6 +34,19 @@ class ScreenReaderTest {
         assertTrue(longPress.held)
     }
 
+    /** An icon that took the place of a nameless button during its announcement is another button. */
+    @Test fun aFinalTapOnANamelessButtonStaysWithItsId() {
+        val all = listOf(0, 0, 1000, 1000)
+        fun page(vararg ids: String) = checkNotNull(ScreenReader.summarize(listOf(RawWindow("app", "test.lab", "Chat", RawNode("View", bounds = all,
+            children = ids.mapIndexed { i, id -> RawNode("ImageButton", id = id, clickable = true, bounds = listOf(800 - 200 * i, 800, 950 - 200 * i, 900)) }),
+            true, all)), 1000, 1000, { it }).first).view
+        val before = page("send")
+        val tap = Act.Tap(before.items.single { it.id == "send" }.ref)
+        fun found(now: ScreenView) = (Hands.locateFinal(tap, before, now) as Act.Tap?)?.let { act -> now.items.single { it.ref == act.ref }.id }
+        assertNull(found(page("microphone")))
+        assertEquals("send", found(page("microphone", "send")))
+    }
+
     @Test fun everyRecordedScreenIsCompactUniqueAndVisible() {
         assertTrue(names.size >= 12)
         for (name in names) {

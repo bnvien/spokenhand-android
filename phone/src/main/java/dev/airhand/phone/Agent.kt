@@ -574,14 +574,15 @@ internal interface Hands {
          * Finds the announced control for the final tap, which comes four or more seconds after the planner's read
          * (the announcement and the Stop window), when a keyboard closing and a list reflowing are normal. This is
          * locating the button, not a safety check: no distance limit and no comparison of anything else on screen.
-         * The control with the same role and label; among several, the one whose containing row or card has the same
-         * label as the original's; if that leaves several or none, the one nearest the original position.
-         * Null only when no control with that role and label exists.
+         * The control with the same role and label, and without a label with the same id, if it has one; among
+         * several, the one whose containing row or card has the same label as the original's; if that leaves several or none, the one nearest the original position.
+         * Null only when no such control exists.
          */
         fun locate(old: ScreenItem, view: ScreenView, fresh: ScreenView): ScreenItem? {
             // A text field's value is the draft, not its label.
             fun label(item: ScreenItem) = if (item.editable) item.hint else item.text
-            val same = fresh.items.filter { it.role == old.role && label(it) == label(old) && it.passing == old.passing }
+            val same = fresh.items.filter { it.role == old.role && label(it) == label(old) && it.passing == old.passing &&
+                (label(old).isNotBlank() || old.id.isEmpty() || it.id == old.id) }
             if (same.size <= 1) return same.singleOrNull()
             fun container(screen: ScreenView, item: ScreenItem) =
                 screen.items.firstOrNull { it.ref == item.within }?.text?.substringBefore(" · ")?.trim()

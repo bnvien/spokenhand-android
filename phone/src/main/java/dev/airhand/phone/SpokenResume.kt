@@ -5,13 +5,13 @@ package dev.airhand.phone
 internal class SpokenResume(private val now: () -> Long) {
     class Interrupted(
         val run: String, val controls: SessionActions.ControlReview, val app: String, val window: String,
-        val action: ActionFacts,
+        val action: ActionFacts, private val mark: List<String?>,
         val personal: Boolean, val cited: PersonalFact?, val at: Long, private val recipient: String, private val message: String
     ) {
         // References belong to the fresh screen. Resolve exactly one control from scratch.
         fun resolve(view: ScreenView, apps: List<String>): Decision? {
             if (view.app != app || view.window != window) return null
-            return view.items.asSequence().filter { it.tappable && it.enabled }.map {
+            return view.items.asSequence().filter { it.tappable && it.enabled && AnnouncedAction.mark(view, it) == mark }.map {
                 Decision(Act.Tap(it.ref), if (action.kind == AgentGate.Kind.CALL) "Calling" else "Sending",
                     Effect.COMMIT, recipient = recipient, message = message, kind = action.kind)
             }.filter { AgentGate.finalAction(view, apps, it) == action && SpokenFinal.words(action, view) != null }

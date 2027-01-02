@@ -10,7 +10,7 @@ internal class HeldStep(val step: Decision, private val action: ActionFacts, vie
     private val app = view.app
     private val window = view.window
     private val control = AnnouncedAction.control(view, step.act)
-    private val row = control?.let { AnnouncedAction.rowName(view, it) }
+    private val mark = control?.let { AnnouncedAction.mark(view, it) }
 
     /** Who is online is no part of what was asked. */
     private fun ActionFacts.settled() = copy(recipientDetails = recipientDetails.filterNot(AgentGate::presence))
@@ -21,11 +21,11 @@ internal class HeldStep(val step: Decision, private val action: ActionFacts, vie
     fun named(other: Decision, view: ScreenView, apps: List<String>) = other.following.isEmpty() && other.effect == Effect.COMMIT &&
         on(view, apps)?.let { it.act == other.act || control != null && AnnouncedAction.control(view, it.act) == AnnouncedAction.control(view, other.act) } == true
 
-    /** The step on a fresh look at the page: its one control with the same facts, in the same row. Null when anything of it has changed. */
+    /** The step on a fresh look at the page: its one control ([AnnouncedAction.mark]) with the same facts. Null when anything of it has changed. */
     fun on(view: ScreenView, apps: List<String>): Decision? {
         if (control == null) return step
         if (view.app != app || view.window != window) return null
-        return view.items.filter { it.tappable && it.enabled && AnnouncedAction.rowName(view, it) == row }.map { step.copy(act = when (val act = step.act) {
+        return view.items.filter { it.tappable && it.enabled && AnnouncedAction.mark(view, it) == mark }.map { step.copy(act = when (val act = step.act) {
             is Act.Tap -> act.copy(ref = it.ref)
             is Act.LongPress -> act.copy(ref = it.ref)
             else -> Act.Tap(it.ref)

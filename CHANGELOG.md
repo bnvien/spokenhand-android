@@ -6,6 +6,7 @@ Newest first.
 
 - SpokenHand no longer guesses from the English name of a button whether a last step sends a message, calls, pays, posts or deletes. The planner, which reads the whole page, says it. So the announcement, the question before a last step and the answer to a late "Stop" fit in apps in any language, and money sent with a button called "Send" is not taken for a message.
 - SpokenHand can find more unlabeled buttons, swipe across buttons in any language and take another look when the typing field changes.
+- When you say "yes" to a question or "Continue" after a "Stop", SpokenHand taps only the button it told you about, also when that button has no name. If another one has taken its place, nothing is tapped. "Stop" during the announcement of a swipe or a drag is no longer reported as a failure.
 
 ## 4.31.0 — January 1, 2027
 

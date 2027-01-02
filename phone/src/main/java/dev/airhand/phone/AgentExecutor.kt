@@ -47,6 +47,10 @@ internal class AnnouncedAction(val kind: AgentGate.Kind? = null) {
         /** The entry [item] stands in, by its name. */
         fun rowName(view: ScreenView, item: ScreenItem) = row(view, item)?.primary()
 
+        /** What tells [item] from the others on a later look, where its number may be another one. A button without a name has none
+         * here either: the word that is said for it is not its own. */
+        fun mark(view: ScreenView, item: ScreenItem) = listOf(item.role, item.text, item.fullHint, item.rowInfo?.id ?: item.id, rowName(view, item))
+
         private fun ScreenItem.primary() = text.substringBefore(" · ").trim()
 
         // The owner or the request stopped it: nothing was tapped and the tap is not tried again.
@@ -255,11 +259,13 @@ internal class AgentExecutor(
             } })
         if (speech == null) return result
         val session = speech.window.resume
-        if (result is Done.Refused && result.untouched && result.interruptedFinal?.kind == action.kind &&
+        // Only a single tap can be done again from what is kept of it.
+        val tapped = (step.act as? Act.Tap)?.takeIf { it == Act.Tap(it.ref) }?.let { AnnouncedAction.control(view, it) }
+        if (result is Done.Refused && result.untouched && result.interruptedFinal?.kind == action.kind && tapped != null &&
             live != null && session != null && !actions.completedBefore(action, run, owner) && currentRequest() &&
             !attempted && owner.size == 1 + answers)
             interrupted = SpokenResume.Interrupted(run, live.controls, view.app, view.window,
-                action, use != null, cited, session.time(), step.recipient, step.message)
+                action, AnnouncedAction.mark(view, tapped), use != null, cited, session.time(), step.recipient, step.message)
         return result
     }
 
@@ -442,7 +448,8 @@ internal class AgentExecutor(
             if (!allowed()) Done.Refused(Hands.CHANGED, untouched = true)
             else hands.performFinal(step.act, view) { allowed() }
         }
-        if (result is Done.Refused && result.untouched) return blocked(result.reason)
+        // A Stop stays one, with its own words.
+        if (result is Done.Refused && result.untouched && result.interruptedFinal == null) return blocked(result.reason)
         return result
     }
 

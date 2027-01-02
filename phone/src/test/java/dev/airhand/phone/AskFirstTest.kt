@@ -73,6 +73,24 @@ class AskFirstTest {
         assertEquals(listOf<Act>(Act.Tap(1)), did)
     }
 
+    /** A button without a name is known by its resource name, never by the word the phone says for it. */
+    @Test fun aYesIsForTheSameNamelessButtonAndNoOther() {
+        fun icons(vararg ids: String, first: Int = 1) = chat("See you at six").let { page -> page.copy(items = page.items.drop(1) + ids.mapIndexed { i, id ->
+            ScreenItem(first + 10 * i, "button", tappable = true, id = id, area = listOf(900 - 100 * i, 750, 990 - 100 * i, 880)) }) }
+        for (decides in listOf(YES, null)) for ((later, tapped) in listOf(icons("send", "voice", first = 7) to listOf<Act>(Act.Tap(7)), icons("delete") to emptyList())) {
+            plan.clear(); did.clear()
+            screen = icons("send", "voice")
+            plan += send
+            val loop = AgentLoop(brain, phone, AccessWindow.agent({ time }) { true }, approval, readAnswer = { _, _, _ -> decides })
+            assertEquals("Shall I send this to Mira: “See you at six”?", loop.start("Write to Mira", "run").summary)
+            screen = later
+            if (decides == null && tapped.isNotEmpty()) then(send.copy(act = Act.Tap(7)))
+            then(sent)
+            loop.spoken("Yes")
+            assertEquals("$decides", tapped, did)
+        }
+    }
+
     @Test fun aNoDoesNothingAndNeedsNoPlanner() {
         val loop = asked()
         read = { NO }
