@@ -3757,7 +3757,7 @@ def instruction_scenes():
 
 
 def language_scenes():
-    """Setup, Calls, Language: the list, the words that stop and end a call, that it asks first, and that a call keeps its language."""
+    """Setup, Calls, Language: the list, the words that stop and end a call, that the last tap is the person's, and that a call keeps its language."""
     texts = {path.stem: json.loads(path.read_text(encoding="utf-8")) for path in (ROOT / "phone/src/main/resources/languages").glob("*.json")}
     english = texts["en"]
 
@@ -3782,7 +3782,7 @@ def language_scenes():
             does(f"input swipe {wide // 2} {high * 2 // 3} {wide // 2} {high // 2} 700", 3)
 
     def last(code):
-        return line(code, "goodbye") if texts[code]["announcements"] else "Messages, calls and purchases: SpokenHand asks first, and only your yes does it."
+        return line(code, "goodbye") if texts[code]["announcements"] else "Messages, calls and purchases: SpokenHand gets everything ready, and the last tap is yours."
 
     def looks_of(code):
         for name, command in (("folded", "cmd uimode night no; settings put system font_scale 1.0; cmd device_state state 0"), ("dark", "cmd uimode night yes"), ("unfolded-dark", "cmd device_state state 2"),
