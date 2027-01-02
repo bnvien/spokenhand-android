@@ -51,8 +51,9 @@ internal object ListLab {
             "list-told" -> {
                 val out = mutableListOf<Map<String, Any?>>()
                 LabPage.front?.window?.decorView?.let { walk(it) { v ->
-                    if (v.isShown && v.id in listOf(R.id.kept_mark, R.id.kept_open, R.id.kept_photo, R.id.kept_short, R.id.kept_long)) v.createAccessibilityNodeInfo().let { n ->
-                        out += mapOf("id" to phone.resources.getResourceEntryName(v.id), "kind" to n.className?.toString()?.substringAfterLast('.'), "says" to n.contentDescription?.toString(),
+                    if (v.isShown && v.id in listOf(R.id.kept_mark, R.id.kept_open, R.id.kept_photo, R.id.kept_short, R.id.kept_long, R.id.setup_power)) v.createAccessibilityNodeInfo().let { n ->
+                        out += mapOf("id" to phone.resources.getResourceEntryName(v.id), "kind" to n.className?.toString()?.substringAfterLast('.'), "says" to n.contentDescription?.toString(), "words" to n.text?.toString(),
+                            "does" to n.actionList.firstOrNull { it.id == android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK }?.label?.toString(),
                             "on" to (@Suppress("DEPRECATION") n.isChecked || n.isSelected), "high" to (v.height / phone.resources.displayMetrics.density).toInt(), "wide" to (v.width / phone.resources.displayMetrics.density).toInt())
                     }
                 } }

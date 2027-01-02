@@ -44,7 +44,6 @@ internal fun PhoneApp.allowed(grant: Grant): Boolean = when (grant) {
     Grant.NOTIFICATIONS -> ChatNotice.allowed(this)
     Grant.BRIGHTNESS -> Settings.System.canWrite(this)
     Grant.MEDIA -> PlaybackAccess.enabled(this)
-    Grant.ASSISTANT -> AssistantService.selected(this)
     Grant.READ_NOTIFICATIONS -> NoticeReader.switchedOn(this) && NoticeReader.granted(this)
     Grant.SCREEN -> shareScreen
 }

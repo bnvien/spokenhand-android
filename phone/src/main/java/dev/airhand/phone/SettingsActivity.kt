@@ -198,6 +198,7 @@ class SettingsActivity : Screen() {
         // A line stands below a name only when something is missing or switched off that is needed.
         fun entry(page: Page, detail: String? = null) = item(page.icon, page.title, detail) { show(page) }
         keysSummary = entry(Page.ASSISTANT)
+        entry(Page.CALLS, "Spoken answers off".takeIf { phone.muteVoice })
         entry(Page.LANGUAGE)
         // Memory has its own place on the main page.
         entry(Page.MEMORY)
@@ -215,7 +216,6 @@ class SettingsActivity : Screen() {
             if (ready()) startActivity(Intent(this@SettingsActivity, ShortcutsActivity::class.java))
         }
         permissionsSummary = entry(Page.PERMISSIONS)
-        entry(Page.CALLS, "Spoken answers off".takeIf { phone.muteVoice })
         item(R.drawable.setup_export, DataActivity.TITLE, null) {
             if (ready()) startActivity(Intent(this@SettingsActivity, DataActivity::class.java))
         }
@@ -278,6 +278,8 @@ class SettingsActivity : Screen() {
     private fun LinearLayout.callsPage() {
         addView(card().apply { assistantName() }, -1, -2)
         gap(12)
+        addView(card().apply { powerButton() }, -1, -2)
+        gap(12)
         addView(card().apply {
             heading("What you hear and see")
             gap(6)
@@ -336,6 +338,32 @@ class SettingsActivity : Screen() {
             gap(10)
             sessionLength()
         }, -1, -2)
+    }
+
+    private var powerSetUp: View? = null
+    private var powerChosen: View? = null
+    /** Android starts a call when the power button is held, once the app is its assistant. [refresh] shows which of the two stands. */
+    private fun LinearLayout.powerButton() {
+        fun choose() { if (ready()) settings(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS)) }
+        heading("Power button")
+        gap(4)
+        label("Hold it to start a call, from any app while the phone is unlocked.", 14, quiet)
+        gap(8)
+        powerSetUp = action("Set up") { choose() }.apply {
+            id = R.id.setup_power
+            contentDescription = "Set up the power button"
+        }.also { addView(it, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) }) }
+        powerChosen = label("$APP_NAME is your assistant", 16, link, bold = true).apply {
+            id = R.id.setup_power
+            minHeight = dp(48)
+            gravity = Gravity.CENTER_VERTICAL
+            setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.setup_check, 0, 0, 0)
+            compoundDrawableTintList = textColors
+            compoundDrawablePadding = dp(8)
+            isFocusable = true
+            says("Change")
+            setOnClickListener { choose() }
+        }
     }
 
     private val pack by lazy { SpeechPack(this, ::packStands) }
@@ -1108,6 +1136,11 @@ class SettingsActivity : Screen() {
                 permissionsSummary.missing(it.grantLine)
             }
             Page.LANGUAGE -> pack.look()
+            Page.CALLS -> {
+                val chosen = AssistantService.selected(this)
+                powerSetUp?.visibility = if (chosen) View.GONE else View.VISIBLE
+                powerChosen?.visibility = if (chosen) View.VISIBLE else View.GONE
+            }
             Page.PERMISSIONS -> {
                 for ((grant, line) in grantLines) if (grant.needed && !allowed(grant)) line.missing("Needed · ${stands(grant)}") else line.calm(stands(grant))
                 val on = NoticeReader.switchedOn(this)
@@ -1156,7 +1189,6 @@ class SettingsActivity : Screen() {
         return when (grant) {
             Grant.CONTROLS -> if (on) "On · Accessibility" else "Enable in Accessibility"
             Grant.MEDIA -> if (on) "On · Manage notification access" else grant.use
-            Grant.ASSISTANT -> if (on) "$APP_NAME · Change assistant" else grant.use
             Grant.SCREEN -> EngineCopy.recipient(choice).let {
                 getString(if (Pictures.allowed) R.string.share_screen_detail_pictures else R.string.share_screen_detail, it, if (" and " in it) "get" else "gets")
             }
@@ -1186,7 +1218,6 @@ class SettingsActivity : Screen() {
                     "for Play and Pause when controls are hidden. Visible buttons work without it.") {
                 settings(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
             }
-            Grant.ASSISTANT -> settings(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS))
             // These two have a switch instead of a row.
             Grant.READ_NOTIFICATIONS, Grant.SCREEN -> Unit
         }
