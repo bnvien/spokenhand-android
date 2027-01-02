@@ -112,7 +112,7 @@ internal object LivePlacement {
 
     /**
      * Where the small picture stands instead of the owner's place [home], or null while it can be there. It leaves
-     * [targets], what Airhand is about to press or points out, and [words], a warning's or an open panel's, in view. Between
+     * [targets], what Airhand is about to press or points out, and [words], an open panel's, in view. Between
      * presses that follow each other it stays where it stepped to. [panel] is the icon with its words.
      */
     fun aside(home: Box, now: Box?, free: Box, targets: List<Box>, words: Box?, panel: Box, gap: Int): Box? {

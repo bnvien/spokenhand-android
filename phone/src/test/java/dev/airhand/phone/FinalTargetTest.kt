@@ -56,7 +56,7 @@ class FinalTargetTest {
         val calls = mutableListOf<Act>()
         val questions = mutableListOf<String>()
         val marks = mutableListOf<String>()
-        override val spokenFinal = inertSpeech(timing = { marks += it }) { screen = after }
+        override val finalGate = readyGate(timing = { marks += it }) { screen = after }
         override fun apps() = listOf(before.appName)
         override fun observe() = screen
         override fun perform(act: Act, view: ScreenView): Done {

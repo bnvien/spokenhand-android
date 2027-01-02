@@ -106,7 +106,7 @@ class SessionThreadReviewTest {
             .start(words, "run3")
         assertTrue(seen.any { pattern.containsMatchIn(it) })
         assertEquals(AgentState.FAILED, result.state)
-        assertEquals(SpokenFinal.FAILED, result.summary)
+        assertEquals(FinalGate.FAILED, result.summary)
         assertTrue(device.acts.single() is Act.Type)
     }
 

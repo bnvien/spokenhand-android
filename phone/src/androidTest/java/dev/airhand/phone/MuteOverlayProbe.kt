@@ -104,8 +104,8 @@ internal class MuteOverlayProbe(private val host: Instrumentation, private val u
             /** One final tap; [during] runs while it is on its way. */
             fun final(during: () -> Unit = {}): Boolean {
                 val went = AtomicReference(false)
-                val worker = thread { went.set(live.spokenFinal { true }.held()) }
-                check(until(6_000) { live.readback.active }, "the final tap sets out")
+                val worker = thread { went.set(live.finalGate.held()) }
+                check(until(6_000) { live.finalGate.active }, "the final tap sets out")
                 Thread.sleep(700)
                 during()
                 worker.join(20_000)

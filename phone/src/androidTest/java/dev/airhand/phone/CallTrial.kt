@@ -126,13 +126,11 @@ internal class CallTrial(private val host: Instrumentation, private val report: 
     @Volatile private var seconds = 0.0
 
     // ---- The phone's side: an invented task.
-    private val window = ReadbackWindow()
     private lateinit var agent: LiveVoiceAgent
     @Volatile private var ended = false
 
     private inner class Owner(private val answer: String, private val works: Long,
                               /** Questions about a final step, one behind each hand-off: its words. */ private val asks: List<JSONObject> = emptyList()) : VoiceAgentHost {
-        override val readback get() = window
         private var asked = 0
         override var pendingAnswer = false
             private set
@@ -218,7 +216,7 @@ internal class CallTrial(private val host: Instrumentation, private val report: 
         // The library's own account of a change of network. Its addresses are already shortened.
         if ("wifi_off" in script.toString()) LiveCall.testLog = org.webrtc.Loggable { text, _, _ ->
             if (Regex("(?i)cellular|wifi|selected|switch|STUN|error|network").containsMatchIn(text)) mark("NET", "text" to text.trim().take(330)) }
-        val player = AndroidVoiceAudio({ mark("AUDIO_FAILED") }, readback = window)
+        val player = AndroidVoiceAudio({ mark("AUDIO_FAILED") })
         val mic = EarlyMic(Device(player))
         val old = LiveConnection.webRtc
         LiveConnection.webRtc = rtc

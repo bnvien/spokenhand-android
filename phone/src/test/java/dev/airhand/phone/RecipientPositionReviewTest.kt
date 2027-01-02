@@ -10,7 +10,7 @@ internal fun questionToSend(approval: LiveApproval, words: String, name: String,
         ScreenItem(2, "heading", name, area = listOf(10, 20, 800, 70)),
         ScreenItem(3, "field", body, "Message", editable = true, area = listOf(0, 700, 800, 800))))
     val hands = object : Hands {
-        override val spokenFinal = inertSpeech()
+        override val finalGate = readyGate()
         override fun apps() = listOf(app)
         override fun observe() = screen
         override fun perform(act: Act, view: ScreenView) = Done.Changed(screen)

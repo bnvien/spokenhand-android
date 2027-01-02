@@ -127,7 +127,7 @@ class RequestLimitTest {
         var questions = 0
         var sent = 0
         private var id = 0L
-        override val spokenFinal = inertSpeech()
+        override val finalGate = readyGate()
         override fun apps() = listOf("Lab Pages")
         override fun observe() = ScreenView("lab", "Lab Pages", if (sent > 0) listOf(ScreenItem(1, "text", "Your order was sent")) else
             listOf(ScreenItem(1, "text", "Sheet $at of $LAST"), ScreenItem(2, "button", if (at == LAST) "Place order" else "Next", tappable = true, area = listOf(0, 800, 1000, 900))),

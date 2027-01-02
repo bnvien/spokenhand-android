@@ -37,7 +37,7 @@ class MessagesHeadersTest(private val name: String, private val recipient: Strin
         assertTrue(facts.warning().contains(recipient))
         val who = if (group || name.startsWith("contact")) recipient else
             "the number ending in " + recipient.filter(Char::isDigit).takeLast(4).toList().joinToString(" ")
-        assertEquals("Shall I send this to $who: “hi”?", HeldStep.of(send, facts, filled, AnnouncedAction.recipient(facts, filled, send), "").question)
+        assertEquals("Shall I send this to $who: “hi”?", HeldStep.of(send, facts, filled, FinalAction.recipient(facts, filled, send), "").question)
     }
 
     @Test fun aKnownTitleIdIsNotAnActionEvenWhenItsNameSoundsLikeOne() {

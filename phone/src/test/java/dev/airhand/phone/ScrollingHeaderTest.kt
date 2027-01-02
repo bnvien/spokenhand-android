@@ -43,7 +43,7 @@ class ScrollingHeaderTest {
 
     @Test fun bubblesBehindTheTitleAreNeverSpokenAsNames() {
         val view = chat()
-        assertEquals("Mira Vale", AnnouncedAction.recipient(facts(view), view, send(view)))
+        assertEquals("Mira Vale", FinalAction.recipient(facts(view), view, send(view)))
         assertEquals(listOf("See you soon"), facts(view).content)
         assertEquals(AgentGate.Header(listOf("Mira Vale")), AgentGate.confirmationHeader(view))
     }
@@ -75,7 +75,7 @@ class ScrollingHeaderTest {
 
     @Test fun aMissingTitleCannotFallBackToAnOldMessageEvenWhenThePlannerNamesIt() {
         val view = chat(title = null)
-        assertEquals("", AnnouncedAction.recipient(facts(view), view, send(view).copy(recipient = "At the park")))
+        assertEquals("", FinalAction.recipient(facts(view), view, send(view).copy(recipient = "At the park")))
     }
 
     @Test fun theSameSentMessageIsRecognisedAfterScrolling() {

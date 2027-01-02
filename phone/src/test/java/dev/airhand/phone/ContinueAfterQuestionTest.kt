@@ -60,8 +60,8 @@ class ContinueAfterQuestionTest {
         override fun observe() = ScreenView(app, app, listOf(ScreenItem(1, "button", "Open $app", tappable = true),
             ScreenItem(2, "button", "Next", tappable = true), ScreenItem(9, "button", "Send", tappable = true)), window = app)
         var speaks = false
-        private val voice = inertSpeech()
-        override val spokenFinal get() = voice.takeIf { speaks }
+        private val voice = readyGate()
+        override val finalGate get() = voice.takeIf { speaks }
         override fun perform(act: Act, view: ScreenView): Done {
             performed += act
             app = if (act is Act.OpenApp) act.name else "$app >"

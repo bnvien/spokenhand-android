@@ -29,7 +29,7 @@ internal class Follower(private val context: Context, private val name: String, 
                         /** False: the pipe is filled but the recognizer is not told of it, as one that ignores it would behave. */
                         private val told: Boolean, private val segmented: Boolean, private val log: (JSONObject) -> Unit) : AutoCloseable {
     private val main = Handler(Looper.getMainLooper())
-    private val pcm = StopPcm()
+    private val pcm = EarPcm()
     private var pipe: Array<ParcelFileDescriptor>? = null
     private var recognizer: SpeechRecognizer? = null
     private var sessions = 0

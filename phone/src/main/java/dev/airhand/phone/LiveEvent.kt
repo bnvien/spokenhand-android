@@ -202,7 +202,7 @@ internal data class LiveView(
             is LiveEvent.Said -> when {
                 // The voice model's reply is over: its words leave the screen.
                 event.text.isBlank() && event.model -> when {
-                    view.holding && view.caption == SpokenFinal.FAILED -> view
+                    view.holding && view.caption == FinalGate.FAILED -> view
                     view.kind == Caption.SAID && view.modelCaption -> view.dismiss()
                     view.next?.model == true -> view.copy(next = null)
                     else -> view
@@ -276,7 +276,7 @@ internal object VoiceCaptions {
     fun hidden(event: LiveEvent) = modelOnly && when (event) {
         is LiveEvent.Said -> !event.model && !event.localReply
         // An inaudible final guard must explain the failure even in voice-only mode.
-        is LiveEvent.Result -> !event.localReply && event.text != SpokenFinal.FAILED && (!event.verified || event.detail == null)
+        is LiveEvent.Result -> !event.localReply && event.text != FinalGate.FAILED && (!event.verified || event.detail == null)
         is LiveEvent.Heard, is LiveEvent.Working, LiveEvent.Thinking,
         is LiveEvent.Warning -> true
         // A touch pauses the task only until the screen is left alone; it resumes by itself.

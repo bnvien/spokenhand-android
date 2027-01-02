@@ -13,7 +13,7 @@ class RepeatTest {
         ScreenItem(3, "field", body, "Message", editable = true, area = listOf(0, 750, 950, 880))))
 
     private inner class Device : Hands {
-        override val spokenFinal = inertSpeech()
+        override val finalGate = readyGate()
         var screen = chat("Sam", "Running late")
         var sent = 0
         override fun apps() = listOf("Chat")

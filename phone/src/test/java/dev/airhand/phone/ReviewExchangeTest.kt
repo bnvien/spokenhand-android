@@ -23,7 +23,7 @@ class ReviewExchangeTest {
                 ScreenItem(2, "heading", "Abuela", area = listOf(0, 0, 900, 100)),
                 ScreenItem(3, "field", "Hi", "Message", editable = true, area = listOf(0, 700, 800, 800))))
             val hands = object : Hands {
-                override val spokenFinal = inertSpeech()
+                override val finalGate = readyGate()
                 override fun apps() = listOf("Directory")
                 override fun observe() = screen
                 override fun quickLook() = screen.also { events += "fresh" }

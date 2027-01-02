@@ -25,7 +25,7 @@ class UnclearRemarkTest {
         override fun apps() = listOf("Shop")
         override fun observe() = page
         override fun perform(act: Act, view: ScreenView): Done { acts += act; return Done.Changed(page) }
-        override val spokenFinal = inertSpeech { behindTheYes.also { behindTheYes = emptyList() }.forEach { assertTrue(loop.liveFollowUp(it)) } }
+        override val finalGate = readyGate { behindTheYes.also { behindTheYes = emptyList() }.forEach { assertTrue(loop.liveFollowUp(it)) } }
         override fun next(goal: String, view: ScreenView, history: List<Turn>, apps: List<String>, permit: AccessWindow, run: String): Decision {
             asked += goal
             pasts += history

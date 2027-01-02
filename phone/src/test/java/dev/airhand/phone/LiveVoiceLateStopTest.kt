@@ -6,7 +6,7 @@ import org.junit.Test
 /** Synthetic Live packets and microphone frames. No Android queue, socket or speaker. */
 internal class LiveVoiceLateStopTest : VoiceAudio, VoiceAgentHost, LiveVoiceTransport {
     override val rateHz = 24_000
-    override val readback = ReadbackWindow()
+    override val finalGate = readyGate()
     private lateinit var mic: (ShortArray) -> Unit
     private lateinit var incoming: (String) -> Unit
     private lateinit var done: (VoiceOutcome) -> Unit
@@ -168,9 +168,9 @@ internal class LiveVoiceLateStopTest : VoiceAudio, VoiceAgentHost, LiveVoiceTran
         endsWhenDone("in pieces")
     }
 
-    @Test fun reviewReplayedStopOverlappingTheRequestCannotInterruptItsWarning() {
+    @Test fun reviewReplayedStopOverlappingTheRequestCannotInterruptItsFinalTap() {
         lateGap("Text Morgan about the last stop")
-        val ticket = checkNotNull(readback.begin()).also { it.said = "Sending a message to Morgan." }
+        val ticket = checkNotNull(finalGate.begin())
         // The request ends at 2200. A repeat of its last word straddles that boundary.
         words("Stop", 2_100)
         assertFalse("interrupted=${ticket.interrupted} cancelled=$cancelled", ticket.interrupted || cancelled)
@@ -490,7 +490,7 @@ internal class LiveVoiceLateStopTest : VoiceAudio, VoiceAgentHost, LiveVoiceTran
         assertEquals(1, requests.size)
     }
 
-    @Test fun delayedOverlappingStopInterruptsReadbackAndPreservesEveryMicFrame() {
+    @Test fun aDelayedStopInterruptsAFinalTapAndPreservesEveryMicFrame() {
         lateGap()
         val wire = LiveVoiceWire(rateHz)
         fun frame(level: Int) {
@@ -500,17 +500,15 @@ internal class LiveVoiceLateStopTest : VoiceAudio, VoiceAgentHost, LiveVoiceTran
             assertEquals(expected, sent.last())
         }
         repeat(115) { frame(30) }
-        val ticket = checkNotNull(readback.begin())
-        ticket.playing = true
+        val ticket = checkNotNull(finalGate.begin())
         frame(101)
-        assertTrue(readback.overlapsPlayback(2300, 2500))
         assertFalse(ticket.interrupted)
         incoming("""{"type":"session.output_audio.delta","delta":"AAM="}""")
         assertEquals(0, played)
         words("Stop", 2300)
         assertTrue(ticket.interrupted)
         frame(305)
-        readback.end(ticket)
+        finalGate.end(ticket)
         frame(80)
         assertTrue(cancelled)
         assertEquals(118, sent.count { EngineJson.read(it)!!["type"] == "session.input_audio.append" })

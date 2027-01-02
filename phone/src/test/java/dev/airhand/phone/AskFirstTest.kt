@@ -21,21 +21,21 @@ class AskFirstTest {
     private var contact: String? = null
     /** There is a voice, it can be used now, and the icon can be pressed. */
     private var speaks = true
-    private var canAsk = true
+    private var askable = true
     private var icon = true
     /** What comes of a step. */
     private var comes: () -> Done = { Done.Changed(screen) }
     private fun chat(text: String, who: String = "Mira", more: List<ScreenItem> = emptyList()) = ScreenView("chat", "Chat", listOf(ScreenItem(1, "button", "Send", tappable = true, area = listOf(900, 750, 990, 880)),
         ScreenItem(2, "heading", who, area = listOf(0, 20, 900, 90)), ScreenItem(3, "field", text, "Message", editable = true, area = listOf(0, 750, 890, 880))) + more, window = "w").pictured()
     private val phone = object : Hands {
-        private val window = ReadbackWindow()
-        private val gate = SpokenFinal(window, { 0L }, { window.stopFrame(it, icon, 0L); icon }, { canAsk })
-        override val spokenFinal get() = gate.takeIf { speaks }
+        private val gate = readyGate { if (!icon) finalGate!!.stopFrame(it, false, 0L) }
+        override val finalGate: FinalGate? get() = gate.takeIf { speaks }
+        override fun canAsk() = askable
         override fun apps() = listOf("Chat", "Maps")
         override fun contactName(number: String) = contact
         override fun observe(): ScreenView { atLook(); return screen }
         override fun perform(act: Act, view: ScreenView): Done { did += act; return comes() }
-        override fun performFinal(act: Act, view: ScreenView, announcement: AnnouncedAction?, current: () -> Boolean): Done {
+        override fun performFinal(act: Act, view: ScreenView, target: FinalAction?, current: () -> Boolean): Done {
             atTap()
             return if (current()) perform(act, view) else Done.Refused(Hands.CHANGED, untouched = true)
         }
@@ -303,7 +303,7 @@ class AskFirstTest {
             then(send, send)
             assertEquals("$decides", AgentState.ASK, loop.resume("Yes").state)
             val end = loop.resume("Yes")
-            assertEquals("$decides", AgentState.COMMIT to SpokenFinal.LAST_TAP, end.state to end.summary)
+            assertEquals("$decides", AgentState.COMMIT to FinalGate.LAST_TAP, end.state to end.summary)
             assertTrue("$decides $did", did.isEmpty())
         }
     }
@@ -378,9 +378,9 @@ class AskFirstTest {
 
     /** Spoken answers off, the phone locked, or no voice at all: nobody can be asked, so nothing is done and nothing waits for a yes. */
     @Test fun withoutAVoiceNothingIsAskedOrDone() {
-        for (gone in listOf({ speaks = false }, { canAsk = false })) {
+        for (gone in listOf({ speaks = false }, { askable = false })) {
             plan.clear(); told.clear()
-            speaks = true; canAsk = true
+            speaks = true; askable = true
             gone()
             plan += send
             then(sent, sent)
@@ -393,11 +393,11 @@ class AskFirstTest {
 
     /** They said yes, and then the voice, the icon or the screen is gone before the tap. */
     @Test fun aYesIsWorthNothingWithoutAVoiceAndAnIcon() {
-        for ((why, gone) in listOf("no voice" to { speaks = false }, "answers off" to { canAsk = false }, "no icon" to { icon = false })) for (late in listOf(false, true)) {
+        for ((why, gone) in listOf("no voice" to { speaks = false }, "answers off" to { askable = false }, "no icon" to { icon = false })) for (late in listOf(false, true)) {
             if (late && why != "answers off") continue
-            speaks = true; canAsk = true; icon = true
+            speaks = true; askable = true; icon = true
             val end = agreedTo(send) { if (late) atTap = { atTap = {}; gone() } else gone() }
-            assertEquals("$why $late", AgentState.FAILED to SpokenFinal.FAILED, end.state to end.summary)
+            assertEquals("$why $late", AgentState.FAILED to FinalGate.FAILED, end.state to end.summary)
             assertTrue("$why $late $did", did.isEmpty())
             assertFalse("$why $late", TaskStep.Confirmed in told)
         }
@@ -460,7 +460,7 @@ class AskFirstTest {
     @Test fun withoutACallNobodyCanBeAsked() {
         plan += send
         val result = loop(null).start("Write to Mira", "run")
-        assertEquals(AgentState.COMMIT to SpokenFinal.LAST_TAP, result.state to result.summary)
+        assertEquals(AgentState.COMMIT to FinalGate.LAST_TAP, result.state to result.summary)
     }
 
     @Test fun aLongMessageIsReadInPart() {

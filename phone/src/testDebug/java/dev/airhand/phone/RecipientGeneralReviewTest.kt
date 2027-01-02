@@ -20,7 +20,7 @@ class RecipientGeneralReviewTest {
         val words = listOf(opening) + later
         var page = first
         val hands = object : Hands {
-            override val spokenFinal = inertSpeech()
+            override val finalGate = readyGate()
             override fun apps() = listOf("Lab Chat", "Lab Mail")
             override fun observe() = page
             override fun perform(act: Act, view: ScreenView): Done {

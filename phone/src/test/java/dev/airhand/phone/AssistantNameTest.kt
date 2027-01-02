@@ -91,7 +91,6 @@ class AssistantNameTest {
                 assertTrue(name, LiveVoiceTurns.brake(word))
                 for (called in listOf(name, "SpokenHand", "spoken hand", "AirHands", "air hands", "Airhand").filter { it.isNotEmpty() }) for (said in ways(called, word)) {
                     assertTrue("[$name] $said", LiveVoiceTurns.brake(said))
-                    assertTrue("[$name] $said", SpokenStop.heard(said, "Sending Hello to Ben."))
                     assertTrue("[$name] $said", SpokenStop.last(said))
                 }
             }
@@ -103,20 +102,12 @@ class AssistantNameTest {
             OwnName.given = name
             for (said in listOf(name, "$name, don't stop", "stop the music, $name", "cancel my order $name", "$name's stop", "$name said stop it", "go on, $name"))
                 assertFalse("[$name] $said", LiveVoiceTurns.brake(said))
-            assertFalse(SpokenStop.heard("$name, don't stop", "Sending Hello to Ben."))
         }
         // Without the name given, it is a word like any other.
         OwnName.given = ""
         assertFalse(LiveVoiceTurns.brake("Velrin, stop"))
         // A name that denies takes nothing off.
         for (name in listOf("Never", "Don't")) { OwnName.given = name; assertFalse(name, LiveVoiceTurns.brake("$name stop")) }
-    }
-
-    @Test fun aWarningsOwnWordsAreStillNoStop() {
-        OwnName.given = "Velrin"
-        assertFalse(SpokenStop.heard("text Velrin stop signs list", "Sending text Velrin stop signs list to Ben."))
-        assertTrue(SpokenStop.heard("No, stop, Velrin", "Sending Hello to Ben."))
-        assertTrue(SpokenStop.heard("Velrin, no, stop", "Sending Hello to Ben."))
     }
 
     private val timers = mutableListOf<Pair<Long, () -> Unit>>()

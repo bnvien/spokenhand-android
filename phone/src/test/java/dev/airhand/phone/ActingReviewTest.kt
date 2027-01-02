@@ -21,7 +21,7 @@ class ActingReviewTest {
     private class Recorder(var screen: ScreenView, val after: ScreenView = screen) : Hands {
         val questions = mutableListOf<String>()
         val issued = mutableListOf<Act>()
-        override val spokenFinal = inertSpeech { screen = after }
+        override val finalGate = readyGate { screen = after }
         override fun observe() = screen
         override fun apps() = listOf(screen.appName)
         override fun perform(act: Act, view: ScreenView): Done {

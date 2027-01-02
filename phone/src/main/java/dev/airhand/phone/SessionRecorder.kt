@@ -357,10 +357,6 @@ internal class SessionRecorder(private val dir: File, private val seal: RecordSe
         }
     }
 
-    /** A model-voice warning's wanted words, heard words and transcript, in the current run's record only: sealed on
-     *  the phone, readable only in the owner's opt-in diagnostic copy, never in logcat. */
-    fun warning(text: String) = safe { current?.event("warning_check", text) }
-
     /** What the pill shows: words heard, answers and questions, results, warnings and progress. */
     fun observe(event: LiveEvent) = safe {
         when (event) {

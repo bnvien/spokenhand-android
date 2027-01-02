@@ -15,7 +15,7 @@ class FinalActionGuardTest {
 
     private class Phone(var screen: ScreenView, val stop: Boolean = false, speaks: Boolean = true) : Hands {
         val events = mutableListOf<String>()
-        override val spokenFinal = if (!speaks) null else inertSpeech { if (stop) it.interrupted = true }
+        override val finalGate = if (!speaks) null else readyGate { if (stop) it.interrupted = true }
         override fun apps() = listOf(screen.appName)
         override fun observe() = screen
         override fun perform(act: Act, view: ScreenView): Done {

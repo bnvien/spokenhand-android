@@ -23,7 +23,7 @@ class DeleteProofReviewProbeTest {
         }
         var clicks = 0
         val device = object : Hands {
-            override val spokenFinal = inertSpeech()
+            override val finalGate = readyGate()
             override fun apps() = emptyList<String>()
             override fun observe() = before
             override fun perform(act: Act, view: ScreenView): Done {

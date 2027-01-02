@@ -19,7 +19,7 @@ internal class HeadStart(private val stage: Stage, private val clock: () -> Long
     private val saying: () -> String = { "" }) {
     /** The phone, as far as a head start needs it. */
     interface Stage {
-        /** Whether something may be done now: no request, no warning, no other call, the screen on, unlocked and shared. */
+        /** Whether something may be done now: no request, no final action, no other call, the screen on, unlocked and shared. */
         fun free(): Boolean
         /** [answered] gets the app that is certain, or null. Closing gives the question up. */
         fun ask(words: String, answered: (String?) -> Unit): AutoCloseable

@@ -48,7 +48,8 @@ internal class PhoneHands(
     private val speaking: () -> Boolean = { false },
     private val fields: FieldContents = FieldContents(),
     private val continuousFrames: Boolean = false,
-    override val spokenFinal: SpokenFinal? = null,
+    override val finalGate: FinalGate? = null,
+    private val asks: () -> Boolean = { true },
     private val onScroll: (ScrollMotion) -> Unit = {},
     /** Before each step that acts on the screen. May wait a moment. */
     private val onWork: () -> Unit = {},
@@ -142,21 +143,21 @@ internal class PhoneHands(
         val current = requestCurrent
         val task = FutureTask {
             if (!available()) {
-                announced?.refuse("locked")
+                finalAction?.refuse("locked")
                 return@FutureTask false
             }
             if (!mayDispatch() || !current()) return@FutureTask false
-            val speech = spokenFinal?.takeIf { finalStep && it.window.active }
-            if (speech != null) {
-                if (!speech.beforeTap()) {
-                    announced?.refuse("stop_control")
+            val gate = finalGate?.takeIf { finalStep && it.active }
+            if (gate != null) {
+                if (!gate.beforeTap()) {
+                    finalAction?.refuse("stop_control")
                     return@FutureTask false
                 }
                 if (!mayDispatch() || !current()) return@FutureTask false
             }
             action().also { accepted ->
-                // Also a direct request, which has no control to check: this thread does nothing else while a warning is open.
-                if (!editOnly) spokenFinal?.window?.takeIf { it.active }?.dispatched(announced?.kind, accepted)
+                // Also a direct request, which has no control to check: this thread does nothing else while a final action has its turn.
+                if (!editOnly && accepted) finalGate?.dispatched()
             }
         }
         service.mainExecutor.execute(task)
@@ -1149,15 +1150,17 @@ internal class PhoneHands(
         return Hands.UNDER.takeIf { buttons().any { one -> spots.any { one.grow(near).contains(Box(it.x * w / 1000, it.y * h / 1000, it.x * w / 1000, it.y * h / 1000)) } } }
     }
 
+    override fun canAsk() = asks()
+
     /** A final action never carries on after the person's touch: it is refused before dispatch. */
-    override fun performFinal(act: Act, view: ScreenView, announcement: AnnouncedAction?, current: () -> Boolean): Done {
+    override fun performFinal(act: Act, view: ScreenView, target: FinalAction?, current: () -> Boolean): Done {
         testBeforeFinal?.invoke()
         settleFully = true
         finalCheck = current
-        announced = announcement
+        finalAction = target
         try {
             val done = perform(act, view, more = false)
-            if (announcement != null && done is Done.Refused && announcement.reason == null) {
+            if (target != null && done is Done.Refused && target.reason == null) {
                 when {
                     done.reason == ScreenChange.NOTE -> "display_changed"
                     done.reason == Hands.NOT_SENT || pause.paused -> "paused"
@@ -1165,17 +1168,17 @@ internal class PhoneHands(
                     done.reason == Hands.CHANGED -> "request_changed"
                     done.reason == AgentGate.HANDOVER -> "handover"
                     else -> null
-                }?.let(announcement::refuse)
+                }?.let(target::refuse)
             }
             return done
         } finally {
             settleFully = false
             finalCheck = null
-            announced = null
+            finalAction = null
         }
     }
     @Volatile private var settleFully = false
-    private var announced: AnnouncedAction? = null
+    private var finalAction: FinalAction? = null
     @Volatile private var finalCheck: (() -> Boolean)? = null
     private val finalStep get() = finalCheck != null
     private fun mayDispatch() = !screenStop().also { if (it) screenStopped = true } && (finalCheck?.let { testAtFinalCheck?.invoke(); !pause.paused && it() } ?: !speaking())
@@ -1236,9 +1239,9 @@ internal class PhoneHands(
     } ?: Scrolling.stacked(old, look.summary, sideways)
 
     private fun performNow(act: Act, view: ScreenView, routineChecked: Boolean, openOnly: Boolean): Done {
-        if (!available()) return Done.Refused("The screen is locked.", untouched = true).also { announced?.refuse("locked") }
-        // An announced call or message whose control is gone is reported plainly, never retried.
-        val moved = Done.Refused(if (announced != null) Hands.MISSING else "That control moved or changed. Look again.", untouched = true)
+        if (!available()) return Done.Refused("The screen is locked.", untouched = true).also { finalAction?.refuse("locked") }
+        // A final action whose control is gone is reported plainly, never retried.
+        val moved = Done.Refused(if (finalAction != null) Hands.MISSING else "That control moved or changed. Look again.", untouched = true)
         // The pointer usually set off while the step was prepared. Wait only for what is still needed,
         // and read the screen after the wait, so the touch goes to what is there now.
         val aim = aimFor(act, view)
@@ -1250,7 +1253,7 @@ internal class PhoneHands(
         prepared = null
         lastWaitMs = wait.coerceIn(0, MAX_AIM_WAIT)
         if (wait > 0) SystemClock.sleep(wait.coerceAtMost(MAX_AIM_WAIT))
-        if (!available()) return Done.Refused("The screen is locked.", untouched = true).also { announced?.refuse("locked") }
+        if (!available()) return Done.Refused("The screen is locked.", untouched = true).also { finalAction?.refuse("locked") }
         if (finalStep && pause.paused) return Done.Refused(Hands.NOT_SENT, untouched = true)
         // Opening an app, Back and Home do not need the old page, so they work from a page Airhand cannot read.
         // Nothing else does: no control on it was ever seen.
@@ -1261,7 +1264,7 @@ internal class PhoneHands(
         val seen = look() ?: unreadable?.takeIf { navigation && !finalStep }?.let(::unreadableLook)
             ?: return Done.Refused(if (unreadable != null) "$APP_NAME can't read this page. Stay here unless asked to leave."
                 else "This screen is private.", untouched = true).also {
-                    announced?.refuse(when (privateReason) {
+                    finalAction?.refuse(when (privateReason) {
                         Private.LOCKED -> "locked"
                         Private.NO_APP -> "unreadable"
                         else -> "secret"
@@ -1283,10 +1286,10 @@ internal class PhoneHands(
         val stale = planned != null && Hands.otherScreen(act, view, fresh, strict = finalStep || routineChecked || personalType != null)
         TimingLog.i("AirhandTiming", "stale_skip=${if (stale) 1 else 0} " +
             "plan_age_ms=${planned?.let { SystemClock.uptimeMillis() - it.at } ?: -1} read_ms=${SystemClock.uptimeMillis() - lastRead}")
-        // An announced call or message has no screen check: its control is located below.
-        if (stale && announced == null) return Done.Refused(Hands.CHANGED, untouched = true)
+        // A final action has no screen check: its control is located below.
+        if (stale && finalAction == null) return Done.Refused(Hands.CHANGED, untouched = true)
         // A reviewed final action (a post, a delete, a drag) and a private draft keep their whole-screen comparison.
-        if ((finalStep && announced == null || personalType != null) && !Hands.sameApproval(view, fresh))
+        if ((finalStep && finalAction == null || personalType != null) && !Hands.sameApproval(view, fresh))
             return Done.Refused(Hands.CHANGED, untouched = true)
         if (routineChecked && (!AgentExecutor.sameScreen(view, fresh) || view.window != fresh.window ||
             view.beyond != fresh.beyond || view.cut != fresh.cut)) return moved
@@ -1294,13 +1297,13 @@ internal class PhoneHands(
         if (act !is Act.OpenApp && act !is Act.OpenSettings && act !is Act.Back && act !is Act.Home && act !is Act.Wait &&
             !AgentWire.direct(act) && !AgentWire.reads(act) &&
             // A popup that closed is fine when the control is still found below; a new one in front is not.
-            (fresh.app != view.app || announced == null && fresh.dialog && !view.dialog)) return moved.also {
+            (fresh.app != view.app || finalAction == null && fresh.dialog && !view.dialog)) return moved.also {
                 TimingLog.i("AirhandHands", "Moved: app changed ${view.app != fresh.app} dialog ${view.dialog}->${fresh.dialog}") }
         // A touch by position needs the same controls under it.
-        if (act is Act.TapAt && !ScreenReader.sameUnder(view, fresh, act.x, act.y, pictured = announced == null)) return moved
+        if (act is Act.TapAt && !ScreenReader.sameUnder(view, fresh, act.x, act.y, pictured = finalAction == null)) return moved
         if (act is Act.Swipe && !ScreenReader.sameUnder(view, fresh, act.from.x, act.from.y, pictured = true)) return moved
-        // What it is meant for may exist only in the picture. An announced final action has no screen check.
-        if (act is Act.TapAt && announced == null) {
+        // What it is meant for may exist only in the picture. A final action has no screen check.
+        if (act is Act.TapAt && finalAction == null) {
             val changed = spotChanged(act, view, before)
             if (changed == true) return Done.Refused(SpotCheck.REASON, untouched = true)
             // No picture could decide, so the page must be the same, as for any touch without one.
@@ -1309,8 +1312,8 @@ internal class PhoneHands(
         }
         fun target(ref: Int): Pair<ScreenItem, AccessibilityNodeInfo>? {
             val old = view.items.firstOrNull { it.ref == ref } ?: return null
-            val exact = finalStep && announced == null || testExactMatch
-            val now = (if (announced != null) Hands.locate(old, view, fresh)
+            val exact = finalStep && finalAction == null || testExactMatch
+            val now = (if (finalAction != null) Hands.locate(old, view, fresh)
                 else if (exact) ScreenReader.match(old, fresh) else plannedTap ?: ScreenReader.shifted(old, fresh)
                     ?: if (act is Act.Scroll && !finalStep) frontList(old, before, act.direction in listOf(Direction.LEFT, Direction.RIGHT)) else null)
                 ?.also { if (it.area != old.area) TimingLog.i("AirhandHands", "Shifted: ${old.role} ${old.area} -> ${it.area}") }
@@ -1326,8 +1329,8 @@ internal class PhoneHands(
         }
         // The last moment before dispatch: a touch since the notice still stops a final action.
         if (finalStep && pause.paused) return Done.Refused(Hands.NOT_SENT, untouched = true)
-        // Asked before the warning too, but a button beside the icon can have come since.
-        if (finalStep && spokenFinal?.window?.active == true) fingerRefusal(act, view)?.let { announced?.refuse("under_icon"); return Done.Refused(it, untouched = true) }
+        // Checked before the question too, but a button beside the icon can have come since.
+        if (finalStep && finalGate?.active == true) fingerRefusal(act, view)?.let { finalAction?.refuse("under_icon"); return Done.Refused(it, untouched = true) }
         actStarted = SystemClock.uptimeMillis()
         if (BuildConfig.DEBUG && measureSettling) {
             settleTimes = SettleTimes(actStarted).also {
@@ -1700,7 +1703,7 @@ internal class PhoneHands(
                     },
                     observe = { accepted ->
                         observed = true
-                        if (finalStep && !act.double && !attempted && spokenFinal?.window?.active == true) changed
+                        if (finalStep && !act.double && !attempted && finalGate?.active == true) changed
                         else afterAction(act, before, accepted)
                     },
                     recheck = {
@@ -1741,7 +1744,7 @@ internal class PhoneHands(
                 lineBegun = false
                 pastedMine = false
                 if (!node.isEditable) return Done.Refused("That is not a text field.", untouched = true)
-                fun secretField() = Done.Refused(FieldSwap.SECRET, untouched = true).also { announced?.refuse("secret") }
+                fun secretField() = Done.Refused(FieldSwap.SECRET, untouched = true).also { finalAction?.refuse("secret") }
                 if (item.secret || LiveScreen.secret(node)) return secretField()
                 if (!mayDispatch()) return changed
                 val focusing = !finalStep && !node.isFocused
@@ -2084,7 +2087,7 @@ internal class PhoneHands(
 
     /**
      * A direct request: checked and resolved, then started through [dispatch], which holds a final action to its
-     * spoken warning and Stop window. The planner reads which app opened, that none can, or why it was refused.
+     * question. The planner reads which app opened, that none can, or why it was refused.
      */
     override fun requestRefusal(request: Act.Request): String? {
         val ready = runCatching { direct.prepare(request) }.getOrElse { DirectHands.Refused(DirectRequest.Refusal.REJECTED) }
@@ -2097,7 +2100,7 @@ internal class PhoneHands(
         val ready = runCatching { direct.prepare(act) }.getOrElse { DirectHands.Refused(DirectRequest.Refusal.REJECTED) }
         fun refuse(refusal: DirectRequest.Refusal, check: String = "start"): Done.Refused {
             TimingLog.i("AirhandHands", "Request refused=${refusal.code} check=$check extras=${act.extras.size} screen=${act.screen}")
-            announced?.refuse("direct_" + refusal.code)
+            finalAction?.refuse("direct_" + refusal.code)
             return Done.Refused(DirectRequest.refused(refusal), untouched = true)
         }
         val prepared = when (ready) {
@@ -2854,7 +2857,7 @@ internal class PhoneHands(
     }
 
     /** A drag on the asked axis inside [area] (thousandths). Never short enough to count as a tap; false when it cannot be.
-     * Sideways it may not start on a list row of [over] unless the step is final and was announced. */
+     * Sideways it may not start on a list row of [over] unless the step is final. */
     private fun swipe(area: List<Int>?, direction: Direction, taps: List<List<Int>>, active: List<Int>?, distance: Int? = null, confined: Boolean = false, over: ScreenView? = null,
                       guard: Scrolling.Guard = Scrolling.Guard(), panels: List<List<Int>> = over?.panels.orEmpty(),
                       /** The page stops with the finger: some lists take a finger that rests at the end for a flick. */

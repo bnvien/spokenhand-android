@@ -51,7 +51,7 @@ internal class CallScreen(private val available: () -> Boolean, private val lit:
 
         /** Said once, when a task was using the screen. */
         const val STOPPED = "I stopped because the screen went off."
-        /** The same with an announced action that had not gone out. */
+        /** The same with a final action that had not gone out. */
         const val HELD = "I stopped because the screen went off. The final step was not taken."
         /** The phone's own last word when a planner keeps asking for what cannot be done. */
         const val REFUSED = "I can’t do that while the screen is off or locked. Ask me again after unlocking."
@@ -135,6 +135,6 @@ internal class CallHands(private val real: Hands, private val lit: () -> Boolean
     override fun performPersonalType(act: Act.Type, view: ScreenView, current: (ScreenView) -> Boolean) =
         done(view) { real.performPersonalType(act, view, current) }
     override fun performRoutine(act: Act, view: ScreenView) = done(view) { real.performRoutine(act, view) }
-    override fun performFinal(act: Act, view: ScreenView, announcement: AnnouncedAction?, current: () -> Boolean) =
-        done(view) { real.performFinal(act, view, announcement) { lit() && current() } }
+    override fun performFinal(act: Act, view: ScreenView, target: FinalAction?, current: () -> Boolean) =
+        done(view) { real.performFinal(act, view, target) { lit() && current() } }
 }

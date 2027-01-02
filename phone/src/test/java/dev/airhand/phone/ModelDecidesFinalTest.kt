@@ -38,7 +38,7 @@ class ModelDecidesFinalTest {
         }
     }
 
-    private fun question(facts: ActionFacts, view: ScreenView, step: Decision = send()) = HeldStep.of(step, facts, view, AnnouncedAction.recipient(facts, view, step), "").question
+    private fun question(facts: ActionFacts, view: ScreenView, step: Decision = send()) = HeldStep.of(step, facts, view, FinalAction.recipient(facts, view, step), "").question
 
     /** There is a question even when the screen offers more than one possible name. */
     @Test fun theQuestionNeverFailsWhateverNamesAndTextTheScreenGives() {

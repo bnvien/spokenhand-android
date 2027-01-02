@@ -95,7 +95,7 @@ internal class TrialAccess(private val context: Context, private val nonce: Stri
             }
             meter.start()
             val api = OpenAI(vault, NextNetwork.of(phone))
-            val command by lazy { Route.request(FixtureSpeech.REQUEST, "") }
+            val command by lazy { Route.request("Find the Space Needle in Seattle and draft a message with its address.", "") }
             fun ask(access: AccessWindow) = api.small(checkNotNull(EngineJson.read(Decisions.request(command).toString())), access,
                 Helper(ServiceTier.DEFAULT), general = false)
             var clock = 0L

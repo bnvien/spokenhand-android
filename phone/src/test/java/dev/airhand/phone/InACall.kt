@@ -1,8 +1,10 @@
 package dev.airhand.phone
 
 /** The real lock, with an icon that is always there. [drawing]: what happens while it is drawn for a final tap. */
-internal fun inertSpeech(available: () -> Boolean = { true }, timing: (String) -> Unit = {}, window: ReadbackWindow = ReadbackWindow(), drawing: (ReadbackWindow.Ticket) -> Unit = {}): SpokenFinal {
-    return SpokenFinal(window, { 0L }, { window.stopFrame(it, true, 0L); drawing(it); true }, available, timing = timing)
+internal fun readyGate(timing: (String) -> Unit = {}, drawing: (FinalGate.Ticket) -> Unit = {}): FinalGate {
+    lateinit var gate: FinalGate
+    gate = FinalGate({ 0L }, { gate.stopFrame(it, true, 0L); drawing(it); true }, timing = timing)
+    return gate
 }
 
 /** In a call, where the owner can be asked about a final step. */

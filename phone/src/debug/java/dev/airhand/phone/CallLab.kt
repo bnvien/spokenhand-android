@@ -56,8 +56,7 @@ class CallLab : BroadcastReceiver() {
                 log("$mode $words ${result.javaClass.simpleName} same=${after != null && ScreenReader.signature(before) == ScreenReader.signature(after)}")
             }
             "arm" -> arm(phone)
-            // After "|": what Live tells the owner as it hands the request over.
-            "say" -> line?.owner(words.substringBefore('|'), handOff = true, words.substringAfter('|', ""))
+            "say" -> line?.owner(words, handOff = true)
             // Live talks for a while, and the owner says something small over it.
             "talk" -> line?.talk()
             // Live says [words] by itself. "hand": it hands over what was said before. "slow": how many seconds each thing it is told to say takes.
@@ -257,11 +256,10 @@ internal class LabLine(private val phone: PhoneApp) : LiveVoiceTransport {
     private var hands = 0
     fun hand() = receive("""{"type":"session.delegation.created","offset_ms":${micMs.toInt()},"delegation":{"id":"lab-${++hands}","target":"client"}}""")
     /** The owner said [words]: their caption and, for a request, Live's hand-off. */
-    fun owner(words: String, handOff: Boolean, announced: String = "", took: Int = 900) {
+    fun owner(words: String, handOff: Boolean, took: Int = 900) {
         val end = micMs.toInt()
         receive(EngineJson.write(mapOf("type" to "session.input_transcript.delta", "delta" to words, "start_ms" to maxOf(0, end - took), "end_ms" to end)))
         if (handOff) hand()
-        if (announced.isNotEmpty()) main.postDelayed({ speak(announced) }, 600)
     }
 
     /** A goodbye as Live answers it: with exactly its fixed words. */
@@ -305,7 +303,7 @@ internal class LabBrain(private val asked: String) : Brain {
         CallLab.log("planner #$n goal=${goal.take(40)} dark=${view.dark} app=${view.appName} items=${view.items.size} first=${view.items.firstOrNull()?.text?.take(40)} " +
             "steps=${history.size} last=${history.lastOrNull()?.result?.take(90)}")
         view.thread?.conversation?.let { CallLab.log("planner hears #$n ${it.said.map { said -> said.second }} saying=${it.saying}") }
-        // Nothing is asked of the way to a message's warning, and more than twenty scenes go it.
+        // Nothing is asked of the way to a message's question, and more than twenty scenes go it.
         Thread.sleep(if (asked.startsWith("send")) 200 else 700)
         if (history.lastOrNull()?.result?.startsWith(CallScreen.NOT_DONE) == true && view.dark)
             return step(Act.Finish("I can’t do that while the phone is locked. Ask me again after unlocking.", ""), "Answering")

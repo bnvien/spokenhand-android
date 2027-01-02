@@ -83,12 +83,12 @@ internal object DirectRequest {
         request.action == CALL || !request.screen &&
             (scheme(request.uri) in PERSON_SCHEMES || request.extras.any { ADDRESS.containsMatchIn(it.key) })
 
-    /** True for the call action: the warning names who is called, read by the phone from the number. */
+    /** True for the call action: the question names who is called, read by the phone from the number. */
     fun isCall(request: Act.Request) = request.action == CALL
 
     /** The number a tel: address names, digits and a leading plus only. What is dialled after a pause, such as an extension, is no part of
-     * it: Contacts does not know it, and the warning would name its digits instead of the number's. An address
-     * with * or # anywhere is a code and no number: it can change a setting of the line, and the warning would name whatever digits it holds. */
+     * it: Contacts does not know it, and the question would name its digits instead of the number's. An address
+     * with * or # anywhere is a code and no number: it can change a setting of the line, and the question would name whatever digits it holds. */
     fun number(request: Act.Request): String? {
         if (scheme(request.uri) != "tel") return null
         val address = decoded(request.uri.substringAfter(':'))

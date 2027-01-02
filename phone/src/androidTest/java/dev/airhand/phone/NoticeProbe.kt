@@ -27,8 +27,8 @@ internal class NoticeProbe(private val host: Instrumentation, private val report
     }
 
     private class Voice : Hands {
-        private val window = ReadbackWindow()
-        override val spokenFinal = SpokenFinal(window, SystemClock::elapsedRealtime, { window.stopFrame(it, true, SystemClock.elapsedRealtime()); true })
+        override val finalGate: FinalGate = FinalGate(SystemClock::elapsedRealtime, ::drawn)
+        private fun drawn(ticket: FinalGate.Ticket) = true.also { finalGate.stopFrame(ticket, true, SystemClock.elapsedRealtime()) }
         override fun apps() = emptyList<String>()
         override fun observe(): ScreenView? = null
         override fun perform(act: Act, view: ScreenView): Done = error("no screen action")

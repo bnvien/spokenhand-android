@@ -13,7 +13,7 @@ class CommitReviewTest {
             ScreenItem(3, "field", body, "Message", editable = true, area = listOf(0, 750, 950, 880)))).pictured()
 
     private inner class Phone : Hands {
-        override val spokenFinal = inertSpeech { behindTheYes() }
+        override val finalGate = readyGate { behindTheYes() }
         var expected = "Shall I send this to Sam Lee: “Hello”?"
         /** The page is as it was when they said yes, and then this happens. */
         var behindTheYes = {}
@@ -58,7 +58,7 @@ class CommitReviewTest {
         for (stop in listOf(false, true)) with(Phone()) {
             screen = chat(label = "Post")
             expected = "Posting to the feed: Hello. Shall I do it?"
-            if (stop) behindTheYes = { spokenFinal.window.interrupt() }
+            if (stop) behindTheYes = { finalGate.interrupt() }
             val result = step(send.copy(note = "Posting to the feed", recipient = "Hello", kind = AgentGate.Kind.POST), owner = "Post Hello to the feed")
             if (stop) {
                 assertTrue(result.toString(), result is Done.Refused && result.untouched)
@@ -106,13 +106,13 @@ class CommitReviewTest {
             }
             behindTheYes = {
                 when (mode) {
-                    "stop" -> spokenFinal.window.interrupt()
+                    "stop" -> finalGate.interrupt()
                     "failed" -> error("no icon")
                 }
             }
             val result = loop(brain)
             assertEquals(AgentState.FAILED, result.state)
-            assertEquals(if (mode == "stop") SpokenFinal.INTERRUPTED else SpokenFinal.FAILED, result.summary)
+            assertEquals(if (mode == "stop") FinalGate.INTERRUPTED else FinalGate.FAILED, result.summary)
             assertEquals(1, plans)
             assertEquals(1, events.count { it == "question" })
             assertFalse("act" in events)

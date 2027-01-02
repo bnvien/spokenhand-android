@@ -225,7 +225,7 @@ class NoticeReader : NotificationListenerService() {
                         val fill = Intent().addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
                         RemoteInput.addResultsToIntent(arrayOf(input), fill, Bundle().apply { putCharSequence(input.resultKey, text) })
                         RemoteInput.setResultsSource(fill, RemoteInput.SOURCE_FREE_FORM_INPUT)
-                        // The permit is spent only here: after the warning, the Stop window and these checks.
+                        // The permit is spent only here: after the yes and these checks.
                         if (!permit.spend()) Notices.Sent.STOPPED
                         else try {
                             action.actionIntent.send(context, 0, fill)

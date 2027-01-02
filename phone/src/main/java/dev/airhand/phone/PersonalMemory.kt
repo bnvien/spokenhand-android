@@ -342,7 +342,7 @@ internal sealed interface MemoryTurn {
     /**
      * A request with the owner's saved facts. [words] are the owner's words unchanged. Every saved person goes to the
      * planner with an id; the planner decides whom the words mean and cites a fact by id to message that person. A send
-     * to a saved person still needs that person's verified chat and the spoken warning. Other items are read from the
+     * to a saved person still needs that person's verified chat and the owner's yes. Other items are read from the
      * book for each planner call.
      */
     class Use(val words: String, facts: List<PersonalFact>, private val book: PersonalMemory,

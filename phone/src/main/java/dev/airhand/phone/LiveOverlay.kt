@@ -49,7 +49,7 @@ internal class LiveOverlay(
         /** "Continue now" while paused. */
         fun onContinue() {}
         fun onMarksCleared() {}
-        /** A warning begins, so what was drawn over the page went. */
+        /** A final tap is on its way, so what was drawn over the page went. */
         fun onUndrawn() {}
         /** A touch outside the overlay. Airhand's own injected gestures arrive here too, so check that first. */
         fun onTouchOutside() {}
@@ -115,9 +115,7 @@ internal class LiveOverlay(
     private var known = Configuration(context.resources.configuration)
 
     val showing get() = pill != null
-    val readback = ReadbackWindow()
-
-    fun spokenFinal(allowed: () -> Boolean) = SpokenFinal(readback, SystemClock::elapsedRealtime, ::restoreStop, allowed, beforeTap = { pill?.let(::usableStop) == true })
+    val finalGate = FinalGate(SystemClock::elapsedRealtime, ::restoreStop, beforeTap = { pill?.let(::usableStop) == true })
 
     private fun usableStop(panel: LivePill): Boolean {
         if (pill !== panel || !panel.usableStop() || !context.screenAvailable()) return false
@@ -127,13 +125,13 @@ internal class LiveOverlay(
     }
 
     /** Verify Stop on main after traversal, then on each frame until Android has the tap. */
-    private fun restoreStop(ticket: ReadbackWindow.Ticket): Boolean {
+    private fun restoreStop(ticket: FinalGate.Ticket): Boolean {
         val ready = CountDownLatch(1)
         post {
             val panel = pill
-            if (!readback.owns(ticket)) return@post ready.countDown()
+            if (!finalGate.owns(ticket)) return@post ready.countDown()
             if (panel == null) {
-                readback.stopFrame(ticket, false, SystemClock.elapsedRealtime())
+                finalGate.stopFrame(ticket, false, SystemClock.elapsedRealtime())
                 return@post ready.countDown()
             }
             // The first final tap can come during entry. Stop must draw in the touchable window before it.
@@ -144,7 +142,7 @@ internal class LiveOverlay(
             stageAway = false
             if (drawn != null) { drawn = null; refresh(); listener.onUndrawn() }
             // The owner's place can be where the tap goes.
-            if (camera != null) { timers.removeCallbacks(warned); timers.postDelayed(warned, WARNED_MS) }
+            if (camera != null) { timers.removeCallbacks(tapped); timers.postDelayed(tapped, TAPPED_MS) }
             if (ownPlace() != null) refresh()
             stageFlags()
             val params = panel.layoutParams as WindowManager.LayoutParams
@@ -155,15 +153,15 @@ internal class LiveOverlay(
             }
             val frame = object : Runnable {
                 override fun run() {
-                    if (!readback.owns(ticket)) return
-                    readback.stopFrame(ticket, usableStop(panel), SystemClock.elapsedRealtime())
-                    if (readback.owns(ticket)) panel.postOnAnimation(this)
+                    if (!finalGate.owns(ticket)) return
+                    finalGate.stopFrame(ticket, usableStop(panel), SystemClock.elapsedRealtime())
+                    if (finalGate.owns(ticket)) panel.postOnAnimation(this)
                     ready.countDown()
                 }
             }
             panel.postOnAnimation { panel.postOnAnimation(frame) }
         }
-        return ready.await(1, TimeUnit.SECONDS) && readback.stopReady(ticket, SystemClock.elapsedRealtime())
+        return ready.await(1, TimeUnit.SECONDS) && finalGate.stopReady(ticket, SystemClock.elapsedRealtime())
     }
 
     private fun post(step: () -> Unit) {
@@ -317,7 +315,7 @@ internal class LiveOverlay(
         // How long it takes depends on how busy the phone is: 12 ms, and seconds on a lab that stood still. So it is seen, not guessed.
         val service = (context as ContextThemeWrapper).baseContext as? android.accessibilityservice.AccessibilityService
             ?: return true.also { SystemClock.sleep(AWAY_MS) }
-        val final = readback.active
+        val final = finalGate.active
         fun after(told: String) = TimingLog.i("AirhandTiming", "Way through own window ms=${SystemClock.uptimeMillis() - began} told=$told final=$final")
         if (!final && !tells) {
             SystemClock.sleep(UNTOLD_MS)
@@ -356,9 +354,9 @@ internal class LiveOverlay(
     }
 
     private val rest = Runnable { size = size.rested(); refresh() }
-    /** The warning is over: the picture goes back to the owner's place. */
-    private val warned = object : Runnable {
-        override fun run() { if (readback.active) timers.postDelayed(this, WARNED_MS) else refresh() }
+    /** The final tap is over: the picture goes back to the owner's place. */
+    private val tapped = object : Runnable {
+        override fun run() { if (finalGate.active) timers.postDelayed(this, TAPPED_MS) else refresh() }
     }
     private fun cameraOn() = cameraShown() && camera?.state != LiveCamera.State.OFF
     private fun cameraFull() = cameraOn() && held == null && size.full(marks.isNotEmpty() || drawn != null)
@@ -387,18 +385,18 @@ internal class LiveOverlay(
     fun aim(aim: Aim): Long {
         // Four taps on a YouTube player landed on this window, whose touch area is larger than the
         // pill, and the last one hung up the call. A finger that goes down on it is let through ([giveWay]), and only there.
-        val generation = readback.aimToken()
+        val generation = finalGate.aimToken()
         val touch = touches.incrementAndGet()
         val applied = CountDownLatch(1)
         post {
-            if (!readback.allowsAim(generation)) return@post applied.countDown()
+            if (!finalGate.allowsAim(generation)) return@post applied.countDown()
             if (touch <= over) return@post applied.countDown()
             reaching = true
             timers.removeCallbacks(passDone)
             timers.postDelayed(passDone, PASS_MS)
             if (showing) {
                 aimed = LivePlacement.touched(aim, free(), dp(28))
-                // The camera's picture makes room before the pointer shows, and so before a warning. A swipe presses nothing.
+                // The camera's picture makes room before the pointer shows, and so before a final tap. A swipe presses nothing.
                 val press = aim.touch.dx == 0 && aim.touch.dy == 0
                 target = if (press) LivePlacement.touched(aim.copy(area = aim.control ?: aim.area), free(), dp(28)).grow(dp(8)) else null
                 if (size.running) size = size.acted()
@@ -443,7 +441,7 @@ internal class LiveOverlay(
         return told
     }
 
-    /** Withdraws a warning that no longer applies, for example after a spoken correction. */
+    /** Withdraws a final tap that no longer applies, for example after a spoken correction. */
     fun withdraw() = post { interrupt() }
 
     // ---- Events
@@ -533,7 +531,7 @@ internal class LiveOverlay(
         listener.onMarksCleared()
     }
 
-    private fun interrupt() = readback.interrupt()
+    private fun interrupt() = finalGate.interrupt()
 
     // ---- Windows
 
@@ -601,7 +599,7 @@ internal class LiveOverlay(
     }
 
     private fun detach() {
-        readback.interrupt()
+        finalGate.interrupt()
         if (ink != null) wave?.cancel()
         slide?.cancel()
         slide = null
@@ -636,7 +634,7 @@ internal class LiveOverlay(
     // ---- The camera's picture
 
     private val stageActions = object : CameraStage.Actions {
-        // The page was not touched, so its task goes on. Speech, a warning and its action stop, as at any touch.
+        // The page was not touched, so its task goes on. Speech and a final tap on its way stop, as at any touch.
         override fun touched() { interrupt(); listener.onQuiet(); listener.onPillTouched() }
         override fun turn() { camera?.turn() }
         override fun enlarge() { if (cameraOn()) { size = size.copy(enlarged = true); refresh() } }
@@ -821,11 +819,11 @@ internal class LiveOverlay(
             if (own != null) {
                 val (width, height) = panel.cameraSize()
                 val home = LivePlacement.own(own, width, height, area(metrics), free, panel.iconRow().shown(), dp(8))
-                // It makes room for a press and its warning, then goes back. Ordinary words never move it; an open panel does.
-                val warning = readback.active
-                val pressed = target.takeIf { aimed != null || reaching || warning }
+                // It makes room for a press, then goes back. Ordinary words never move it; an open panel does.
+                val final = finalGate.active
+                val pressed = target.takeIf { aimed != null || reaching || final }
                 aside = LivePlacement.aside(home, now, free, listOfNotNull(pressed) + outlines,
-                    if (warning || !anchored) taken() else null, taken(), dp(8))
+                    if (final || !anchored) taken() else null, taken(), dp(8))
                 place = aside ?: home
             }
             val stays = own != null || now != null && now.width to now.height == panel.cameraSize() && !LivePlacement.hides(now, null, targets + taken()) && now in free
@@ -916,8 +914,8 @@ internal class LiveOverlay(
     private var noted: String? = null
 
     private val actions = object : LivePill.Actions {
-        override fun stop() { readback.interrupt(); listener.onEnd() }
-        override fun touched() { readback.interrupt(); listener.onPillTouched() }
+        override fun stop() { finalGate.interrupt(); listener.onEnd() }
+        override fun touched() { finalGate.interrupt(); listener.onPillTouched() }
         override fun mute(on: Boolean) = listener.onMute(on)
         override fun camera(on: Boolean) {
             val camera = camera ?: return
@@ -940,7 +938,7 @@ internal class LiveOverlay(
         override fun tools(open: Boolean) { setTools(open); refresh() }
         override fun typing() = startTyping()
         override fun typed(text: String) {
-            readback.interrupt()
+            finalGate.interrupt()
             setTools(false)
             refresh()
             listener.onTyped(text)
@@ -979,7 +977,7 @@ internal class LiveOverlay(
             if (stageTakes() && cameraAt?.contains(Box(x, y, x, y)) == true) return
             // Any touch ends a spoken answer at once, also while typing.
             listener.onQuiet()
-            // Any touch elsewhere during a warning is the person's. Do not act over it.
+            // Any touch elsewhere meanwhile is the person's. Do not act over it.
             interrupt()
             if (!typing) listener.onTouchOutside()
         }
@@ -1081,7 +1079,7 @@ internal class LiveOverlay(
         @Volatile internal var testUntold = false
         /** Pixels around the spot of Airhand's finger where the pill lets a touch through. An owner's finger that hits it is unlikely. */
         private const val WAY = 3
-        private const val WARNED_MS = 200L
+        private const val TAPPED_MS = 200L
         private const val REBUILD = ActivityInfo.CONFIG_SCREEN_SIZE or ActivityInfo.CONFIG_SMALLEST_SCREEN_SIZE or
             ActivityInfo.CONFIG_ORIENTATION or ActivityInfo.CONFIG_DENSITY or ActivityInfo.CONFIG_FONT_SCALE or
             ActivityInfo.CONFIG_LOCALE or ActivityInfo.CONFIG_LAYOUT_DIRECTION

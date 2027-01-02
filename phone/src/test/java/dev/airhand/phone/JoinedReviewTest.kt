@@ -27,7 +27,7 @@ class JoinedReviewTest {
     private class Phone(var screen: ScreenView, val changed: ScreenView = screen, val desk: NoticeDesk? = null) : Hands {
         val questions = mutableListOf<String>()
         val taps = mutableListOf<Act>()
-        override val spokenFinal = inertSpeech { screen = changed }
+        override val finalGate = readyGate { screen = changed }
         override fun observe() = screen
         override fun apps() = listOf(screen.appName)
         override fun notices() = desk

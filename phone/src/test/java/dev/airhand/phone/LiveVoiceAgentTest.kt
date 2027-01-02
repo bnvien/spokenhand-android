@@ -4,7 +4,7 @@ import org.junit.Assert.*
 import org.junit.Test
 
 internal class LiveVoiceAgentTest : VoiceAudio, PlaybackPosition, VoiceAgentHost, LiveVoiceTransport {
-    override val readback = ReadbackWindow()
+    override val finalGate = readyGate()
     override var shortcutSilence: ShortcutSilence? = null
     override var pendingSamples = 0
     override var playedSamples = 0L
@@ -43,17 +43,10 @@ internal class LiveVoiceAgentTest : VoiceAudio, PlaybackPosition, VoiceAgentHost
     override fun close() = Unit
     override fun startMic(samples: (ShortArray) -> Unit) { mic = samples; listening = true }
     override fun stopMic() { listening = false }
-    var dropped = 0
-    private val playback = PlaybackLog(rateHz)
-    override val acceptedSamples get() = playback.accepted
-    override fun playedAt(index: Long) = playback.playedAt(index)
-    // Mirrors AndroidVoiceAudio: only a warning on the local speech path holds Live's audio.
     override fun play(samples: ShortArray) {
-        if (readback.holdsModelAudio) { dropped += samples.size; return }
-        readback.output(samples, playback.accept(samples.size))
         playing = samples; packets.add(samples); pendingSamples += samples.size
     }
-    override fun flushPlayback() { flushes++; pendingSamples = 0; playback.flush() }
+    override fun flushPlayback() { flushes++; pendingSamples = 0 }
     private var endedAt = -1L
     override fun state(state: VoiceAgentState) {
         states.add(state)
@@ -96,7 +89,7 @@ internal class LiveVoiceAgentTest : VoiceAudio, PlaybackPosition, VoiceAgentHost
     private var voiceStops = 0
     override fun stopByVoice() {
         voiceStops++
-        readback.voiceStop()
+        finalGate.voiceStop()
         cancelPhoneTask()
     }
 
@@ -145,7 +138,6 @@ internal class LiveVoiceAgentTest : VoiceAudio, PlaybackPosition, VoiceAgentHost
             val drained = minOf(pendingSamples, ((until - now) * rateHz / 1000).toInt())
             playedSamples += drained
             pendingSamples -= drained
-            playback.drain(now, until)
             now = until
             if (next == null) return
             delayed.remove(next)
@@ -368,12 +360,10 @@ internal class LiveVoiceAgentTest : VoiceAudio, PlaybackPosition, VoiceAgentHost
         assertTrue(trace.any { "release reason=caption ms=100 " in it && "caption_end_ms=5200 " in it })
     }
 
-    @Test fun diagnosticsDistinguishReadbackAndQuietTaskFromReleasedSpeech() {
+    @Test fun diagnosticsDistinguishAQuietTaskFromReleasedSpeech() {
         delegatedAt(1000)
-        val ticket = readback.begin()!!
         audioChunks(1, 3)
         words("Hidden", 1300, "output")
-        readback.end(ticket)
         audioChunks(1, 4)
         words("Hidden", 1500, "output")
         done(VoiceOutcome("Private result"))
@@ -389,8 +379,7 @@ internal class LiveVoiceAgentTest : VoiceAudio, PlaybackPosition, VoiceAgentHost
         playUntil(6500)
         assertEquals(listOf("Private answer"), finals)
         assertEquals(listOf(1285), packets.map { it.first().toInt() })
-        assertTrue(trace.any { "drop reason=readback ms=100 " in it })
-        assertTrue(trace.any { "drop reason=quiet ms=100 " in it })
+        assertTrue(trace.any { "drop reason=quiet ms=200 " in it })
         assertTrue(trace.any { "drain reason=speech_end" in it && "pending=0" in it })
         assertTrue(trace.none { "Hidden" in it || "Private" in it })
     }
@@ -819,7 +808,7 @@ internal class LiveVoiceAgentTest : VoiceAudio, PlaybackPosition, VoiceAgentHost
             assertEquals(2, requests.size)
         }
         check("closed") { agent.close() }
-        check("readback") { assertNotNull(readback.begin()) }
+        check("a final tap") { assertNotNull(finalGate.begin()) }
         check("muted while waiting") { muteReplies = true }
         check("typed replacement") { agent.cancelOutcomeRetry() }
     }
@@ -1271,32 +1260,32 @@ internal class LiveVoiceAgentTest : VoiceAudio, PlaybackPosition, VoiceAgentHost
         assertNoTail()
     }
 
-    @Test fun speechDuringReadbackIsHandedOffOnceAfterDispatch() {
+    @Test fun speechDuringAFinalTapIsHandedOffOnceAfterIt() {
         startTask()
-        val ticket = readback.begin()!!
+        val ticket = finalGate.begin()!!
         repeat(25) { mic(ShortArray(480) { 2000 }) }
         words("Open Calendar", 3000)
         incoming("""{"type":"session.delegation.created","offset_ms":3250,"delegation":{"id":"later","target":"client"}}""")
         playUntil(4000)
-        assertTrue(readback.owns(ticket))
+        assertTrue(finalGate.owns(ticket))
         assertTrue(revisions.isEmpty())
         assertFalse(cancelled)
-        readback.end(ticket)
+        finalGate.end(ticket)
         playUntil(4500)
         assertEquals(listOf("Open Calendar"), revisions)
     }
 
     // One more word after it, and the request was gone without a trace.
-    @Test fun aRequestDuringAWarningSurvivesTheWordsThatFollowIt() {
+    @Test fun aRequestDuringAFinalTapSurvivesTheWordsThatFollowIt() {
         for (more in listOf(" Thanks", "Stop")) LiveVoiceAgentTest().apply {
             startTask()
-            val ticket = readback.begin()!!
+            val ticket = finalGate.begin()!!
             repeat(25) { mic(ShortArray(480) { 2000 }) }
             words("Open Calendar", 3000)
             incoming("""{"type":"session.delegation.created","offset_ms":3250,"delegation":{"id":"later","target":"client"}}""")
             playUntil(4000)
             words(more, 4000)
-            readback.end(ticket)
+            finalGate.end(ticket)
             playUntil(8000)
             assertEquals(more, if (more == "Stop") emptyList() else listOf("Open Calendar"), revisions)
             assertEquals(listOf("Open Maps"), requests)
@@ -1305,8 +1294,7 @@ internal class LiveVoiceAgentTest : VoiceAudio, PlaybackPosition, VoiceAgentHost
 
     @Test fun checkInAndOverlappingModelAudioStayQuietAndStopStillWins() {
         startTask()
-        val ticket = readback.begin()!!
-        ticket.playing = true
+        val ticket = finalGate.begin()!!
         val before = sent.size
         val played = packets.size
         playUntil(20_100)
@@ -1322,38 +1310,7 @@ internal class LiveVoiceAgentTest : VoiceAudio, PlaybackPosition, VoiceAgentHost
         assertEquals(1, voiceStops)
         assertTrue(ticket.interrupted)
         assertTrue(cancelled)
-        readback.end(ticket)
-        assertEquals(listOf("Open Maps"), requests)
-    }
-
-    @Test fun playbackAndGraceKeepEveryMicSampleAndAnEchoCannotStartATask() {
-        connectLive()
-        val wire = LiveVoiceWire(rateHz)
-        fun frame(level: Int) {
-            val samples = ShortArray(480) { (level + it % 7).toShort() }
-            val expected = wire.audio(samples.copyOf())
-            mic(samples)
-            assertEquals(expected, sent.last())
-        }
-        frame(30)
-        val ticket = readback.begin()!!
-        ticket.playing = true
-        frame(501)
-        assertFalse(ticket.interrupted)
-        frame(287)
-        ticket.playing = false
-        frame(912)
-        readback.end(ticket)
-        frame(72)
-        words("Calling Oak Pharmacy", 25)
-        incoming("""{"type":"session.delegation.created","offset_ms":250,"delegation":{"id":"echo","target":"client"}}""")
-        playUntil(500)
-        assertTrue(listening)
-        assertEquals("Calling Oak Pharmacy", owner)
-        assertTrue(requests.isEmpty())
-        words("Open Maps", 2000)
-        incoming("""{"type":"session.delegation.created","offset_ms":2230,"delegation":{"id":"fresh","target":"client"}}""")
-        playUntil(1000)
+        finalGate.end(ticket)
         assertEquals(listOf("Open Maps"), requests)
     }
 
@@ -1424,15 +1381,8 @@ internal class LiveVoiceAgentTest : VoiceAudio, PlaybackPosition, VoiceAgentHost
         assertTrue(listening)
     }
 
-    @Test fun aClippedReplyCannotAnswerOverlappingOrContinuingSpeech() {
+    @Test fun aClippedReplyCannotAnswerContinuingSpeech() {
         connectLive()
-        val ticket = readback.begin()!!
-        ticket.playing = true
-        mic(ShortArray(480))
-        readback.end(ticket)
-        words("Echo", 5)
-        words("for now.", 450, "output")
-        playUntil(2000)
         words("Tell her", 4000)
         playUntil(3500)
         words("goodbye", 5600)
@@ -1554,15 +1504,6 @@ internal class LiveVoiceAgentTest : VoiceAudio, PlaybackPosition, VoiceAgentHost
             complimentCall(late = false, reply = reply, outcome = VoiceOutcome("Sam wrote: Thanks a lot, nice work! Goodbye."))
             assertRefused("own_voice", "read out, reply=$reply")
         }
-        connectLive()
-        val ticket = readback.begin()!!
-        ticket.said = "Sending a message to Sam. Thanks a lot, nice work, goodbye."
-        ticket.playing = true
-        mic(ShortArray(rateHz / 2))
-        readback.end(ticket)
-        words("Thanks a lot, nice work, goodbye", 100)
-        playUntil(3000)
-        assertRefused("own_voice", "over a warning")
     }
 
     @Test fun newWordsAfterAComplimentAndGoodbyeKeepTheCallOpen() {
@@ -3044,20 +2985,6 @@ internal class LiveVoiceAgentTest : VoiceAudio, PlaybackPosition, VoiceAgentHost
         assertTrue(steps().isEmpty())
     }
 
-    @Test fun noStepIsSaidDuringAWarning() {
-        level = UpdateLevel.CHATTY
-        delegatedAt(1000)
-        val ticket = readback.begin()!!
-        ticket.playing = true
-        secondStep("Opening Lab Mail")
-        playUntil(9_000)
-        assertTrue(steps().isEmpty())
-        readback.end(ticket)
-        done(VoiceOutcome("Done: Called."))
-        playUntil(30_000)
-        assertTrue(steps().isEmpty())
-    }
-
     @Test fun noStepIsSaidAfterAQuestion() {
         level = UpdateLevel.NORMAL
         delegatedAt(1000)
@@ -3892,12 +3819,12 @@ internal class LiveVoiceAgentTest : VoiceAudio, PlaybackPosition, VoiceAgentHost
         assertEquals(emptyList<Any?>(), notStarted())
     }
 
-    @Test fun nothingIsToldOverAWarningOrInSilentReplies() {
+    @Test fun nothingIsToldOverAFinalTapOrInSilentReplies() {
         for (muted in listOf(false, true)) LiveVoiceAgentTest().apply {
             resultTold()
             handsOver("itself", 119_000)
             advanceTo(119_500)
-            if (muted) muteReplies = true else assertNotNull(readback.begin())
+            if (muted) muteReplies = true else assertNotNull(finalGate.begin())
             advanceTo(123_000)
             assertEquals("muted=$muted", emptyList<Any?>(), notStarted())
         }
@@ -4082,37 +4009,42 @@ internal class LiveVoiceAgentTest : VoiceAudio, PlaybackPosition, VoiceAgentHost
         assertEquals(1, commentary().size)
     }
 
-    @Test fun reviewStopSaidBeforeTheWindowIsNotRepeatedByTheNextWord() {
-        delegatedAt(1_000)
-        words("At the next stop", 1_050)
-        val ticket = checkNotNull(readback.begin()).also { it.said = "Calling Morgan." }
-        words(" sign", 1_300)
-        assertFalse("interrupted=${ticket.interrupted} cancelled=$cancelled", ticket.interrupted || cancelled)
-    }
-
     // ---- Goodbye and "hang up" mean "finish what you are doing, then hang up". Only "stop" and "cancel" stop.
+
+    @Test fun noStepIsSaidWhileAFinalTapIsOnItsWay() {
+        level = UpdateLevel.CHATTY
+        delegatedAt(1000)
+        val ticket = finalGate.begin()!!
+        secondStep("Opening Lab Mail")
+        playUntil(9_000)
+        assertTrue(steps().isEmpty())
+        finalGate.end(ticket)
+        done(VoiceOutcome("Done: Called."))
+        playUntil(30_000)
+        assertTrue(steps().isEmpty())
+    }
 
     /** They have said yes and the tap is on its way. Only a stop holds it back, and a goodbye ends the call once it is done. */
     @Test fun onlyAStopHoldsBackAFinalTapOnItsWayAndAGoodbyeWaitsForIt() {
         for ((said, ends) in listOf("Goodbye" to true, "Hang up" to true, "Thanks, bye." to true, "Okay" to false, "My keys" to false)) with(LiveVoiceAgentTest()) {
             delegatedAt(1_000)
-            val ticket = checkNotNull(readback.begin())
+            val ticket = checkNotNull(finalGate.begin())
             words(said, 1_600)
             playUntil(now + 200)
-            assertTrue(said, readback.owns(ticket))
+            assertTrue(said, finalGate.owns(ticket))
             assertEquals(said, 0, voiceStops)
-            readback.end(ticket)
+            finalGate.end(ticket)
             done(VoiceOutcome("Done: The message is sent."))
             playUntil(now + 15_000)
             assertEquals("$said $trace", !ends, listening)
         }
         for (stop in listOf("Stop", "Cancel")) for (goodbye in listOf("", ". Goodbye")) with(LiveVoiceAgentTest()) {
             delegatedAt(1_000)
-            val ticket = checkNotNull(readback.begin())
+            val ticket = checkNotNull(finalGate.begin())
             words(stop + goodbye, 1_600)
-            assertFalse("$stop$goodbye", readback.owns(ticket))
+            assertFalse("$stop$goodbye", finalGate.owns(ticket))
             assertEquals("$stop$goodbye", 1, voiceStops)
-            readback.end(ticket)
+            finalGate.end(ticket)
             playUntil(now + 15_000)
             assertEquals("$stop$goodbye $trace", goodbye.isEmpty(), listening)
         }
@@ -4142,47 +4074,6 @@ internal class LiveVoiceAgentTest : VoiceAudio, PlaybackPosition, VoiceAgentHost
         advanceTo(15_000)
         assertEquals("requests=$requests revisions=$revisions", listOf("Go back"), requests)
         assertFalse(listening)
-    }
-
-    /** The phone says the announcement itself, as when Live's could not be checked, and the microphone hears it for a second. */
-    private fun overThePhonesVoice(announced: String, stopped: Boolean, vararg pieces: String, handedOver: Boolean = false) {
-        delegatedAt(1_000)
-        mic(ShortArray(rateHz * 2))
-        val ticket = readback.begin()!!
-        ticket.said = announced
-        ticket.playing = true
-        mic(ShortArray(rateHz))
-        val from = 2_100
-        pieces.forEachIndexed { i, text -> words(text, from + 250 * i) }
-        if (handedOver) incoming("""{"type":"session.delegation.created","offset_ms":${from + 250 * pieces.size},"delegation":{"id":"over","target":"client"}}""")
-        assertEquals(if (stopped) 1 else 0, voiceStops)
-        assertEquals(stopped, ticket.interrupted)
-        playUntil(now + 1_000)
-        readback.end(ticket)
-        if (!stopped) done(VoiceOutcome("Done: The message is sent."))
-        playUntil(now + 15_000)
-    }
-
-    @Test fun aGoodbyeOverThePhonesOwnVoiceIsTheOwnersUnlessItSaysOne() {
-        val plain = "Sending a message to Morgan. See you at noon."
-        for (handedOver in listOf(false, true)) {
-            for (pieces in listOf(arrayOf("Stop. Goodbye."), arrayOf("Stop", ". Goodbye"), arrayOf("Cancel.", " Hang up"))) with(LiveVoiceAgentTest()) {
-                overThePhonesVoice(plain, true, *pieces, handedOver = handedOver)
-                assertFalse("${pieces.toList()} handedOver=$handedOver $trace", listening)
-            }
-            for (goodbye in listOf("Goodbye", "Hang up", "Thanks, bye.")) with(LiveVoiceAgentTest()) {
-                overThePhonesVoice(plain, false, goodbye, handedOver = handedOver)
-                assertFalse("$goodbye handedOver=$handedOver $trace", listening)
-            }
-            for ((body, echo) in listOf("Goodbye." to "Goodbye.", "Please hang up." to "Please hang up", "Thanks, bye." to "Thanks, bye.")) with(LiveVoiceAgentTest()) {
-                overThePhonesVoice("Sending a message to Morgan. $body", false, echo, handedOver = handedOver)
-                assertTrue("$echo handedOver=$handedOver", listening)
-            }
-            with(LiveVoiceAgentTest()) {
-                overThePhonesVoice(plain, true, "Stop.", handedOver = handedOver)
-                assertTrue("a stop alone leaves the call open", listening)
-            }
-        }
     }
 
     @Test fun aFarewellBehindAMoveThatRanEndsTheCallAndNothingRunsAgain() {

@@ -24,19 +24,12 @@ internal class LiveVoiceTurns(
     private val phoneTurn: () -> Long? = { null },
     private val ownerWords: () -> Unit = {},
     private val replyBegan: (Int, Boolean) -> Unit = { _, _ -> },
-    private val overlapsPlayback: (Int, Int) -> Boolean = { _, _ -> false },
-    /** The phone's own voice said a goodbye there. */
-    private val goodbyeAloud: () -> Boolean = { true },
-    /** What counts as a stop while a final action's warning or Stop window is open ([ReadbackWindow.hearsStop]); null
-     *  outside it, where only the bare word does. */
-    private val stopWindow: () -> ((String) -> Boolean)? = { null },
-    private val overlapping: (String, Boolean) -> Unit = heard,
     // A rejected caption cannot borrow an unrelated task's late Stop claim.
     private val handoff: (String, String, String, Int) -> Long? = { id, text, _, _ ->
         request(id, text)
         phoneTurn()
     },
-    /** No task, planner question or warning. Otherwise the voice can be reading out a goodbye, so one that it has just said is not the owner's. */
+    /** No task, planner question or final action. Otherwise the voice can be reading out a goodbye, so one that it has just said is not the owner's. */
     private val idle: () -> Boolean = { false },
     private val clockMs: () -> Long = { System.nanoTime() / 1_000_000 },
     private val shortcutSilence: () -> ShortcutSilence? = { null },
@@ -55,9 +48,6 @@ internal class LiveVoiceTurns(
         var end = start
         var final = false
         var control = false
-        /** How much of [text] came before the Stop window opened: a request with "stop" in it is no stop. */
-        var beforeWindow = 0
-        var overlap = false
         var continuation = false
         /** What the owner said just before in the same turn, kept to check a goodbye after [earlier] is cleared. */
         var lead = ""
@@ -211,7 +201,7 @@ internal class LiveVoiceTurns(
 
     /** The owner said something between the reply before this one and [start] that was not handed over, and nothing newer of theirs is open. */
     fun spokeBefore(start: Int) = pending == null && lastInputEnd <= start + REPLY_OVERLAP_MS &&
-        latest?.let { !it.overlap && it.spokenFrom < start && it.end > maxOf(consumedThrough, model?.after?.end ?: -1) } == true
+        latest?.let { it.spokenFrom < start && it.end > maxOf(consumedThrough, model?.after?.end ?: -1) } == true
 
     /** The owner began a goodbye after [start]. Until it settles it can still become a request. */
     fun goodbyeAfter(start: Int) = closing && latest!!.spokenFrom > start
@@ -237,7 +227,7 @@ internal class LiveVoiceTurns(
     /** A goodbye behind the request that arrives when the request is already handed over. */
     private var lateWords = ""
     private fun lateGoodbye(event: LiveVoiceWire.Words) {
-        if (closed || event.start < lastWordEnd || overlapsPlayback(event.start, event.end) && goodbyeAloud()) return
+        if (closed || event.start < lastWordEnd) return
         lateWords += event.delta
         val words = lateWords
         later(GAP_MS) {
@@ -259,8 +249,7 @@ internal class LiveVoiceTurns(
         if (!stop && !closed && event.start > lastWordEnd && OwnName.begins(late)) { lateName = late; return }
         brakeTurn = null
         if (closed || event.start <= lastWordEnd || event.end <= event.start ||
-            !stop && stopWindow()?.invoke(event.delta) != true ||
-            !activeTask() || phoneTurn() != turn) return
+            !stop || !activeTask() || phoneTurn() != turn) return
         ownerWords()
         braking = true
         stopping = true
@@ -292,7 +281,6 @@ internal class LiveVoiceTurns(
         // Compare starts, even when that word arrived after the reply.
         val answered = event.owner && caption != null && caption.start < replyStarted &&
             event.start >= replyStarted && spoken
-        val overlap = event.owner && overlapsPlayback(event.start, event.end)
         if (caption == null || event.start - caption.end > GAP_MS || caption.final || answered) {
             // Live can send a piece without a word long after the last one, and hand the request over only then. As a caption of its
             // own it would stand in the place of the words. How old those are still counts from their own end.
@@ -305,12 +293,11 @@ internal class LiveVoiceTurns(
             else if (!event.owner) {
                 // Bind once. A late fragment (even punctuation) must never rebind
                 // an old reply to a correction that arrived in the meantime.
-                replyBegan(event.start, owner?.let { !it.overlap && !it.continuation && it.end <= event.start &&
-                    !overlapsPlayback(it.start, it.end) && it.hasWords } == true)
+                replyBegan(event.start, owner?.let { !it.continuation && it.end <= event.start && it.hasWords } == true)
                 replyStarted = maxOf(replyStarted, event.start.toLong())
                 earlier.clear()
             } else if (caption != null) {
-                if (caption.control || caption.overlap || event.start - caption.end > most || answered) {
+                if (caption.control || event.start - caption.end > most || answered) {
                     earlier.clear()
                     quickCaption = null
                 } else if (caption.text.isNotBlank()) {
@@ -321,10 +308,10 @@ internal class LiveVoiceTurns(
                 }
             }
             // A reply that starts inside the owner's turn clears [earlier], but does not split what was said.
-            val lead = caption?.takeIf { event.owner && !it.overlap && !it.control &&
+            val lead = caption?.takeIf { event.owner && !it.control &&
                 event.start - it.end <= if (answered) GAP_MS else most.toLong() }
                 ?.let { "${it.lead} ${it.rest.trim()}".trim().take(MAX_REQUEST) }.orEmpty()
-            caption = Caption(event.start, if (overlap) overlapping else if (event.owner) heard else said)
+            caption = Caption(event.start, if (event.owner) heard else said)
             caption.continuation = earlier.isNotEmpty()
             caption.lead = lead
             // The reply began in the owner's pause, and they went on with their sentence: the request is all of it, not its last words.
@@ -346,18 +333,13 @@ internal class LiveVoiceTurns(
                 latest = caption
                 lastSpeechStart = maxOf(lastSpeechStart, event.start)
             }
-            // Deliver overlapping transcripts and honour Stop. Sound from the speaker
-            // cannot become a command, even when its caption or handoff arrives late.
-            if (overlap) caption.overlap = true
             // Only a standalone brake cancels immediately. A farewell must settle first.
             val said = if (stopping && spoken && caption.text == event.delta && event.start - stopEnd <= GAP_MS) stopWords + event.delta else ""
             val goesOn = said.isNotEmpty() && (brake(said) || naming(said))
             val alreadyStopped = caption.control || goesOn
-            val hears = stopWindow()
-            if (hears == null) caption.beforeWindow = text.length
-            // Punctuation that arrives after the window has closed does not make a stop a request again.
+            // Punctuation that arrives later does not make a stop a request again.
             if (spoken || !caption.control)
-                caption.control = brake(text) || Goodbye.stops(text) || hears?.invoke(text.substring(caption.beforeWindow)) == true || goesOn || alreadyStopped && naming(text)
+                caption.control = brake(text) || Goodbye.stops(text) || goesOn || alreadyStopped && naming(text)
             // A late suffix may extend past the start of our answer without
             // being a new interruption. Always honor an explicit brake.
             braking = caption.control
@@ -372,7 +354,7 @@ internal class LiveVoiceTurns(
             if (caption.control && !alreadyStopped) cancel()
             pending?.let { settle(it) }
             // Only idle shortcuts can fire early. A short fragment during work can belong to a longer revision.
-            if (!activeTask() && !caption.control && !caption.overlap && caption.fired == null && pending == null && earlier.isEmpty() &&
+            if (!activeTask() && !caption.control && caption.fired == null && pending == null && earlier.isEmpty() &&
                 Reflexes.quick(text.trim())) {
                 timing("transcript ${caption.start}-${caption.end} is a Shortcut, ${now() - event.end} ms after the words")
                 waitForQuiet(caption, text, spoken)
@@ -386,11 +368,11 @@ internal class LiveVoiceTurns(
             if (closed || caption.text != text || caption.final) return@later
             caption.finish()
             // Whether Live gave any owner words at all, e.g. after the planner's question. Offsets only.
-            if (event.owner) note("owner caption ${caption.start}-${caption.end} overlap=${caption.overlap} control=${caption.control}")
+            if (event.owner) note("owner caption ${caption.start}-${caption.end} control=${caption.control}")
             // Live can return just the tail of its sign-off. Never infer consent from that
             // fragment, a quoted phrase, or the last part of a longer request.
             if (!event.owner) return@later
-            val bare = !caption.overlap && owner === caption && pending == null && !caption.continuation &&
+            val bare = owner === caption && pending == null && !caption.continuation &&
                 (idle() || !echoes(caption)) && (listOf(text) + OwnName.bare(text).map { it.rest }).any { FAREWELL.matches(Languages.now.plain(it).trim()) }
             val refusal = if (bare) null else notClosing(caption) ?: "question".takeIf { asked(caption) }
             if (refusal == null) farewell(caption.end)
@@ -407,8 +389,7 @@ internal class LiveVoiceTurns(
     }
 
     /** Behind a stop that was taken it is the owner's in any case. */
-    private fun ownVoice(caption: Caption) = !caption.control &&
-        ((caption.overlap || overlapsPlayback(caption.start, caption.end)) && goodbyeAloud() || echoes(caption))
+    private fun ownVoice(caption: Caption) = !caption.control && echoes(caption)
 
     // The assistant can read out a message that ends in thanks and a goodbye.
     private fun echoes(caption: Caption): Boolean {
@@ -517,11 +498,7 @@ internal class LiveVoiceTurns(
                 ?.takeIf { event.offset >= it.start && event.offset - it.end <= MAX_AGE_MS }?.fired?.trim()
             earlier.clear()
             // Neither is handed to the phone as a request, but a goodbye in it ends the call.
-            if (!closed && (caption.control || caption.overlap) && closes(caption) && !ownVoice(caption)) farewell(caption.end)
-            if (caption.overlap) {
-                if (!closed && !caption.control) duplicate(event.id)
-                return@later
-            }
+            if (!closed && caption.control && closes(caption)) farewell(caption.end)
             if (whole.length > MAX_REQUEST) {
                 // A suffix alone can have the opposite meaning from the request.
                 if (!closed && !caption.control) clarify(event.id)

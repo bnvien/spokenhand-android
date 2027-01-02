@@ -35,7 +35,7 @@ class DragDropTest {
     private inner class Run(val stop: Boolean = false) : Hands {
         var now = page
         val log = mutableListOf<String>()
-        override val spokenFinal = inertSpeech { if (stop) it.interrupted = true }
+        override val finalGate = readyGate { if (stop) it.interrupted = true }
         override fun apps() = emptyList<String>()
         override fun observe() = now
         override fun perform(act: Act, view: ScreenView): Done {
@@ -104,7 +104,7 @@ class DragDropTest {
         val events = mutableListOf<String>()
         val driver = object : Hands, Brain {
             override val info = EngineInfo(Part.BRAIN, "fake", "Fake", Runs.PHONE)
-            override val spokenFinal = inertSpeech { events += "final" }
+            override val finalGate = readyGate { events += "final" }
             override fun apps() = emptyList<String>()
             override fun observe() = if ("drag" in events) page.copy(items = listOf(folder)) else page
             override fun perform(act: Act, view: ScreenView): Done {

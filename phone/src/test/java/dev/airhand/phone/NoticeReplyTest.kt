@@ -46,7 +46,7 @@ class NoticeReplyTest {
     /** [during]: right behind the yes, when the phone is about to send. */
     private class Phone(val stop: Boolean = false, speaks: Boolean = true, val during: () -> Unit = {}) : Hands {
         val heard = mutableListOf<String>()
-        override val spokenFinal = if (!speaks) null else inertSpeech {
+        override val finalGate = if (!speaks) null else readyGate {
             during()
             if (stop) it.interrupted = true
         }
@@ -105,8 +105,8 @@ class NoticeReplyTest {
             "it is gone" to { source, _ -> source.raws.clear() },
             "it takes no reply any more" to { source, _ -> source.raws[0] = chat(reply = false) },
             "the access is gone" to { source, _ -> source.access = Notices.Access.NOT_GRANTED },
-            "a stop at the last moment" to { source, phone -> source.late = { phone.spokenFinal!!.window.interrupt() } },
-            "a stop by voice then" to { source, phone -> source.late = { phone.spokenFinal!!.window.voiceStop() } })
+            "a stop at the last moment" to { source, phone -> source.late = { phone.finalGate!!.interrupt() } },
+            "a stop by voice then" to { source, phone -> source.late = { phone.finalGate!!.voiceStop() } })
         for ((what, happens) in moments) {
             val source = Source(mutableListOf(chat()))
             val hands = Phone()
@@ -158,14 +158,14 @@ class NoticeReplyTest {
         assertTrue(source.sent.isEmpty())
         assertTrue("$done", done is Done.Refused && done.untouched)
         assertNull(reply.outcome)
-        assertEquals(SpokenFinal.INTERRUPTED, sentence)
+        assertEquals(FinalGate.INTERRUPTED, sentence)
     }
 
     @Test fun noVoiceNoReply() {
         val source = Source(mutableListOf(chat()))
         val (done, _, sentence) = send(source, Phone(speaks = false))
         assertTrue(source.sent.isEmpty())
-        assertEquals(SpokenFinal.FAILED, sentence)
+        assertEquals(FinalGate.FAILED, sentence)
         assertTrue((done as Done.Refused).untouched)
     }
 

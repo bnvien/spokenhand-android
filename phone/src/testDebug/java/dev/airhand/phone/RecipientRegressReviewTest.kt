@@ -20,7 +20,7 @@ class RecipientRegressReviewTest {
                 editable = true, area = listOf(70, 900, 800, 950))) +
             if (group) listOf(ScreenItem(6, "text", "3 people", area = listOf(70, 95, 800, 125))) else emptyList())
         val hands = object : Hands {
-            override val spokenFinal = inertSpeech()
+            override val finalGate = readyGate()
             override fun apps() = listOf("Lab Chat", "Lab Mail", "Lab Shop")
             override fun observe() = page
             override fun perform(act: Act, view: ScreenView): Done {

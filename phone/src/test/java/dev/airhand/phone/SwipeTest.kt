@@ -54,7 +54,7 @@ class SwipeTest {
     /** What the hands were asked for, and what was said before. */
     private inner class Run(val page: ScreenView, stop: Boolean = false) : Hands {
         val log = mutableListOf<String>()
-        override val spokenFinal = inertSpeech { if (stop) it.interrupted = true }
+        override val finalGate = readyGate { if (stop) it.interrupted = true }
         override fun apps() = emptyList<String>()
         override fun observe() = page
         override fun perform(act: Act, view: ScreenView): Done { log += "swipe"; assertTrue(act is Act.Swipe); return Done.Changed(page) }
@@ -75,7 +75,7 @@ class SwipeTest {
     @Test fun aFinalSwipeKeepsItsKind() {
         val run = Run(mail)
         assertTrue(run.execute(across, Effect.COMMIT, AgentGate.Kind.SEND) is Done.Changed)
-        assertEquals("Too late to stop: the message was already sent.", run.spokenFinal.window.late)
+        assertEquals("Too late to stop: the message was already sent.", run.finalGate.late)
     }
 
     @Test fun aProtectedPageIsNeverSwipedAndNothingIsAskedThere() {
@@ -126,7 +126,7 @@ class SwipeTest {
     @Test fun aFinalSwipeThatWasCutShortIsNeverMadeTwice() {
         var made = 0
         val driver = object : Hands, Brain {
-            override val spokenFinal = inertSpeech()
+            override val finalGate = readyGate()
             override val info = EngineInfo(Part.BRAIN, "fake", "Fake", Runs.PHONE)
             override fun apps() = emptyList<String>()
             override fun observe() = mail

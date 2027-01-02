@@ -273,17 +273,17 @@ class DirectRequestTest {
     private class Phone(val screen: ScreenView, val stop: Boolean = false, speaks: Boolean = true,
                         val contact: String? = "Sam Carter", val answer: Done? = null, val refusal: String? = null) : Hands {
         val events = mutableListOf<String>()
-        override val spokenFinal = if (!speaks) null else inertSpeech { if (stop) it.interrupted = true }
+        override val finalGate = if (!speaks) null else readyGate { if (stop) it.interrupted = true }
         override fun contactName(number: String) = contact.also { events += "lookup $number" }
         override fun requestRefusal(request: Act.Request) = refusal
         override fun apps() = listOf("Phone")
         override fun observe() = screen
         /** The phone reads the screen once more before it hands the request to Android. */
-        var beforeDispatch: ((ReadbackWindow) -> Unit)? = null
+        var beforeDispatch: ((FinalGate) -> Unit)? = null
         private var current = { true }
         override fun owner(words: String, current: () -> Boolean) { this.current = current }
         override fun perform(act: Act, view: ScreenView): Done {
-            beforeDispatch?.invoke(checkNotNull(spokenFinal).window)
+            beforeDispatch?.invoke(checkNotNull(finalGate))
             if (!current()) return Done.Refused(DirectRequest.refused(DirectRequest.Refusal.STOPPED), untouched = true)
             events += if (act is Act.Request) "request " + act.action.substringAfterLast('.') + " " + act.uri else "tap"
             return answer ?: Done.Changed(screen.copy(app = "com.example.dialer", appName = "Phone", items = emptyList()))
@@ -344,7 +344,7 @@ class DirectRequestTest {
 
     /** One yes is one call, to the number they were asked about. */
     @Test fun aYesPlacesTheCallOnceAndAStopAtTheLastMomentNone() {
-        for (stop in listOf(null, { it: ReadbackWindow -> it.interrupt() }, { it: ReadbackWindow -> it.voiceStop() })) with(Phone(home)) {
+        for (stop in listOf(null, { it: FinalGate -> it.interrupt() }, { it: FinalGate -> it.voiceStop() })) with(Phone(home)) {
             beforeDispatch = stop
             val executor = AgentExecutor(this, permit).inACall()
             val done = executor.withAYes(screen, direct, listOf("Call Sam Carter"), between = { assertEquals("Shall I call Sam Carter?", it.question); assertTrue(events.none { it.startsWith("request") }) })
@@ -468,7 +468,7 @@ class DirectRequestTest {
         var speech = 0L
         var lit = true
         val hands = object : Hands {
-            override val spokenFinal = inertSpeech { if (stop) it.interrupted = true }
+            override val finalGate = readyGate { if (stop) it.interrupted = true }
             override fun contactName(number: String): String? {
                 if (correction) check(loop.update("Never mind"))
                 if (speaking) speech++
@@ -561,7 +561,7 @@ class DirectRequestTest {
         val events = mutableListOf<String>()
         val results = mutableListOf<String>()
         val hands = object : Hands {
-            override val spokenFinal = inertSpeech()
+            override val finalGate = readyGate()
             override fun contactName(number: String) = saved
             override fun apps() = listOf("Phone")
             override fun observe() = home
@@ -678,7 +678,7 @@ class DirectRequestTest {
         val events = mutableListOf<String>()
         val why = DirectRequest.refused(DirectRequest.Refusal.NO_APP)
         val hands = object : Hands {
-            override val spokenFinal = inertSpeech()
+            override val finalGate = readyGate()
             override fun requestRefusal(request: Act.Request) = why
             override fun apps() = listOf("Phone")
             override fun observe() = screen
@@ -707,7 +707,7 @@ class DirectRequestTest {
     @Test fun theSameRefusedRequestAgainStillEndsTheRun() {
         val screen = ScreenView("com.example.dialer", "Phone", emptyList())
         val hands = object : Hands {
-            override val spokenFinal = inertSpeech()
+            override val finalGate = readyGate()
             override fun requestRefusal(request: Act.Request) = DirectRequest.refused(DirectRequest.Refusal.NO_APP)
             override fun apps() = listOf("Phone")
             override fun observe() = screen

@@ -51,7 +51,7 @@ class NoticePlannerTest {
     private class Phone(val source: Source, val stop: Boolean = false, speaks: Boolean = true) : Hands {
         val heard = mutableListOf<String>()
         val screen = mutableListOf<String>()
-        override val spokenFinal = if (!speaks) null else inertSpeech { if (stop) it.interrupted = true }
+        override val finalGate = if (!speaks) null else readyGate { if (stop) it.interrupted = true }
         override fun notices() = NoticeDesk(source)
         override fun apps() = listOf("Lab Chat")
         override fun observe() = ScreenView("example.home", "Home", emptyList())
@@ -117,14 +117,14 @@ class NoticePlannerTest {
             val done = run(phone, Decision(Act.ReplyNotice("", "Ari", "", "On my way"), "Replying", Effect.COMMIT))
             assertTrue("$done", done is Done.Refused && done.untouched)
             assertTrue(phone.source.sent.isEmpty())
-            assertEquals(if (phone.stop) SpokenFinal.INTERRUPTED else SpokenFinal.FAILED, (done as Done.Refused).reason)
+            assertEquals(if (phone.stop) FinalGate.INTERRUPTED else FinalGate.FAILED, (done as Done.Refused).reason)
         }
     }
 
     @Test fun aReplyCountsAsOutWhileTheAppIsStillConfirmingIt() {
         val source = Source(mutableListOf(chat()))
         val phone = Phone(source)
-        val window = phone.spokenFinal!!.window
+        val window = phone.finalGate!!
         source.sent.clear()
         val seen = mutableListOf<Pair<AgentGate.Kind, Boolean>?>()
         source.waiting = { seen += window.dispatchedFinal }

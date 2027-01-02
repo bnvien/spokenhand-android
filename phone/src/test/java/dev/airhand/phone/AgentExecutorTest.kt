@@ -13,7 +13,7 @@ class AgentExecutorTest {
     private val tap = Decision(Act.Tap(1), "Acting model wants to send to Pat")
 
     private class Fake(var screen: ScreenView, val receipt: String?) : Hands {
-        override val spokenFinal = inertSpeech()
+        override val finalGate = readyGate()
         var lastAct: Act? = null
         var attempts = 0
         var quickReads = 0

@@ -374,8 +374,8 @@ internal class CameraProbe(private val host: Instrumentation, private val ui: Ui
             check(until(5_000) { area("live_camera") != null }, "the buttons show for the final tap")
             fun final(during: () -> Unit): Int {
                 var went = 0
-                val worker = thread { if (live.spokenFinal { true }.held()) went++ }
-                check(until(6_000) { live.readback.active }, "the final tap sets out")
+                val worker = thread { if (live.finalGate.held()) went++ }
+                check(until(6_000) { live.finalGate.active }, "the final tap sets out")
                 Thread.sleep(700)
                 during()
                 worker.join(20_000)
@@ -481,9 +481,9 @@ internal class CameraProbe(private val host: Instrumentation, private val ui: Ui
             if (bottom) { live.on(said); Thread.sleep(300) }
             var went = 0
             val worker = thread {
-                if (live.spokenFinal { true }.held()) went++
+                if (live.finalGate.held()) went++
             }
-            check(until(6_000) { live.readback.active }, "$name: the final tap sets out")
+            check(until(6_000) { live.finalGate.active }, "$name: the final tap sets out")
             if (!bottom) live.on(said)
             Thread.sleep(900)
             clear("Pay meanwhile", pay)
@@ -669,9 +669,9 @@ internal class CameraProbe(private val host: Instrumentation, private val ui: Ui
             fun final(during: () -> Unit): Int {
                 went = 0
                 val said = LiveEvent.Said("Order Garden chair, 57 credits. Seller not shown.", model = true)
-                val worker = thread { if (live.spokenFinal { true }.held()) went++ }
-                check(until(6_000) { live.readback.active }, "drag: the final tap sets out")
-                val ticket = live.readback.currentTicket
+                val worker = thread { if (live.finalGate.held()) went++ }
+                check(until(6_000) { live.finalGate.active }, "drag: the final tap sets out")
+                val ticket = live.finalGate.ticket
                 live.on(said)
                 Thread.sleep(600)
                 during()
@@ -707,7 +707,7 @@ internal class CameraProbe(private val host: Instrumentation, private val ui: Ui
                 val stop = icon.centerX().toFloat() to icon.centerY().toFloat()
                 val since = SystemClock.elapsedRealtime()
                 touch(MotionEvent.ACTION_POINTER_DOWN or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT), x to y, stop)
-                if (until(1_000) { !live.readback.active || live.readback.currentTicket?.interrupted == true }) took = SystemClock.elapsedRealtime() - since
+                if (until(1_000) { !live.finalGate.active }) took = SystemClock.elapsedRealtime() - since
                 touch(MotionEvent.ACTION_POINTER_UP or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT), x to y, stop)
                 touch(MotionEvent.ACTION_UP, x to y)
             } == 0 && until(2_000) { ends == 1 }, "drag: Stop works at once under a second finger ($took ms)")

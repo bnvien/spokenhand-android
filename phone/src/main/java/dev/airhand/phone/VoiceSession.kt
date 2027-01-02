@@ -24,24 +24,16 @@ internal interface RunningSession {
     fun known(facts: PhoneNow.Facts) = Unit
 }
 
-internal fun voiceSession(phone: PhoneApp, choice: EngineChoice, host: SessionHost, model: String, readback: ReadbackWindow,
+internal fun voiceSession(phone: PhoneApp, choice: EngineChoice, host: SessionHost, model: String, finalGate: FinalGate,
                           camera: CallCamera? = null): VoiceSession {
     val handler = Handler(Looper.getMainLooper())
     lateinit var session: VoiceSession
     val audio = AndroidVoiceAudio({ why -> handler.post { session.failed(why) } },
         level = { v -> handler.post { host.show(LiveEvent.Level(v)) } },
         output = { VoiceRoute.speaker(phone.getSystemService(AudioManager::class.java)!!) },
-        muted = { phone.muteVoice }, readback = readback, volume = VoiceVolume(phone))
-    readback.flush = {
-        audio.flushPlayback()
-        handler.post { session.cutReply() }
-    }
-    readback.listen = { ticket -> AndroidStopListener(phone, readback, ticket) }
+        muted = { phone.muteVoice }, finalGate = finalGate, volume = VoiceVolume(phone))
     val mic = EarlyMic(audio)
     val agent = VoiceAgents.create(model, phone, mic, camera)
-    // Android verified a Stop before dispatch of a warning spoken in the model's voice: give the
-    // model the confirmed fact so it can say it in the selected voice. Never wait for it.
-    readback.onStoppedConfirmed = { kind -> handler.post { agent.confirmStopped(kind) } }
     val manager = phone.getSystemService(AudioManager::class.java)!!
     val calls = AudioManager.OnModeChangedListener { session.audioModeChanged(it) }
     // Goodbye, Stop or a hang-up, and past the length in Setup two minutes of silence.
@@ -71,7 +63,7 @@ internal fun voiceSession(phone: PhoneApp, choice: EngineChoice, host: SessionHo
             manager.addOnModeChangedListener({ handler.post(it) }, calls)
             runCatching { manager.requestAudioFocus(duck) }
             limit.start()
-            early?.let { readback.along = it::sound; it.begin() }
+            early?.begin()
             // The microphone (and the icon's wave) starts now, not when the model has connected.
             !SessionAudio.inCall(manager.mode) && runCatching { mic.open() }.isSuccess
         },
@@ -79,13 +71,9 @@ internal fun voiceSession(phone: PhoneApp, choice: EngineChoice, host: SessionHo
         release = {
             phone.summaryKey.take(Helper.current.slot, phone.call)
             phone.call.close()
-            readback.along = null
             early?.close()
             limit.close()
-            readback.interrupt()
-            readback.flush = null
-            readback.listen = null
-            readback.onStoppedConfirmed = null
+            finalGate.interrupt()
             handler.removeCallbacksAndMessages(null)
             runCatching { manager.unregisterAudioDeviceCallback(devices) }
             loudspeaker.close()
@@ -94,16 +82,11 @@ internal fun voiceSession(phone: PhoneApp, choice: EngineChoice, host: SessionHo
             audio.close()
         },
         mutedReplies = { phone.muteVoice }, hideWords = { !phone.showsCaptions },
-        readback = readback, muteCapture = mic::mute, pending = { audio.pendingSamples }, played = { audio.playedSamples }, rate = audio.rateHz,
+        finalGate = finalGate, muteCapture = mic::mute, pending = { audio.pendingSamples }, played = { audio.playedSamples }, rate = audio.rateHz,
         transcript = { phone.thread.transcript }, screen = phone::screenAvailable,
         opening = StartWatch({ ms, job -> handler.postDelayed(job, ms) }, SystemClock::elapsedRealtime), waitingSign = { HangUpTone.waiting(phone) },
-        shortcutSilence = early?.silence, handedOver = { early?.request() }, saying = { words, final -> early?.said(words, final) },
+        shortcutSilence = early?.silence, along = { samples, rate -> early?.sound(samples, rate) }, handedOver = { early?.request() }, saying = { words, final -> early?.said(words, final) },
         stopEarly = { early?.stop() }, inUse = limit::used)
-    if (agent.speaksWarnings) {
-        session.modelWarning = ModelWarning(readback, audio, audio.rateHz, SystemClock::elapsedRealtime, Thread::sleep,
-            { events -> AndroidPhraseListener(phone, events) { SpokenFinal.log(it) } }, capable = { WarningCapability.present },
-            record = { phone.recorder.warning(it) })
-    }
     return session
 }
 
@@ -138,7 +121,7 @@ internal class VoiceSession(
     private val hideWords: () -> Boolean = { false },
     /** Samples of the model's voice played so far, and the sample rate. */
     private val played: () -> Long = { 0L }, private val rate: Int = VoiceSound.RATE,
-    override val readback: ReadbackWindow? = null,
+    override val finalGate: FinalGate? = null,
     private val muteCapture: (Boolean) -> Unit = {},
     private val tone: (Boolean) -> Unit = HangUpTone::play,
     private val pace: Handler? = Handler(Looper.getMainLooper()),
@@ -151,6 +134,8 @@ internal class VoiceSession(
     /** Heard and felt: the call is still not connected. */
     private val waitingSign: () -> Unit = {},
     override val shortcutSilence: ShortcutSilence? = null,
+    /** Gets a copy of the call's sound ([EarlyStart]). */
+    private val along: (ShortArray, Int) -> Unit = { _, _ -> },
     /** A request begins, before anything of it does ([EarlyStart]). */
     private val handedOver: () -> Unit = {},
     /** SpokenHand's words as they come, and whether that caption is over. */
@@ -174,17 +159,7 @@ internal class VoiceSession(
     private var turn = 0L
     @Volatile private var voice = VoiceAgentState.CONNECTING
 
-    /** Set by [voiceSession]: the phone's check of a warning spoken in the model's voice. */
-    internal var modelWarning: ModelWarning? = null
-    /** The voice model speaks pre-action warnings in the owner's selected voice. */
-    val speaksWarnings get() = agent.speaksWarnings && modelWarning != null
-    val warning: ModelVoiceWarning get() = object : ModelVoiceWarning {
-        override val verifiable get() = WarningCapability.present
-        override fun speak(words: String, ticket: ReadbackWindow.Ticket, valid: () -> Boolean): Boolean {
-            val check = modelWarning ?: return false
-            return check.speak(words, ticket, valid) { agent.requestWarning(it) }
-        }
-    }
+    override fun microphone(samples: ShortArray, rate: Int) = along(samples, rate)
 
     override fun spoken() {
         if (!closed && !asking && done == null) host.spoken()
@@ -216,7 +191,7 @@ internal class VoiceSession(
     // Only call audio following an accepted Call for this submission can
     // replace the generic stop outcome. Incoming calls also end the session.
     private var callTurn: Long? = null
-    init { readback?.onCallAccepted = { callTurn = activePhoneTurn } }
+    init { finalGate?.onCallAccepted = { callTurn = activePhoneTurn } }
 
     fun audioModeChanged(mode: Int) {
         if (!SessionAudio.inCall(mode)) return
@@ -226,15 +201,15 @@ internal class VoiceSession(
 
     override fun stop() = endSession(callStarted = false)
 
-    /** A task is running, the model is still speaking or a final action's Stop window is open. A question that waits for
+    /** A task is running, the model is still speaking or a final action is on its way. A question that waits for
      *  the owner is none of these. */
-    val busy get() = !closed && (done != null || voice == VoiceAgentState.TALKING || readback?.active == true)
+    val busy get() = !closed && (done != null || voice == VoiceAgentState.TALKING || finalGate?.active == true)
 
     /** No turn of the call is under way. Asked from another thread. */
     val resting get() = !busy && voice == VoiceAgentState.LISTENING
 
-    /** Nothing goes on but what the owner may be saying: no task, no question to them, no warning. */
-    val ownersFloor get() = !closed && connected && !muted && done == null && !asking && readback?.active != true
+    /** Nothing goes on but what the owner may be saying: no task, no question to them, no final action. */
+    val ownersFloor get() = !closed && connected && !muted && done == null && !asking && finalGate?.active != true
 
     /** Not a moment to replace this call by a new one. The length limit does not wait for it: a noisy room would hold it open. */
     val ownersTurn get() = !closed && agent.ownersTurn
@@ -256,8 +231,8 @@ internal class VoiceSession(
 
     private fun endSession(callStarted: Boolean) {
         if (closed) return
-        readback?.onCallAccepted = null
-        readback?.interrupt()
+        finalGate?.onCallAccepted = null
+        finalGate?.interrupt()
         closed = true
         opening.ended()
         pace?.removeCallbacksAndMessages(null)
@@ -279,7 +254,7 @@ internal class VoiceSession(
         // A dropped connection or an OpenAI failure sounds like a dropped call, also before it was connected; stop() plays it.
         unconnected = !connected
         stop()
-        // Now that the controls and any warning are gone, the reason stands under the icon.
+        // Now that the controls are gone, the reason stands under the icon.
         alert(explanation)
     }
 
@@ -293,13 +268,13 @@ internal class VoiceSession(
     fun screenGone(stopped: String?) {
         if (closed) return
         stopEarly()
-        readback?.interrupt()
+        finalGate?.interrupt()
         recording?.event("screen_gone", if (stopped == null) "" else "task stopped")
         if (stopped == null) return
         asking = false
         pendingExchange = null
-        // An announced action that went out just before is said as what it is, as after a late Stop.
-        val sent = readback?.dispatchedFinal?.let { SpokenFinal.already(it.first, it.second) + " " }
+        // A final action that went out just before is said as what it is, as after a late Stop.
+        val sent = finalGate?.dispatchedFinal?.let { FinalGate.already(it.first, it.second) + " " }
         finish(sent.orEmpty() + if (sent != null && stopped == CallScreen.HELD) CallScreen.STOPPED else stopped, kind = VoiceOutcome.Kind.FAILURE)
     }
 
@@ -321,7 +296,7 @@ internal class VoiceSession(
     override fun typed(words: String) {
         if (closed || words.isBlank()) return
         agent.cancelOutcomeRetry()
-        if (readback?.typedStop(words) == true) return cancelPhoneTask()
+        if (finalGate?.typedStop(words) == true) return cancelPhoneTask()
         typing = true
         try { heard(words, true) } finally { typing = false }
         captions.interrupt()
@@ -331,12 +306,6 @@ internal class VoiceSession(
             return typedReply(VoiceOutcome("Stopped."))
         }
         submit(words, true, {}, typedReply, words)
-    }
-
-    override fun overlapping(words: String, final: Boolean) {
-        if (closed) return
-        if (words.isNotBlank()) inUse()
-        recording?.heard(words, final)
     }
 
     override fun heard(words: String, final: Boolean) {
@@ -450,7 +419,7 @@ internal class VoiceSession(
         if (closed) return
         if (!available()) return stop()
         // The cancelled task's tap can still be on its way after done was retired.
-        readback?.interrupt()
+        finalGate?.interrupt()
         // The question belongs to the still-open run, with its steps, notes and evidence. The owner's next words go to
         // it whatever they are: the planner sees its question and decides whether they answer it, correct the task or
         // ask for something else.
@@ -469,7 +438,7 @@ internal class VoiceSession(
         recording?.event("phone_task", request)
         if (!resume) {
             handedOver()
-            readback?.newTask()
+            finalGate?.newTask()
             host.advance(++turn, UUID.randomUUID().toString())
         }
         host.approval.input(request, typed, followUp = resume)
@@ -516,11 +485,11 @@ internal class VoiceSession(
     }
 
     override fun sourceChange(note: String) {
-        if (!closed && done != null && available() && readback?.active != true) agent.sourceChange(note)
+        if (!closed && done != null && available() && finalGate?.active != true) agent.sourceChange(note)
     }
 
     override fun step(step: TaskStep) {
-        if (!closed && done != null && step is TaskStep.Doing) readback?.stepBegins()
+        if (!closed && done != null && step is TaskStep.Doing) finalGate?.stepBegins()
         stuck.step(step)
         if (!closed && done != null && available()) agent.step(step)
     }
@@ -543,8 +512,8 @@ internal class VoiceSession(
     private val stall = object : Runnable {
         override fun run() {
             if (closed || done == null) return
-            // A spoken warning, the owner's speech and their hand on the screen are not a stuck task.
-            if (!stuck.stuck(readback?.active == true || host.waitingForOwner)) return run { pace?.postDelayed(this, 2_000) }
+            // A final tap on its way, the owner's speech and their hand on the screen are not a stuck task.
+            if (!stuck.stuck(finalGate?.active == true || host.waitingForOwner)) return run { pace?.postDelayed(this, 2_000) }
             recording?.event("phone_task_stuck", lastNote ?: "")
             host.stopTask()
             finish("I stopped after 30 seconds without progress.")
@@ -558,12 +527,12 @@ internal class VoiceSession(
     private fun cancelTask(byVoice: Boolean, retiringQuestion: Boolean = false) {
         if (closed) return
         if (!retiringQuestion) agent.cancelOutcomeRetry()
-        if (byVoice) readback?.voiceStop() else readback?.interrupt()
+        if (byVoice) finalGate?.voiceStop() else finalGate?.interrupt()
         recording?.event("cancel_phone_task")
         asking = false
         pendingExchange = null
         // A Stop after the final action went out is too late: say what happened, not "Cancelled".
-        finish(readback?.late ?: "Cancelled. Check the app before retrying.")
+        finish(finalGate?.late ?: "Cancelled. Check the app before retrying.")
         host.stopTask()
     }
 

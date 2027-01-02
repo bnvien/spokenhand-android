@@ -37,9 +37,8 @@ class LanguageTest {
         fun words(key: String) = (file.getValue(key) as List<*>).flatMap { (it as String).split('|') }
         for (word in words("stop")) {
             assertTrue("$language: $word", SpokenStop.alone("$word.") && LiveVoiceTurns.brake(word.uppercase()))
-            assertTrue("$language: $word", SpokenStop.heard("Oh $word", "Sending a message to Mira."))
             assertFalse("$language: $word", Goodbye.closes(word))
-            for (not in words("stop_not")) assertFalse("$language: $not $word", SpokenStop.alone("$not $word") || SpokenStop.heard("$not $word", "Sending a message to Mira."))
+            for (not in words("stop_not")) assertFalse("$language: $not $word", SpokenStop.alone("$not $word"))
         }
         for (bye in words("goodbye")) {
             assertTrue("$language: $bye", Goodbye.closes("$bye.") && !SpokenStop.alone(bye))
@@ -52,7 +51,7 @@ class LanguageTest {
     @Test fun theEnglishWordsStayGoodEverywhere() = each {
         for (word in listOf("Stop", "stop.", "Cancel", "SpokenHand, stop")) assertTrue("$it: $word", SpokenStop.alone(word))
         for (word in listOf("Bye", "Goodbye.", "Okay, thanks, bye", "Hang up", "Stop. Bye.")) assertTrue("$it: $word", Goodbye.closes(word))
-        assertFalse(SpokenStop.heard("don't stop", "Sending a message to Mira."))
+        assertFalse(SpokenStop.alone("don't stop"))
     }
 
     @Test fun theSignOffEndsTheCallInEachLanguage() = each { language ->
@@ -118,7 +117,7 @@ class LanguageTest {
 
     private class Phone(val screen: ScreenView) : Hands {
         val events = mutableListOf<String>()
-        override val spokenFinal = inertSpeech()
+        override val finalGate = readyGate()
         override fun apps() = listOf("Chat")
         override fun observe() = screen
         override fun perform(act: Act, view: ScreenView): Done { events += "did"; return Done.Changed(screen) }
@@ -132,7 +131,7 @@ class LanguageTest {
         for (step in listOf(Decision(Act.Tap(1), "Sending", Effect.COMMIT, kind = AgentGate.Kind.SEND),
             Decision(Act.Request("android.intent.action.CALL", "tel:5550142", "", "", emptyList(), true), "Calling", Effect.COMMIT, kind = AgentGate.Kind.CALL))) {
             val phone = Phone(chat)
-            assertEquals("$language", Done.Refused(SpokenFinal.LAST_TAP, untouched = true), phone.step(step))
+            assertEquals("$language", Done.Refused(FinalGate.LAST_TAP, untouched = true), phone.step(step))
             assertTrue("$language", phone.events.isEmpty())
         }
     }
@@ -144,7 +143,7 @@ class LanguageTest {
             override fun next(goal: String, view: ScreenView, history: List<Turn>, apps: List<String>, permit: AccessWindow, run: String) = Decision(Act.Tap(1), "Sending", Effect.COMMIT, kind = AgentGate.Kind.SEND)
         }
         val result = AgentLoop(brain, phone, AccessWindow.agent({ 0L }) { true }).start("Write to Mira", "test")
-        assertEquals(AgentState.COMMIT to SpokenFinal.LAST_TAP, result.state to result.summary)
+        assertEquals(AgentState.COMMIT to FinalGate.LAST_TAP, result.state to result.summary)
         assertTrue("${phone.events}", phone.events.isEmpty())
     }
 

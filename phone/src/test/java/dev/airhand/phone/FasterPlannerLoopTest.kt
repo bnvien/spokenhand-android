@@ -167,7 +167,7 @@ class FasterPlannerLoopTest {
             item(4, "button", "Send", 810).copy(id = "send_button")
         ), paymentMetadata = true)
         val hands = object : Hands {
-            override val spokenFinal = inertSpeech()
+            override val finalGate = readyGate()
             override fun apps() = listOf("Wallet")
             override fun observe() = view
             override fun perform(act: Act, view: ScreenView): Done {

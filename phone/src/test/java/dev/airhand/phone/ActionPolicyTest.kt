@@ -9,7 +9,7 @@ class ActionPolicyTest {
 
     private class Device(val page: ScreenView, speaks: Boolean = true, stop: Boolean = false) : Hands {
         val events = mutableListOf<String>()
-        override val spokenFinal = if (!speaks) null else inertSpeech { if (stop) it.interrupted = true }
+        override val finalGate = if (!speaks) null else readyGate { if (stop) it.interrupted = true }
         override fun apps() = listOf("Notes")
         override fun observe() = page
         override fun perform(act: Act, view: ScreenView): Done {

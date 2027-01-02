@@ -103,7 +103,7 @@ class MemoryPlannerRecheckProbeTest {
         val log = mutableListOf<String>()
         val approval = LiveApproval().apply { input(words, false, false); personal = use }
         val hands = object : Hands {
-            override val spokenFinal = inertSpeech()
+            override val finalGate = readyGate()
             override fun observe() = view
             override fun apps() = listOf("Messages")
             override fun perform(act: Act, view: ScreenView): Done {

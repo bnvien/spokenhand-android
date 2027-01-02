@@ -14,7 +14,7 @@ class RefusedChangeTest {
 
     private fun run(vararg steps: Decision): AgentResult {
         val hands = object : Hands {
-            override val spokenFinal = inertSpeech()
+            override val finalGate = readyGate()
             override fun apps() = listOf("Lights")
             override fun observe() = page
             override fun perform(act: Act, view: ScreenView): Done = if (act == Act.Tap(3)) Done.Changed(page.copy(items = page.items + ScreenItem(9, "row", "Hall")))

@@ -35,7 +35,7 @@ internal class AgentLoop(
     private val work: WorkLog? = null,
     /** The phone's default browser by name, empty when none is set. Read once a request, off the main thread. */
     private val defaultBrowser: () -> String = { "" },
-    /** Each step as it may be spoken ([SpokenStep]), or that a result, a question or a warning comes next. */
+    /** Each step as it may be spoken ([SpokenStep]), or that a result or a question comes next. */
     private val onSay: (TaskStep) -> Unit = {},
     /** What a small online model was asked about this request when it was made. Null: as without it. */
     quick: QuickChoice.Asked? = null,
@@ -592,7 +592,7 @@ internal class AgentLoop(
 
     /** Asks the owner about a final step and keeps it until they answer. */
     private fun ask(held: HeldStep): AgentResult {
-        if (unclear > 1 || decisions >= MAX_DECISIONS) return end(AgentState.COMMIT, SpokenFinal.LAST_TAP, FeedbackKind.AGENT_HANDOVER)
+        if (unclear > 1 || decisions >= MAX_DECISIONS) return end(AgentState.COMMIT, FinalGate.LAST_TAP, FeedbackKind.AGENT_HANDOVER)
         synchronized(this) { waiting = held }
         answered = null
         askedAt = permit.elapsedMs
@@ -1285,7 +1285,7 @@ internal class AgentLoop(
             val notice = PrivateScreens.notice(view)
             if (notice != toldPrivate) {
                 toldPrivate = notice
-                // Before the next step is planned, so the warning is up first.
+                // Before the next step is planned, so the question is up first.
                 if (notice != null) progress = notice.words
                 val told = onPrivate
                 if (told != null) told(notice) else if (notice != null) executor.progress(notice.words)
@@ -1843,7 +1843,7 @@ internal class AgentLoop(
                 (navigation?.act == act || appChoice?.selected == act.name ||
                     active.owner == listOf(active.goal) && Reflexes.launch(LocalMoves.said(active.goal), apps)?.act == act)
             val saved = early == null && savedDetail(view, act, active)
-            // The last step of a plan, a direct command and a final action are followed by their result or warning at once.
+            // The last step of a plan, a direct command and a final action are followed by their result or question at once.
             if (decision.effect == Effect.COMMIT || oneScroll || openOnly || navigation != null || again != null || planned.singleOrNull()?.act is Act.Finish)
                 onSay(TaskStep.Ending)
             else if (!saved && early == null) onSay(TaskStep.Doing(spoken(decision, view, active)))
@@ -1896,7 +1896,7 @@ internal class AgentLoop(
             }
             if ((result as? Done.Refused)?.untouched != true) loose = interrupted(decision, result)
             if (result is Done.Refused && result.untouched) executor.asks?.let { return ask(it) }
-            if (result is Done.Refused && result.untouched && result.reason.endsWith(SpokenFinal.LAST_TAP))
+            if (result is Done.Refused && result.untouched && result.reason.endsWith(FinalGate.LAST_TAP))
                 return end(AgentState.COMMIT, result.reason, FeedbackKind.AGENT_HANDOVER)
             if (result is Done.Refused && decision.effect == Effect.COMMIT && result.untouched) {
                 // A Stop, a voice that is gone or a changed screen ends this request. A control that was gone by the

@@ -860,7 +860,7 @@ internal class LivePill(context: Context, private val act: Actions, private val 
     }
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
-        // The feedback buttons must not resume live capture during a note. Mute and the camera must not stop an announced action.
+        // The feedback buttons must not resume live capture during a note. Mute and the camera must not stop a final action.
         if (event.actionMasked == MotionEvent.ACTION_DOWN) {
             val box = android.graphics.Rect()
             if (listOf(flag, mic, lens).none { it.getGlobalVisibleRect(box) && box.contains(event.x.toInt(), event.y.toInt()) }) act.touched()

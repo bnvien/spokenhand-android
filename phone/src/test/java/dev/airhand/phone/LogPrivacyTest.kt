@@ -138,23 +138,8 @@ class LogPrivacyTest {
         "TypingService" to listOf("it.javaClass.simpleName"),
         "PhoneApp" to listOf("it.javaClass.simpleName"),
         "PlannerSocket" to listOf("dialed|secured|at()"),
-        // spoken_final: fixed event names with closed refusal, stop and failure codes plus numeric timings only.
-        "SpokenFinal" to listOf("event", "characters", "at - start", "duration ?: -1", "source", "ticket.stopLate ?: -1", "outcome", "outcome|reason"),
-        // The model-voice warning: closed refusal codes, counts, stream times and yes/no only.
-        // PhraseSession.state() builds its fields from counts and sample offsets, never the heard words.
-        "ModelWarning" to listOf("words.length", "session.voiceStartedAt - asked",
-            "session.recognizedAt - played|(end - session.firstIndex) * 1000 / rate", "now() - played",
-            "session.state()", "reason", "reason|quiet|session.state()",
-            // Early close: when silence was fed, after the request and on the fed stream.
-            "now() - asked|session.cutStream * 1000 / rate"),
-        // The recogniser fed the model's audio: callback kinds, part counts, word start times on the fed
-        // stream, byte and time counters, closed failure causes. "it" forwards this file's own lines.
-        "AndroidPhraseListener" to listOf(
-            "kind|count|said|parts?.firstOrNull()?.timestampMillis ?: -1|parts?.lastOrNull()?.timestampMillis ?: -1|writtenBytes / BYTES_PER_MS",
-            "SystemClock.elapsedRealtime() - started", "cause",
-            "partials|partialText|segments|finals|parts|blank|untimed|queuedBytes / BYTES_PER_MS|writtenBytes / BYTES_PER_MS|waitedMs|firstResult",
-            "next.name.lowercase()|cause", "state.name.lowercase()", "it",
-            "count|samples.size * 1000L / VoiceSound.RATE|failure ?: \"none\"|ms", "failure ?: \"no_match\""),
+        // spoken_final: closed outcomes and reasons, and for how long Stop had not been drawn.
+        "FinalGate" to listOf("event", "ticket.stopLate ?: -1", "outcome", "outcome|reason"),
         "AndroidVoiceAudio" to listOf("track.underrunCount",
             "action|reason|1000L * samples / rateHz|System.nanoTime() / 1_000_000|epoch|queued|written|head|1000L * head / rateHz|silenced|underruns"),
         "LiveVoiceAgent" to listOf("id", // generated quick counter
@@ -186,7 +171,7 @@ class LogPrivacyTest {
         "StartWatch" to listOf("ready|waited|passed()"), // the start of a call: a yes or no and times
         "LiveVoiceRtc" to listOf("offerMs|answerMs"), // how long the start of a call took
         "LiveVoiceTurns" to listOf("text", "text", // both private formatters are scanned below
-            "caption.start|caption.end|now() - event.end", "caption.start|caption.end|caption.overlap|caption.control", "event.offset|consumedThrough|pending?.offset|it.start|it.end|it.control|" +
+            "caption.start|caption.end|now() - event.end", "caption.start|caption.end|caption.control", "event.offset|consumedThrough|pending?.offset|it.start|it.end|it.control|" +
                 "owner?.let { \"\${it.start}-\${it.end} control=\${it.control}\" }",
             "now() - it.end|event.offset|it.end", "caption.start|caption.end|event.offset",
             "now() - caption.end", "now() - caption.end|waited|why")
@@ -197,7 +182,6 @@ class LogPrivacyTest {
 
     // A nonliteral argument must match one of these exact reviewed calls, once in its own file.
     private val passthrough = mapOf(
-        "SpokenFinal" to listOf("frames.sumOf { it.size } * 1000L / ticket.backlogRate"),
         "PhoneApp" to listOf("it"), // WebPictures' log callback, reviewed through its helper below
         "WebPictures" to listOf("reasons.entries.sortedBy { it.key }.joinToString(\"\") { \"\" }.ifEmpty { \"\" }"),
         "SessionRecorder" to listOf("it"),
@@ -213,8 +197,8 @@ class LogPrivacyTest {
         "AgentLoop" to listOf("it"), // onMemoryLog, reviewed through its helper below
         "SessionCap" to listOf("it") // SessionLimit's log callback, reviewed through its helper below
     )
-    private val helpers = mapOf(Allowed.PICTURES to "pictureNote", "WebPictures" to "log", "MapPhone" to "log", "FileDesk" to "note", "PictureGuard" to "note", "ModelWarning" to "timing", "AndroidPhraseListener" to "timing", "ConversationSummary" to "log", "ConversationArchive" to "log", "HeadStart" to "log", "EarlyStart" to "log", "SessionCap" to "log", "AgentLoop" to "onMemoryLog", "SessionRecorder" to "diagnostic", "LiveVoiceAgent" to "trace|decision", "LiveVoiceTurns" to "note|timing",
-        "SpokenFinal" to "timing", "TapDispatch" to "log",
+    private val helpers = mapOf(Allowed.PICTURES to "pictureNote", "WebPictures" to "log", "MapPhone" to "log", "FileDesk" to "note", "PictureGuard" to "note", "ConversationSummary" to "log", "ConversationArchive" to "log", "HeadStart" to "log", "EarlyStart" to "log", "SessionCap" to "log", "AgentLoop" to "onMemoryLog", "SessionRecorder" to "diagnostic", "LiveVoiceAgent" to "trace|decision", "LiveVoiceTurns" to "note|timing",
+        "FinalGate" to "timing", "TapDispatch" to "log",
         "LiveScreen" to "slow\\.append")
 
     private class Scan(val s: String, var i: Int) {

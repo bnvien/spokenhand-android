@@ -125,8 +125,8 @@ class IconMessageTest {
         assertTrue("message.clear()" in service.substringAfter("override fun onDestroy()").substringBefore("super.onDestroy()"))
     }
 
-    @Test fun neverOverASpokenWarning() {
+    @Test fun neverOverAFinalTapOnItsWay() {
         val tell = source("PhoneService").substringAfter("internal fun tell(").substringBefore("override fun onServiceConnected")
-        assertTrue(tell.indexOf("open.readback.active -> handler.postDelayed") in 0 until tell.indexOf("open.tell(words)"))
+        assertTrue(tell.indexOf("open.finalGate.active -> handler.postDelayed") in 0 until tell.indexOf("open.tell(words)"))
     }
 }

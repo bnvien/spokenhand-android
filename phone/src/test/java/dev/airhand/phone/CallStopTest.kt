@@ -17,7 +17,11 @@ class CallStopTest {
         private lateinit var packet: (String) -> Unit
         private var offset = 1_000
         private var ids = 0
-        val readback = ReadbackWindow()
+        /** What happens between a yes and the tap. */
+        var behindTheYes: () -> Unit = {}
+        val finalGate = readyGate { behindTheYes() }
+        /** Whoever listens along. */
+        var along: (ShortArray, Int) -> Unit = { _, _ -> }
         var headStart: HeadStart? = null
         fun clock() = time
         fun later(ms: Long, action: () -> Unit) { delayed += time + ms to action }
@@ -27,7 +31,7 @@ class CallStopTest {
         }, { false }, "test", background = {})
         val agent = LiveVoiceAgent(this, this, later = { delay, job -> delayed += time + delay to job }, clockMs = { time }, trace = {})
         val session = VoiceSession(agent, this, recorder, "fake", { true }, { true }, {}, {}, tone = {}, pace = null,
-            uptime = { time }, readback = readback, handedOver = { headStart?.request(); handedOver += begun.size }, stopEarly = { headStart?.stop() })
+            uptime = { time }, finalGate = finalGate, along = { samples, rate -> along(samples, rate) }, handedOver = { headStart?.request(); handedOver += begun.size }, stopEarly = { headStart?.stop() })
         /** How many requests had begun each time the ears were told of one. */
         val handedOver = mutableListOf<Int>()
 
@@ -194,7 +198,7 @@ class CallStopTest {
         room.say(first)
         repeat(24) { room.sound() }
         // The owner goes on while the tap they agreed to waits for the icon.
-        val gate = inertSpeech(window = room.readback) {
+        room.behindTheYes = {
             // The microphone is at 4800. The next request is at 5400–5800 and Stop at 6100–6500.
             for (ms in 200L..3_000L step 200) room.later(ms) { room.sound() }
             room.later(1_400) { room.caption("Find the library hours") }
@@ -204,7 +208,7 @@ class CallStopTest {
         }
         val page = ScreenView("example.chat", "Chat", emptyList())
         val facts = ActionFacts("Chat", AgentGate.Kind.SEND, "Send", listOf("Morgan"), emptyList(), emptyList())
-        val result = gate.run(HeldStep(Decision(Act.Tap(1), "Sending", Effect.COMMIT), facts, page, "", ""), facts, { true }) { Done.Changed(page) }
+        val result = room.finalGate.run(HeldStep(Decision(Act.Tap(1), "Sending", Effect.COMMIT), facts, page, "", ""), facts, { true }) { Done.Changed(page) }
         assertTrue("$result", result is Done.Changed)
         room.pass(1_500)
         // Run the posted handoff, if any. Only deliver the first result if that request still owns the session.
@@ -221,7 +225,7 @@ class CallStopTest {
         val room = Room().open()
         room.say("Text Ari that I am running late")
         assertEquals(1, room.begun.size)
-        room.readback.dispatchedFinal = AgentGate.Kind.SEND to true
+        room.finalGate.dispatchedFinal = AgentGate.Kind.SEND to true
         room.caption("Stop")
         room.pass(3_000)
         assertEquals(1, room.stops)
@@ -248,9 +252,9 @@ class CallStopTest {
         room.caption("Stop")
         room.pass(3_000)
         assertTrue(room.session.ownersFloor)
-        val ticket = checkNotNull(room.readback.begin())
+        val ticket = checkNotNull(room.finalGate.begin())
         assertFalse("a final tap is on its way", room.session.ownersFloor)
-        room.readback.end(ticket)
+        room.finalGate.end(ticket)
         room.session.stop()
         assertFalse(room.session.ownersFloor)
     }
@@ -260,7 +264,7 @@ class CallStopTest {
         val sounds = listOf(false, true).map { along ->
             val room = Room().open()
             val heard = mutableListOf<ShortArray>()
-            if (along) room.readback.along = { samples, rate -> assertEquals(24_000, rate); heard += samples }
+            if (along) room.along = { samples, rate -> assertEquals(24_000, rate); heard += samples }
             room.sound()
             assertEquals(if (along) 1 else 0, heard.size)
             room.sent.map { it["audio"] ?: it["type"] }.also { assertTrue(it.isNotEmpty()); room.session.stop() }
@@ -271,7 +275,7 @@ class CallStopTest {
     @Test fun aStopLongAfterTheActionStopsTheRestAndSaysBoth() {
         val room = Room().open()
         room.say("Text Ari that I am running late, then find a kettle")
-        room.readback.dispatchedFinal = AgentGate.Kind.SEND to true
+        room.finalGate.dispatchedFinal = AgentGate.Kind.SEND to true
         room.session.step(TaskStep.Doing("Looking for kettles"))
         room.pass(40_000)
         room.caption("Stop")
@@ -425,7 +429,7 @@ class CallStopTest {
 
     @Test fun aLateStopNamesNoMessageWhereNoneWasSent() {
         for (kind in AgentGate.Kind.entries - AgentGate.Kind.SEND) for (done in listOf(true, false)) {
-            val line = SpokenFinal.tooLate(kind, done)
+            val line = FinalGate.tooLate(kind, done)
             assertTrue(line, line.startsWith("Too late to stop: "))
             assertFalse("$kind: $line", "message" in line)
         }

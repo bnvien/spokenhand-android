@@ -17,8 +17,8 @@ class FinalGateTest {
         var current = true
         var available = true
         val marks = mutableListOf<String>()
-        val window = ReadbackWindow()
-        fun frame(usable: Boolean = true, at: Long = now) = window.stopFrame(checkNotNull(window.currentTicket), usable, at)
+        private lateinit var ticket: FinalGate.Ticket
+        fun frame(usable: Boolean = true, at: Long = now) = gate.stopFrame(ticket, usable, at)
         /** What the main thread does when it is asked for Stop. */
         var drawing: () -> Boolean = { frame(); true }
         var taps = 0
@@ -26,14 +26,14 @@ class FinalGateTest {
         var onTheWay: () -> Unit = {}
         var took = true
         var comes: () -> Done = { Done.Changed(page) }
-        private val gate = SpokenFinal(window, { now.also { clockRead() } }, { drawing() }, { available }, timing = { marks += it })
+        val gate = FinalGate({ now.also { clockRead() } }, { ticket = it; drawing() }, timing = { marks += it })
         private val action = ActionFacts("Chat", kind, "Go", listOf("Mira"), listOf("See you at six"), emptyList())
         val asked = HeldStep(Decision(Act.Tap(1), "Doing it", Effect.COMMIT), action, page, "", "")
-        fun run(yes: HeldStep? = asked, about: ActionFacts = action) = gate.run(yes, about, { current }) { allowed ->
+        fun run(yes: HeldStep? = asked, about: ActionFacts = action) = gate.run(yes, about, { current }, { available }) { allowed ->
             onTheWay()
             if (!allowed()) Done.Refused(Hands.CHANGED, untouched = true) else {
                 taps++
-                window.dispatched(kind, took)
+                if (took) gate.dispatched()
                 comes()
             }
         }
@@ -41,10 +41,10 @@ class FinalGateTest {
     private fun Done.untouched() = this is Done.Refused && untouched
 
     private val stops = mapOf<String, Tap.() -> Unit>(
-        "the icon, a touch, a hang-up or a dark screen" to { window.interrupt() },
-        "Stop by voice" to { window.voiceStop() },
-        "Stop typed" to { assertTrue(window.typedStop("Stop")) },
-        "other words typed" to { assertFalse(window.typedStop("Open the calendar")) },
+        "the icon, a touch, a hang-up or a dark screen" to { gate.interrupt() },
+        "Stop by voice" to { gate.voiceStop() },
+        "Stop typed" to { assertTrue(gate.typedStop("Stop")) },
+        "other words typed" to { assertFalse(gate.typedStop("Open the calendar")) },
         "a new request" to { current = false },
         "no voice any more" to { available = false })
 
@@ -53,8 +53,8 @@ class FinalGateTest {
             if (late) onTheWay = { stop() } else { drawing = { frame(); stop(); true }; onTheWay = { throw AssertionError("$how: it does not even set out") } }
             assertTrue("$how $late", run().untouched())
             assertEquals("$how $late", 0, taps)
-            assertNull("$how $late", window.late)
-            assertFalse("$how $late", window.active)
+            assertNull("$how $late", gate.late)
+            assertFalse("$how $late", gate.active)
             current = true
             available = true
             onTheWay = {}
@@ -84,7 +84,7 @@ class FinalGateTest {
             lateinit var result: Done
             val worker = thread { result = run() }
             assertTrue(waiting.await(5, TimeUnit.SECONDS))
-            if (voice) window.voiceStop() else window.interrupt()
+            if (voice) gate.voiceStop() else gate.interrupt()
             goOn.countDown()
             worker.join(5_000)
             assertFalse(worker.isAlive)
@@ -98,9 +98,9 @@ class FinalGateTest {
             "it cannot be drawn" to { error("no window") })
         for ((why, draw) in none) with(Tap()) {
             drawing = { draw() }
-            assertEquals(why, Done.Refused(SpokenFinal.FAILED, untouched = true), run())
+            assertEquals(why, Done.Refused(FinalGate.FAILED, untouched = true), run())
             assertEquals(why, 0, taps)
-            assertFalse(why, window.active)
+            assertFalse(why, gate.active)
         }
         with(Tap()) {
             onTheWay = { frame(usable = false) }
@@ -119,16 +119,33 @@ class FinalGateTest {
         }
     }
 
+    /** The icon goes because they stopped it. That is the reason to give, not the icon. */
+    @Test fun aStopStaysAStopWhenTheIconGoesWithIt() = with(Tap()) {
+        drawing = { frame(); gate.interrupt(); frame(usable = false); true }
+        assertEquals(Done.Refused(FinalGate.INTERRUPTED, untouched = true), run())
+    }
+
+    /** A request that was replaced while its tap was on its way: what comes of it is nothing of the new one's. */
+    @Test fun whatComesOfAnOldRequestIsNotToldAsTheNewOnes() {
+        for (before in listOf(true, false)) with(Tap()) {
+            if (before) onTheWay = { gate.newTask() } else comes = { gate.newTask(); Done.Changed(page) }
+            assertTrue(run() is Done.Changed)
+            assertEquals(1, taps)
+            assertNull("$before", gate.late)
+            assertFalse("$before", gate.unsent)
+        }
+    }
+
     @Test fun thereIsOneAtATimeAndAFaultLeavesTheWayFree() {
         with(Tap()) {
-            onTheWay = { onTheWay = {}; assertEquals("A second one meanwhile", Done.Refused(SpokenFinal.INTERRUPTED, untouched = true), run()) }
+            onTheWay = { onTheWay = {}; assertEquals("A second one meanwhile", Done.Refused(FinalGate.INTERRUPTED, untouched = true), run()) }
             assertTrue(run() is Done.Changed)
             assertEquals(1, taps)
         }
         with(Tap()) {
             comes = { error("lost") }
             assertTrue(runCatching { run() }.isFailure)
-            assertFalse(window.active)
+            assertFalse(gate.active)
             comes = { Done.Changed(page) }
             assertTrue(run() is Done.Changed)
         }
@@ -136,34 +153,34 @@ class FinalGateTest {
 
     /** A call that comes late belongs to the one before and can do nothing to this one. */
     @Test fun whatBelongsToAnEarlierOneChangesNothing() = with(Tap()) {
-        val old = checkNotNull(window.begin())
-        window.end(old)
-        onTheWay = { now += 499; window.stopFrame(old, true, now); now++; window.end(old); old.interrupted = true }
+        val old = checkNotNull(gate.begin())
+        gate.end(old)
+        onTheWay = { now += 499; gate.stopFrame(old, true, now); now++; gate.end(old); old.interrupted = true }
         assertTrue("A frame of the old one is none", run().untouched())
-        onTheWay = { window.stopFrame(old, false, now); window.end(old) }
+        onTheWay = { gate.stopFrame(old, false, now); gate.end(old) }
         assertTrue(run() is Done.Changed)
         assertEquals(1, taps)
     }
 
     /** The pointer makes the icon let touches through. What was queued before or meanwhile must not do that over a final tap. */
     @Test fun anAimFromBeforeOrMeanwhileLeavesTheIconAlone() = with(Tap()) {
-        val before = window.aimToken()
-        assertTrue(window.allowsAim(before))
+        val before = gate.aimToken()
+        assertTrue(gate.allowsAim(before))
         var meanwhile: Any? = null
-        onTheWay = { meanwhile = window.aimToken(); assertFalse(window.allowsAim(before)); assertFalse(window.allowsAim(meanwhile)) }
+        onTheWay = { meanwhile = gate.aimToken(); assertFalse(gate.allowsAim(before)); assertFalse(gate.allowsAim(meanwhile)) }
         assertTrue(run() is Done.Changed)
-        assertFalse(window.allowsAim(before))
-        assertFalse(window.allowsAim(meanwhile))
-        assertTrue(window.allowsAim(window.aimToken()))
+        assertFalse(gate.allowsAim(before))
+        assertFalse(gate.allowsAim(meanwhile))
+        assertTrue(gate.allowsAim(gate.aimToken()))
     }
 
     /** New words of the owner's wait for the tap and are then a request. Stopped by hand they are none; a "stop" by voice leaves what is said behind it. */
     @Test fun wordsThatCameMeanwhileGoOnOnceBehindIt() {
         for ((stop, goOn) in listOf<Pair<(Tap.() -> Unit)?, Int>>(null to 1, stops.getValue("Stop by voice") to 1, stops.getValue("other words typed") to 0)) with(Tap()) {
             var went = 0
-            assertFalse("Nothing to wait for", window.afterAction { went++ })
+            assertFalse("Nothing to wait for", gate.afterAction { went++ })
             onTheWay = {
-                assertTrue(window.afterAction { assertFalse("It is over", window.active); went++ })
+                assertTrue(gate.afterAction { assertFalse("It is over", gate.active); went++ })
                 stop?.invoke(this)
                 assertEquals(0, went)
             }
@@ -179,47 +196,47 @@ class FinalGateTest {
     @Test fun fromTheMomentAndroidHasItItCountsAsOut() {
         for (kind in listOf(AgentGate.Kind.SEND, AgentGate.Kind.CALL, AgentGate.Kind.BUY)) with(Tap(kind)) {
             var calls = 0
-            window.onCallAccepted = { calls++ }
-            onTheWay = { assertTrue(window.unsent); assertNull(window.late); assertEquals(0, calls) }
+            gate.onCallAccepted = { calls++ }
+            onTheWay = { assertTrue(gate.unsent); assertNull(gate.late); assertEquals(0, calls) }
             comes = {
-                assertFalse(window.unsent)
-                assertEquals(SpokenFinal.tooLate(kind, false), window.late)
+                assertFalse(gate.unsent)
+                assertEquals(FinalGate.tooLate(kind, false), gate.late)
                 assertEquals("At once, not when it has been seen", if (kind == AgentGate.Kind.CALL) 1 else 0, calls)
-                window.voiceStop()
+                gate.voiceStop()
                 Done.Changed(page)
             }
             assertTrue("A stop behind it takes nothing back", run() is Done.Changed)
-            assertEquals(SpokenFinal.tooLate(kind, true), window.late)
-            window.stepBegins()
-            assertEquals("Stopped. " + SpokenFinal.already(kind, true), window.late)
-            window.newTask()
-            assertNull(window.late)
-            assertFalse(window.unsent)
-            window.stepBegins()
-            assertNull(window.late)
+            assertEquals(FinalGate.tooLate(kind, true), gate.late)
+            gate.stepBegins()
+            assertEquals("Stopped. " + FinalGate.already(kind, true), gate.late)
+            gate.newTask()
+            assertNull(gate.late)
+            assertFalse(gate.unsent)
+            gate.stepBegins()
+            assertNull(gate.late)
         }
     }
 
     @Test fun whatAndroidDidNotTakeDidNotGoOutAndAnUnclearOneMayHave() {
         with(Tap(AgentGate.Kind.CALL)) {
-            window.onCallAccepted = { fail("It was not taken") }
+            gate.onCallAccepted = { fail("It was not taken") }
             took = false
-            comes = { assertTrue(window.unsent); Done.Refused(Hands.MISSING, untouched = true) }
+            comes = { assertTrue(gate.unsent); Done.Refused(Hands.MISSING, untouched = true) }
             assertEquals(Done.Refused(Hands.MISSING, untouched = true), run())
-            assertNull(window.late)
-            assertTrue(window.unsent)
+            assertNull(gate.late)
+            assertTrue(gate.unsent)
         }
         with(Tap()) {
-            comes = { window.interrupt(); Done.Refused(SessionActions.UNCERTAIN) }
+            comes = { gate.interrupt(); Done.Refused(SessionActions.UNCERTAIN) }
             assertEquals(Done.Refused(SessionActions.UNCERTAIN), run())
-            assertEquals(SpokenFinal.tooLate(AgentGate.Kind.SEND, false), window.late)
+            assertEquals(FinalGate.tooLate(AgentGate.Kind.SEND, false), gate.late)
         }
     }
 
     @Test fun whatWasStoppedSaysSoAndWhatCouldNotBeAskedSaysWhy() {
         for ((how, stop) in stops) with(Tap()) {
             drawing = { frame(); stop(); true }
-            assertEquals(how, if (how == "no voice any more") SpokenFinal.FAILED else SpokenFinal.INTERRUPTED, (run() as Done.Refused).reason)
+            assertEquals(how, if (how == "no voice any more") FinalGate.FAILED else FinalGate.INTERRUPTED, (run() as Done.Refused).reason)
         }
     }
 
@@ -229,8 +246,8 @@ class FinalGateTest {
         val action = ActionFacts("Chat", AgentGate.Kind.SEND, "Go", listOf("Mira"), listOf("See you at six"), emptyList())
         for (shut in listOf(run(yes = null), run(about = action.copy(recipientOrItem = listOf("Ben"))), run(about = action.copy(content = listOf("See you at nine"))),
             run(about = action.copy(amount = listOf("$5"))), run(about = action.copy(attachments = listOf("plan.pdf"))), run(about = action.copy(kind = AgentGate.Kind.POST)))) {
-            assertEquals(Done.Refused(SpokenFinal.LAST_TAP, untouched = true), shut)
-            assertFalse(window.active)
+            assertEquals(Done.Refused(FinalGate.LAST_TAP, untouched = true), shut)
+            assertFalse(gate.active)
         }
         assertEquals(0, taps)
     }

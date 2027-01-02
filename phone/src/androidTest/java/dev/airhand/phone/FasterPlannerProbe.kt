@@ -318,7 +318,7 @@ internal class FasterPlannerProbe(private val host: Instrumentation, private val
     }
 
     /** The app's own session, with a clip where the microphone was. The real one is never opened. */
-    private fun clipped(choice: EngineChoice, session: SessionHost, readback: ReadbackWindow, clip: ShortBuffer, lastWord: Int): VoiceSession {
+    private fun clipped(choice: EngineChoice, session: SessionHost, readback: FinalGate, clip: ShortBuffer, lastWord: Int): VoiceSession {
         // What the voice says and when, for the runs that are about its updates.
         val watched = if (options.getString("updates") == null) session else object : SessionHost by session {
             override fun show(event: LiveEvent) {
@@ -388,7 +388,7 @@ internal class FasterPlannerProbe(private val host: Instrumentation, private val
             LiveCall.testEncoders = org.webrtc.LabEncoders()
         }
         PhoneService.testCall = { _, choice, session ->
-            clipped(choice, session, (field(service, "sessionLive").get(service) as LiveOverlay).readback, clip, last) }
+            clipped(choice, session, (field(service, "sessionLive").get(service) as LiveOverlay).finalGate, clip, last) }
         try {
             opened = SystemClock.elapsedRealtime()
             check(onUi { (!service.busy && !service.inSession).also { if (it) service.startSession() } && service.inSession })
@@ -2198,7 +2198,7 @@ internal class FasterPlannerProbe(private val host: Instrumentation, private val
             ask("Circle the eight gates in red", draw(circles()))
             expect("it stood", stands() == 8, "${stands()} ${words(1).take(500)}")
             ask("Open the layers for good", answer(tap("Layers", "COMMIT", "Opening the layers")))
-            expect("gone before the tap", stands() == 0 && ended().lastOrNull() == "warning" && asked(), "${ended()} ${finals()}")
+            expect("gone before the tap", stands() == 0 && ended().lastOrNull() == "final" && asked(), "${ended()} ${finals()}")
         }
         scene("draw: outside a call", emptyList(), start = ".GatesActivity", session = false) {
             chosen()
@@ -2691,7 +2691,7 @@ internal class FasterPlannerProbe(private val host: Instrumentation, private val
             finalSpot = true
             say("Book the ferry to the star island"); ended()
             finalSpot = false
-            expect("nobody was asked and nothing touched", !asked() && acts().isEmpty() && quiet.result?.summary == SpokenFinal.LAST_TAP, "${acts()} ${quiet.result?.summary}")
+            expect("nobody was asked and nothing touched", !asked() && acts().isEmpty() && quiet.result?.summary == FinalGate.LAST_TAP, "${acts()} ${quiet.result?.summary}")
         }
         scene("such a spot after the page moved", emptyList(), thinking = 1_500, start = map) {
             val (x, y) = island(.7f, .62f)

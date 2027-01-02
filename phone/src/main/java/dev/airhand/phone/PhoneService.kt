@@ -128,7 +128,7 @@ class PhoneService : AccessibilityService() {
             talking.screenUsable(true)
             host.ready()
         } else {
-            val announced = sessionLive?.readback?.unsent == true
+            val held = sessionLive?.finalGate?.unsent == true
             sessionWave.cancel()
             floating.lock()
             keeper?.clear(MarkKeeper.Ended.NO_LOOK)
@@ -136,7 +136,7 @@ class PhoneService : AccessibilityService() {
             sessionLive?.cover()
             CameraSight.forget()
             message.clear()
-            leaveScreen(talking, if (announced) CallScreen.HELD else CallScreen.STOPPED)
+            leaveScreen(talking, if (held) CallScreen.HELD else CallScreen.STOPPED)
             talking.screenUsable(false)
         }
         floating.refresh()
@@ -199,13 +199,13 @@ class PhoneService : AccessibilityService() {
 
     /**
      * The one way to say something on the screen while Airhand's own pages are not in front: under the icon, or as an
-     * open call's own caption. Never over a spoken warning: it waits until that is over.
+     * open call's own caption. Never over a final tap on its way: it waits until that is over.
      */
     internal fun tell(words: String): Unit = onMain {
         val open = sessionLive?.takeIf { it.showing } ?: agentRun?.live?.takeIf { it.showing }
         when {
             open == null -> message.say(words)
-            open.readback.active -> handler.postDelayed({ tell(words) }, 500)
+            open.finalGate.active -> handler.postDelayed({ tell(words) }, 500)
             else -> open.tell(words)
         }
     }
@@ -376,7 +376,7 @@ class PhoneService : AccessibilityService() {
     }
 
     /** What the owner asked to have drawn over the page. It stays after its request, so that they can look at it and go on talking about it, and goes at a touch, when
-     * the page changes or SpokenHand works on it, at Stop, a lock, a warning and the end of the call. */
+     * the page changes or SpokenHand works on it, at Stop, a lock, a final tap and the end of the call. */
     @Volatile private var drawn: DrawingKeeper? = null
     internal val drawing get() = drawn?.drawing
     /** It looks again while a request runs on the other thread. */
@@ -637,7 +637,7 @@ class PhoneService : AccessibilityService() {
             }
             override fun onContinue() { run.hands.pause.release() }
             override fun onMarksCleared() { keeper?.clear() }
-            override fun onUndrawn() { drawn?.clear("warning") }
+            override fun onUndrawn() { drawn?.clear("final") }
             override fun onRebuilt() { keeper?.moved(); drawn?.clear("rebuilt") }
             override fun onTouchOutside() {
                 marksTouched()
@@ -646,7 +646,7 @@ class PhoneService : AccessibilityService() {
             }
         })
         val hands = PhoneHands(this, { permit.active() && if (talking) callUsable() else screenAvailable() }, speaking = held, fields = record.newFields(),
-            spokenFinal = live.spokenFinal {
+            finalGate = live.finalGate, asks = {
                 session === opened && (opened == null || phone.shareScreen) && !phone.muteVoice && screenAvailable() &&
                     agentRun === run && !run.hands.pause.paused
             },
@@ -825,7 +825,7 @@ class PhoneService : AccessibilityService() {
 
     /** The person's touch pauses the run until they leave the screen alone for a moment. */
     private fun ownerTouched(run: AgentRun) {
-        run.live.readback.interrupt()
+        run.live.finalGate.interrupt()
         // The owner's time with the screen does not count. While a question is open nothing counts anyway.
         if (run.question == null) run.permit.renewAgent()
         run.hands.leavePersonalChat()
@@ -836,7 +836,7 @@ class PhoneService : AccessibilityService() {
     /** Typed words answer a waiting question, or else correct the running request. */
     private fun typedToAgent(run: AgentRun, text: String) {
         val words = text.trim().takeIf { it.isNotEmpty() } ?: return
-        if (run.live.readback.typedStop(words)) return stopAgent()
+        if (run.live.finalGate.typedStop(words)) return stopAgent()
         if (MemoryConversation.command(words)) {
             stopAgent()
             run.live.on(LiveEvent.Result("Repeat the memory request when the task has stopped.", false))
@@ -993,7 +993,7 @@ class PhoneService : AccessibilityService() {
         sessionChoice = choice
         // Signed-out instrumentation opens its own stand-in, never a real microphone or paid model.
         val opened = testCall?.invoke(phone, choice, host)
-            ?: voiceSession(phone, choice, host, phone.voiceModel, live.readback, camera as? CallCamera)
+            ?: voiceSession(phone, choice, host, phone.voiceModel, live.finalGate, camera as? CallCamera)
         // One conversation across sessions started soon after each other.
         memory.thread.resume(SystemClock.elapsedRealtime(), id)
         session = opened
@@ -1091,7 +1091,7 @@ class PhoneService : AccessibilityService() {
         override fun onTyped(text: String) { session?.typed(text) }
         override fun onContinue() { agentRun?.hands?.pause?.release(); sessionHands?.pause?.release() }
         override fun onMarksCleared() { keeper?.clear() }
-        override fun onUndrawn() { drawn?.clear("warning") }
+        override fun onUndrawn() { drawn?.clear("final") }
         override fun onRebuilt() { keeper?.moved(); drawn?.clear("rebuilt") }
         override fun onTouchOutside() {
             marksTouched()
@@ -1114,7 +1114,7 @@ class PhoneService : AccessibilityService() {
             screenAvailable() && sessionLive === live && latestTurn == turn
         }
         val hands = PhoneHands(this, { permit.active() && screenAvailable() }, speaking = held, fields = memory.actions.newFields(),
-            spokenFinal = live.spokenFinal {
+            finalGate = live.finalGate, asks = {
                 sessionLive === live && phone.shareScreen && !phone.muteVoice && sessionHands?.pause?.paused == false
             },
             onTarget = { aim -> if (aim == null) { live.released(); null } else if (sessionLive !== live) null else live.aim(aim) },
@@ -1139,7 +1139,7 @@ class PhoneService : AccessibilityService() {
     private val earlyStage: HeadStart.Stage = object : HeadStart.Stage {
         override fun free(): Boolean {
             val live = sessionLive ?: return false
-            return session != null && !busy && callUsable() && phone.shareScreen && !calling() && !live.readback.active && !live.cameraFocus &&
+            return session != null && !busy && callUsable() && phone.shareScreen && !calling() && !live.finalGate.active && !live.cameraFocus &&
                 sessionHands?.pause?.recent(SystemClock.uptimeMillis()) != true && (testEarly != null || phone.providerReady(phone.quickModel.slot))
         }
 

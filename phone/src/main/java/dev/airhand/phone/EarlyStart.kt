@@ -15,7 +15,7 @@ import android.system.OsConstants
 import kotlin.math.abs
 
 /** The phone listens along during a call: a copy of the call's sound goes to Android's own recognizer, and what it writes goes to [HeadStart].
- * Only while nothing else is going on: Android gives an app one recognizer, and the warning before a final action needs it ([AndroidStopListener]). */
+ * Only while nothing else is going on. */
 internal class EarlyStart(context: Context, stage: HeadStart.Stage, private val audio: PlaybackPosition, private val wanted: () -> Boolean) : AutoCloseable {
     private val main = Handler(Looper.getMainLooper())
     private val start = HeadStart(stage, SystemClock::elapsedRealtime, { ms, step -> main.postDelayed(step, ms) }, ::log, ::saying)
@@ -173,9 +173,9 @@ internal class ShortcutSilence(private val clock: () -> Long, private val echo: 
     }
 }
 
-/** One contiguous 24 kHz capture. Average over each 1.5 input samples, carrying
+/** The sound of the call as Android's recognizer takes it. One contiguous 24 kHz capture. Average over each 1.5 input samples, carrying
  * fractional samples across short reads. Little endian mono PCM16 for AndroidEars. */
-internal class StopPcm {
+internal class EarPcm {
     private var units = 0
     private var sum = 0
 
@@ -203,7 +203,7 @@ internal class EarlyEars(private val context: Context, private val silence: Shor
     private val main = Handler(Looper.getMainLooper())
     private val recordings = context.getSystemService(AudioManager::class.java)
     private var recognizer: SpeechRecognizer? = null
-    private val pcm = StopPcm()
+    private val pcm = EarPcm()
     private var pipe: Array<ParcelFileDescriptor>? = null
     private var input: ParcelFileDescriptor.AutoCloseInputStream? = null
     private var openedAt = 0L

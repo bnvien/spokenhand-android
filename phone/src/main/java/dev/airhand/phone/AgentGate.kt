@@ -467,7 +467,7 @@ internal object AgentGate {
     private val paymentSurface = Regex(
         """(?:^| )(?:wallet|billing|renews|cart|basket|checkout|google pay|samsung pay|transfer money)(?: |$)""")
 
-    /** What the spoken warning describes for a planner COMMIT: its kind as the planner says it, the control, the
+    /** What the question describes for a planner COMMIT: its kind as the planner says it, the control, the
      * visible recipient or title and the text in the fields. This only describes the screen. It refuses nothing but
      * a missing control or a password field. */
     fun finalAction(view: ScreenView, apps: List<String>, step: Decision): ActionFacts? {
@@ -476,14 +476,14 @@ internal object AgentGate {
         val target = when (act) {
             is Act.Tap -> view.items.singleOrNull { it.ref == act.ref }
             is Act.LongPress -> view.items.singleOrNull { it.ref == act.ref }
-            // A row swiped away: the planner's words announce it, as for any other final step.
+            // A row swiped away: the planner's words name it, as for any other final step.
             is Act.Scroll -> view.items.singleOrNull { it.ref == act.ref && !it.scrollable }
             is Act.Type -> view.items.singleOrNull { it.ref == act.ref }
             is Act.TapAt -> view.items.filter { it.contains(act.x, act.y) }
                 .minByOrNull { (it.area[2] - it.area[0]) * (it.area[3] - it.area[1]) }
             else -> null
         }
-        // A spot in a picture with nothing listed under it: the warning says the planner's own words for it.
+        // A spot in a picture with nothing listed under it: the question says the planner's own words for it.
         if (target == null && act !is Act.TapAt) return null
         if (target?.secret == true || view.secret) return null
         return describe(step.kind, view, target, act)
@@ -1018,7 +1018,7 @@ internal object AgentGate {
 
     /** Wording only. An explicit destination on the tapped control overrides a page title.
      * Match complete displayed labels, never a substring of another name or the draft. */
-    fun announcementTarget(action: ActionFacts, view: ScreenView, recipient: String,
+    fun finalTarget(action: ActionFacts, view: ScreenView, recipient: String,
                            /** The phone's own Contacts entry for a number, or null. Never the planner's words. */
                            contact: (String) -> String? = { null }): String {
         fun ending(value: String) = "the number ending in " +

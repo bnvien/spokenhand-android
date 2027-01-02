@@ -373,7 +373,7 @@ internal object LineWire {
         if (steps.any { it.op == "PutInChat" }) require(steps.map { it.op } == listOf("PutInChat", "Finish"))
         if (steps.any { it.op == "Draw" }) require(steps.map { it.op } == listOf("Draw", "Finish"))
         if (steps.any { it.op == "ShowPictures" }) require(steps.map { it.op } == listOf("ShowPictures", "Finish"))
-        // A final action is announced and carried out from a screen the planner has seen. Never part of a batch, also when
+        // A final action is asked about and carried out from a screen the planner has seen. Never part of a batch, also when
         // it is the phone that makes it final, such as a call or a message sent directly.
         require(steps.none { it.effect() == Effect.COMMIT })
         require(steps.dropLast(1).none { it.op == "Finish" })

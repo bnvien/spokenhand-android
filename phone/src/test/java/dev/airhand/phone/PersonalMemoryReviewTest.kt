@@ -47,7 +47,7 @@ class PersonalMemoryReviewTest {
     }
 
     private inner class Trial(var view: ScreenView, val use: MemoryTurn.Use = use()) : Hands {
-        override val spokenFinal = inertSpeech()
+        override val finalGate = readyGate()
         val log = mutableListOf<String>()
         val approval = LiveApproval().apply { input(use.words, false, false); personal = use; voiceExchange = ReviewExchange() }
         var atNotice: () -> Unit = {}
@@ -76,10 +76,10 @@ class PersonalMemoryReviewTest {
             atField()
             return super<Hands>.performPersonalType(act, view, current)
         }
-        override fun performFinal(act: Act, view: ScreenView, announcement: AnnouncedAction?, current: () -> Boolean): Done {
+        override fun performFinal(act: Act, view: ScreenView, target: FinalAction?, current: () -> Boolean): Done {
             pointerReached = true
             atPointer()
-            return super<Hands>.performFinal(act, view, announcement, current)
+            return super<Hands>.performFinal(act, view, target, current)
         }
         override fun perform(act: Act, view: ScreenView): Done {
             log += if (act is Act.Type) "type" else "tap"

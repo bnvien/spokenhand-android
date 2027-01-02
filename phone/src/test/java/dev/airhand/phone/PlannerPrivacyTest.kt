@@ -188,7 +188,6 @@ class PlannerPrivacyTest {
             session.ownerTask(question, question, {}) {}
             session.result(AgentResult(AgentState.FINISH, result, 1, "public", FeedbackKind.AGENT_VISIBLE, 70))
             session.said(result, true)
-            session.overlapping(contact.name, true)
             session.said(reply, true)
             session.used(2.0, 3.0, 100, 50)
         } finally { session.stop() }
@@ -252,7 +251,7 @@ class PlannerPrivacyTest {
             else Decision(Act.GiveUp("Declined"), "Stopping")
         }
         assertTrue(trial.reviews.isEmpty())
-        assertEquals(SpokenFinal.FAILED, result.summary)
+        assertEquals(FinalGate.FAILED, result.summary)
         assertNull(trial.approval.personal?.cited) // A planner id alone cannot establish a verified chat.
         assertTrue(trial.context.privateRequest)
         assertTrue(recorder.ids().isEmpty())

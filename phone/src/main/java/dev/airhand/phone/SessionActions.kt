@@ -79,7 +79,7 @@ internal class SessionActions {
         // Only stops two final actions overlapping. Whether a repeat is wanted is the planner's decision.
         if (pending != null) Done.Refused("A final action is already in progress.") else null
 
-    /** Recheck atomically after the warning and its Stop window. */
+    /** Recheck atomically right before the tap. */
     @Synchronized
     fun begin(action: ActionFacts, run: String, words: List<String>): Done.Refused? {
         refusal(action, run, words)?.let { return it }

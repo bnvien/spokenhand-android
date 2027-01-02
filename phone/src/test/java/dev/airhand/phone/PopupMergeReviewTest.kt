@@ -19,7 +19,7 @@ class PopupMergeReviewTest {
         checkNotNull(it.first) { "No view: " + it.second }.view }
 
     private inner class Phone(val screens: List<ScreenView>) : Hands {
-        override val spokenFinal = inertSpeech()
+        override val finalGate = readyGate()
         val sent = mutableListOf<Act>()
         var looks = 0
         override fun apps() = listOf("Messages", "Lab")
