@@ -669,7 +669,8 @@ internal class CameraProbe(private val host: Instrumentation, private val ui: Ui
             fun final(during: () -> Unit): Int {
                 went = 0
                 val said = LiveEvent.Said("Order Garden chair, 57 credits. Seller not shown.", model = true)
-                val worker = thread { if (live.finalGate.held()) went++ }
+                // A drag takes this lab more than a second.
+                val worker = thread { if (live.finalGate.held(6_000)) went++ }
                 check(until(6_000) { live.finalGate.active }, "drag: the final tap sets out")
                 val ticket = live.finalGate.ticket
                 live.on(said)

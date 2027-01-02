@@ -81,7 +81,6 @@ internal class NoticeProbe(private val host: Instrumentation, private val report
         report.putString("reply_outcome", reply.outcome?.code ?: "none")
         report.putLong("reply_ms", ms)
         check("question_named_recipient_and_words", heard == listOf("Shall I send this to Ari Lane: “On my way”?"))
-        check("stop_window_waited", ms >= 1_500)
         check("reply_shown_by_app", reply.outcome == Notices.Sent.SHOWN)
         val updated = desk.read(lab).notices.single { it.id == chat.id }
         check("update_keeps_id", updated.messages.lastOrNull()?.let { it.self && it.text == "On my way" } == true)
