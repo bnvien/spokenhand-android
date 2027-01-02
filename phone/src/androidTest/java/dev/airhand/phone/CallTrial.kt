@@ -133,7 +133,7 @@ internal class CallTrial(private val host: Instrumentation, private val report: 
     @Volatile private var ended = false
 
     private inner class Owner(private val answer: String, private val works: Long, private val warns: String,
-                              /** Questions about a final step, one behind each hand-off: its words, and what has to be heard in it. */ private val asks: List<Pair<String, List<String>>> = emptyList()) : VoiceAgentHost {
+                              /** Questions about a final step, one behind each hand-off: its words. */ private val asks: List<String> = emptyList()) : VoiceAgentHost {
         override val readback get() = window
         private var asked = 0
         override var pendingAnswer = false
@@ -141,12 +141,12 @@ internal class CallTrial(private val host: Instrumentation, private val report: 
         @Volatile private var task = 0
         override fun phoneTask(request: String, progress: (String) -> Unit, done: (VoiceOutcome) -> Unit) {
             val mine = ++task
-            if (pendingAnswer) mark("ANSWER", "words" to request, "to" to asks[asked - 1].first, "understood" to agent.understood())
+            if (pendingAnswer) mark("ANSWER", "words" to request, "to" to asks[asked - 1], "said" to agent.dialogue?.joinToString(" / ") { (owner, words) -> (if (owner) "P: " else "A: ") + words }.orEmpty())
             pendingAnswer = false
             mark("TASK", "words" to request)
             if (asked < asks.size) {
-                val (text, names) = asks[asked++]
-                main.postDelayed({ if (mine == task) { pendingAnswer = true; mark("RESULT", "text" to text); done(VoiceOutcome(ASK_FIRST + text, kind = VoiceOutcome.Kind.QUESTION, asked = names.firstOrNull().orEmpty())) } }, works)
+                val text = asks[asked++]
+                main.postDelayed({ if (mine == task) { pendingAnswer = true; mark("RESULT", "text" to text); done(VoiceOutcome(ASK_FIRST + text, kind = VoiceOutcome.Kind.QUESTION)) } }, works)
                 return
             }
             thread(isDaemon = true, name = "Lab task") {
@@ -232,7 +232,7 @@ internal class CallTrial(private val host: Instrumentation, private val report: 
             mark("OPEN", "warnings" to WarningCapability.state.name)
             mic.open()
             host.runOnMainSync { agent.start(Owner(script.getString("answer"), script.optLong("works", 1_500), script.optString("warns"),
-                script.optJSONArray("asks")?.let { all -> List(all.length()) { all.getJSONObject(it).let { one -> one.getString("text") to List(one.getJSONArray("names").length(), one.getJSONArray("names")::getString) } } }.orEmpty())) }
+                script.optJSONArray("asks")?.let { all -> List(all.length()) { all.getJSONObject(it).getString("text") } }.orEmpty())) }
             val steps = script.getJSONArray("steps")
             // The ledger holds USD 0.10 for a call, which pays for two minutes.
             val last = SystemClock.elapsedRealtime() + MOST_MS

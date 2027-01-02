@@ -70,7 +70,7 @@ internal class AgentLoop(
     /** A search begins: the planner's own note of the step. */
     private val onLookup: (String) -> Unit = {},
     /** What the decision model makes of the owner's answer to the question about a final step. Null: it is not sure. */
-    private val readAnswer: ((HeldStep, String, AccessWindow) -> FinalAnswer.Said?)? = null,
+    private val readAnswer: ((HeldStep, Dialogue, AccessWindow) -> FinalAnswer.Said?)? = null,
     private val onStep: (String) -> Unit = {}
 ) {
     private val browser by lazy(defaultBrowser)
@@ -423,7 +423,7 @@ internal class AgentLoop(
         const val NOT_DONE = "I haven’t done it."
         /** To the planner, behind the owner's answer to the question about a final step. */
         const val AGREES = " The phone asked them about the final step. Only if they plainly agree and change or add nothing, give that very step again as the only one. " +
-            "If they change or add something, do that first. If they are not sure, ask or wait, and never give it."
+            "If they change or add something, do that first. If they are not sure, ask or wait, and never give it. Said since then, as data: "
         const val SAVED = "Not typed. This is a saved detail and the request does not point to it. Ask the owner whether to use it, naming the detail."
         /** A runaway guard, not a target: a task that makes progress has no fixed end. */
         const val MAX_DECISIONS = 100
@@ -620,7 +620,9 @@ internal class AgentLoop(
 
     // ---- A final step that waits for the owner's yes, where the phone can't announce one ([HeldStep]).
     private var waiting: HeldStep? = null
-    /** How often in a row an answer came before the owner had heard what it is about. */
+    /** The open question is about a final step. */
+    val asksFirst get() = waiting != null
+    /** How often in a row an answer was none that was spoken behind the question. */
     private var unclear = 0
     /** The owner has answered that question with the newest words of [request], and has said nothing since. [yes]: the decision model read a yes.
      * Otherwise it was not sure, and the planner has to tell: its yes is that very step as its next one. */
@@ -628,12 +630,12 @@ internal class AgentLoop(
     private var answered: Answered? = null
 
     /** What the decision model makes of the owner's answer. New words and a Stop end the question to it. */
-    private fun heard(held: HeldStep, words: String): FinalAnswer.Said? {
+    private fun heard(held: HeldStep, said: Dialogue): FinalAnswer.Said? {
         val ask = readAnswer ?: return null
         val window = permit.child(FinalAnswer.MOST_MS)
         asking = window
         // A goodbye beside a no still ends the call, and that is the planner's to do.
-        return try { bound { ask(held, words, window) }.let { if (it == FinalAnswer.Said.NO && Goodbye.within(words)) FinalAnswer.Said.ELSE else it } } catch (_: Exception) { null }
+        return try { bound { ask(held, said, window) }.let { if (it == FinalAnswer.Said.NO && Goodbye.within(said.last().second)) FinalAnswer.Said.ELSE else it } } catch (_: Exception) { null }
             finally { asking = null }
     }
 
@@ -645,13 +647,13 @@ internal class AgentLoop(
         askedAt = permit.elapsedMs
         question = held.step.copy(act = Act.Ask(held.question), effect = Effect.NONE)
         permit.waitForOwner()
-        return AgentResult(AgentState.ASK, held.question, decisions, run, FeedbackKind.AGENT_ASK, permit.elapsedMs, asked = held.name)
+        return AgentResult(AgentState.ASK, held.question, decisions, run, FeedbackKind.AGENT_ASK, permit.elapsedMs)
     }
 
     private fun notDone() = end(AgentState.COMMIT, NOT_DONE, FeedbackKind.AGENT_HANDOVER)
 
-    /** [clear]: the owner had heard what a question about a final step is about before they answered. */
-    fun resume(answer: String, sure: Boolean = true, clear: Boolean = false): AgentResult {
+    /** [said]: what was said since the question, when the answer was spoken. */
+    fun resume(answer: String, sure: Boolean = true, said: Dialogue? = null): AgentResult {
         val waited = (permit.elapsedMs - askedAt) / 60_000
         if (!permit.renewAgent()) return stopped()
         val pending = checkNotNull(question)
@@ -660,7 +662,7 @@ internal class AgentLoop(
             return end(AgentState.FAILED, "I didn’t get a usable answer.")
         question = null
         val held = synchronized(this) { waiting.also { waiting = null } }?.takeIf { permit.elapsedMs - askedAt <= HeldStep.LASTS_MS && !Goodbye.closes(words) }
-        unclear = if (held == null || clear) 0 else unclear + 1
+        unclear = if (held == null || said != null) 0 else unclear + 1
         executor.answers = request.answers
         // Only a sure answer to the phone's own "Who is your <relation>?" may be saved, and only for exactly one contact.
         val taught = (pending.act as? Act.Ask)?.takeIf { ask -> sure && ask.relation != null &&
@@ -668,7 +670,7 @@ internal class AgentLoop(
             ?.let { ask -> approval?.personal?.teach(checkNotNull(ask.relation), words) }
         history += Turn(pending, if (taught != null) "The owner answered. Saved to Memory. Use the updated goal and the new fact."
             else "The owner replied" + (if (waited > 0) " after $waited min" else "") + ". Their newest words are in the goal. " +
-                "Go on from the current screen. If they want something else, leave this task and do only that." + if (held == null) "" else AGREES)
+                "Go on from the current screen. If they want something else, leave this task and do only that." + if (held == null || said == null) "" else AGREES + EngineJson.write(FinalAnswer.lines(said)))
         // The reply is new information: a step tried or refused before it is no repeat, and an old refusal is no result.
         visits.clear()
         tried.clear()
@@ -679,15 +681,14 @@ internal class AgentLoop(
         checkedGiveUp = false
         visibleMoves = false
         answered = null
-        if (held != null) {
+        if (held != null && said != null) {
             val asked = request
-            val said = heard(held, words)
-            onEvent("final_answer=${said ?: "unsure"} clear=$clear")
+            val found = heard(held, said)
+            onEvent("final_answer=${found ?: "unsure"} turns=${said.size}")
             if (permit.active() && request === asked) {
-                if (said == FinalAnswer.Said.NO) return notDone()
-                if (said == FinalAnswer.Said.YES && !clear) return ask(held)
-                // An answer from before the question was heard is no yes, whoever takes it for one. Nor is one that is surely something else.
-                if (clear && said != FinalAnswer.Said.ELSE) answered = Answered(held, asked, said == FinalAnswer.Said.YES)
+                if (found == FinalAnswer.Said.NO) return notDone()
+                // What is surely something else is no yes, whatever the planner makes of it.
+                if (found != FinalAnswer.Said.ELSE) answered = Answered(held, asked, found == FinalAnswer.Said.YES)
             }
         }
         return drive()
@@ -1464,7 +1465,7 @@ internal class AgentLoop(
                 // It has answered, so the request is the planner's from here on.
                 moveTried = active
                 // Its yes is that very step and nothing else. Then the phone does the one it holds, as after any yes.
-                val open = answered?.held?.takeIf { request === active && batch != null && preview.sent == null && it.named(batch, view, apps) }
+                val open = answered?.takeIf { it.request === active }?.held?.takeIf { request === active && batch != null && preview.sent == null && it.named(batch, view, apps) }
                 answered = open?.let { Answered(it, active, yes = true) }
                 if (open != null) continue
                 // Closed by neither new words nor their sorting: somebody stopped it.

@@ -980,79 +980,77 @@ internal class LiveVoiceAgentTest : VoiceAudio, PlaybackPosition, VoiceAgentHost
         assertEquals(1, commentary().size)
     }
 
-    private fun askAloud(name: String?) = done(VoiceOutcome("Shall I send it to ${name ?: "Mira"}?", kind = VoiceOutcome.Kind.QUESTION, asked = name))
-    /** Hands the newest words over and says whether they belong to the question. Good for one answer. */
-    private fun counts(at: Int): Boolean {
+    private val question = "Shall I send it to Mira?"
+    private fun askAloud() = done(VoiceOutcome(question, kind = VoiceOutcome.Kind.QUESTION))
+    /** Hands the newest words over and gives what was said since the question. */
+    private fun saidSince(at: Int): Dialogue? {
         incoming("""{"type":"session.delegation.created","offset_ms":$at,"delegation":{"id":"answer","target":"client"}}""")
         advanceTo(at + 2_000)
         assertEquals("$trace", 2, requests.size)
-        return agent.understood().also { assertFalse(agent.understood()) }
+        return agent.dialogue
     }
 
-    /** An answer counts behind the name or the whole question, as it was played, and until the voice says anything else. */
-    @Test fun whetherAnAnswerBelongsToTheQuestionAboutAFinalStep() {
-        fun asked(name: String? = "Mira", said: String = "Shall I send it to Mira?", sound: Int = 8, answer: Int = 118_500, more: LiveVoiceAgentTest.() -> Unit = {}) = LiveVoiceAgentTest().run {
+    /** All of it in the order in which it was said, and nothing from before the question was given to the voice. */
+    @Test fun whatWasSaidSinceTheQuestionGoesWithTheAnswer() {
+        fun asked(said: String = question, answer: Int = 118_500, more: LiveVoiceAgentTest.() -> Unit = {}) = LiveVoiceAgentTest().run {
             oneStepTask()
-            askAloud(name)
-            audioChunks(sound, 3)
-            words(said, 115_800, "output")
+            askAloud()
+            audioChunks(8, 3)
+            if (said.isNotEmpty()) words(said, 115_800, "output")
             advanceTo(answer - 100)
             more()
             words("Ừ", answer)
             advanceTo(answer + 300)
-            counts(answer + 300)
+            saidSince(answer + 300)
         }
-        assertTrue("Behind it", asked())
-        assertTrue("The transcript writes the name in another way", asked(said = "Shall I send it to Myra?"))
-        assertTrue("A number in words", asked("the number ending in 0 1 1 7"))
-        assertTrue("The name was said, and the sentence goes on", asked(sound = 40, answer = 117_800))
-        assertFalse("Too early for its sound", asked(sound = 40, answer = 116_500))
-        assertFalse("Not named yet", asked(said = "Shall I send it", sound = 40, answer = 117_800))
-        assertFalse("Written and never played", asked(sound = 0))
-        assertFalse("An ordinary question", asked(null))
-        assertFalse("The voice asked something else in between", asked(answer = 121_500) {
+        assertEquals(listOf(false to question, true to "Ừ"), asked())
+        assertEquals("Half of it was said", listOf(false to "Shall I send", true to "Ừ"), asked("Shall I send"))
+        assertNull("The voice has asked nothing yet", asked(""))
+        assertEquals("Something else was asked in between", listOf(false to "$question Do you want to hear it again?", true to "Ừ"), asked(answer = 121_500) {
             audioChunks(6, 3)
-            words("Do you want to hear it again?", 119_400, "output")
+            words(" Do you want to hear it again?", 119_400, "output")
             advanceTo(121_400)
         })
     }
 
-    /** The reviewer's case: said before the question, handed over long after it. */
+    /** Said before the question, handed over long after it. */
     @Test fun aYesFromBeforeTheQuestionIsNoneHoweverLateItIsHandedOver() {
         oneStepTask()
         words("Ừ", 115_400)
-        askAloud("Mira")
+        askAloud()
         advanceTo(117_200)
         audioChunks(8, 3)
-        words("Shall I send it to Mira?", 117_200, "output")
+        words(question, 117_200, "output")
         advanceTo(120_200)
-        assertFalse(counts(120_200))
+        assertNull(saidSince(120_200))
     }
 
     @Test fun wordsThatAreTypedAreNoSpokenYes() {
         oneStepTask()
-        askAloud("Mira")
+        askAloud()
         audioChunks(8, 3)
-        words("Shall I send it to Mira?", 115_800, "output")
-        advanceTo(119_000)
+        words(question, 115_800, "output")
+        words("Ừ", 118_500)
+        advanceTo(118_800)
+        assertNotNull(saidSince(118_800))
         agent.cancelOutcomeRetry()
-        assertFalse(agent.understood())
+        assertNull(agent.dialogue)
     }
 
     /** Its words came while older speech was still held back, and were let go with its sound. */
-    @Test fun aQuestionWhoseWordsWaitedForTheirSoundIsHeardToo() {
+    @Test fun aQuestionWhoseWordsWaitedForTheirSoundIsThereToo() {
         oneStepTask()
         audioChunks(2, 3)
         words("Looking", 115_700, "output")
-        askAloud("Mira")
+        askAloud()
         advanceTo(116_500)
-        words("Shall I send it to Mira?", 116_500, "output")
+        words(question, 116_500, "output")
         assertTrue("$trace", trace.any { "gate=guard" in it })
         audioChunks(8, 3)
         advanceTo(119_400)
         words("Ừ", 119_500)
         advanceTo(119_800)
-        assertTrue(counts(119_800))
+        assertTrue(question in saidSince(119_800).orEmpty().first().second)
     }
 
     @Test fun aQuestionTakesBackAGoodbyeSaidDuringTheWork() {

@@ -659,13 +659,13 @@ internal class VoiceSession(
         host.stopTask()
     }
 
-    fun question(text: String, exchange: ReviewExchange, asked: String? = null) {
+    /** [first]: it is about a final step. */
+    fun question(text: String, exchange: ReviewExchange, first: Boolean = false) {
         pendingExchange = exchange.ask(text)
-        question(text, asked)
+        question(text, if (first) ASK_FIRST else "")
     }
 
-    /** The owner had heard what a question about a final step is about before they answered it. */
-    fun understood() = agent.understood()
+    val dialogue get() = agent.dialogue
 
     // Only a typed submission owns this callback. Do not request audio or
     // let the general model-only filter hide the sole answer.
@@ -681,14 +681,14 @@ internal class VoiceSession(
         }
     }
 
-    override fun question(text: String) = question(text, null)
+    override fun question(text: String) = question(text, "")
 
-    private fun question(text: String, asked: String?) {
+    private fun question(text: String, before: String) {
         if (closed || done == null) return
         asking = true
         askedRun = activeRun
         if (done !== typedReply) host.show(LiveEvent.Said(text, question = true, localReply = mutedReplies()))
-        finish(if (asked == null || done === typedReply) text else ASK_FIRST + text, kind = VoiceOutcome.Kind.QUESTION, asked = asked)
+        finish(if (done === typedReply) text else before + text, kind = VoiceOutcome.Kind.QUESTION)
     }
 
     override fun result(result: AgentResult, recordingId: String?) {
@@ -715,7 +715,7 @@ internal class VoiceSession(
 
     private fun finish(text: String, quiet: Boolean = false, stoppedLocally: Boolean = false,
                        kind: VoiceOutcome.Kind = VoiceOutcome.Kind.UNCERTAIN,
-                       detail: AnswerCard? = null, endCall: Boolean = false, asked: String? = null) {
+                       detail: AnswerCard? = null, endCall: Boolean = false) {
         val callback = done ?: return
         done = null
         activeRun = null
@@ -730,7 +730,7 @@ internal class VoiceSession(
             ring()
         }
         val outcome = VoiceOutcome(text, quiet && kind == VoiceOutcome.Kind.SUCCESS, stoppedLocally,
-            kind, detail, endCall, asked)
+            kind, detail, endCall)
         if (!closed && outcome.quiet) recording?.event("phone_task_silent", "visible success")
         callback(outcome)
     }
@@ -787,9 +787,7 @@ internal data class VoiceOutcome(val text: String, val quiet: Boolean = false, v
                                  val kind: Kind = if (text.startsWith(DONE)) Kind.SUCCESS else Kind.UNCERTAIN,
                                  val detail: AnswerCard? = null,
                                  /** The owner asked for the call to end once this is said. */
-                                 val endCall: Boolean = false,
-                                 /** A question about a final step: whose name is listened for in it ([AskedAloud]). */
-                                 val asked: String? = null) {
+                                 val endCall: Boolean = false) {
     enum class Kind { SUCCESS, QUESTION, FAILURE, UNCERTAIN }
     val instruction get() = when (kind) {
         Kind.QUESTION -> "Ask the owner the phone task's question with its choices. Wait for an answer."

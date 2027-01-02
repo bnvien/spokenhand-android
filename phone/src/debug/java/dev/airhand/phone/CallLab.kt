@@ -125,9 +125,11 @@ class CallLab : BroadcastReceiver() {
         PhoneService.testBrain = { goal -> LabBrain(goal) }
         PhoneService.testDial = ChatLab.web
         // The decision model's view of an answer, by its first word. Null is unsure, and then the planner has to say.
-        PhoneService.testAnswer = { held, words, _ ->
-            log("answer about ${held.about} whom=${held.whom}")
-            when (words.trim().substringBefore(' ').trim('.', ',').lowercase()) { "yes" -> if ("fifteen" in words) FinalAnswer.Said.ELSE else FinalAnswer.Said.YES; "no" -> FinalAnswer.Said.NO; "fine" -> null; else -> FinalAnswer.Said.ELSE }
+        // Like the real one it goes by what the voice has asked last.
+        PhoneService.testAnswer = { held, said, _ ->
+            val words = said.last().second
+            log("answer about ${held.about} whom=${held.whom} turns=${said.size}")
+            if ("Shall I" !in said.lastOrNull { !it.first }?.second.orEmpty()) FinalAnswer.Said.ELSE else when (words.trim().substringBefore(' ').trim('.', ',').lowercase()) { "yes" -> if ("fifteen" in words) FinalAnswer.Said.ELSE else FinalAnswer.Said.YES; "no" -> FinalAnswer.Said.NO; "fine" -> null; else -> FinalAnswer.Said.ELSE }
         }
         ChatDesk.testFollowUp = ChatLab.words
         PhoneService.testSearch = ChatLab.pictures

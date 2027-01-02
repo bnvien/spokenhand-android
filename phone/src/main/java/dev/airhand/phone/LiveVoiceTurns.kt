@@ -224,7 +224,6 @@ internal class LiveVoiceTurns(
     /** A fresh microphone onset may be a real request whose caption was lost. */
     fun speechAt(offset: Long) { onset = offset }
     private val earlier = mutableListOf<String>()
-    var wordsFrom = -1 // Where the owner began what is handed over.
     private var lastRequest: String? = null
     private var closed = false
     private var quickCaption: Caption? = null
@@ -337,7 +336,6 @@ internal class LiveVoiceTurns(
                 event.start - it.end <= if (answered) GAP_MS else most.toLong() }
                 ?.let { "${it.lead} ${it.rest.trim()}".trim().take(MAX_REQUEST) }.orEmpty()
             caption = Caption(event.start, if (overlap) overlapping else if (event.owner) heard else said)
-            if (event.owner && earlier.isEmpty() && lead.isEmpty()) wordsFrom = event.start
             caption.continuation = earlier.isNotEmpty()
             caption.lead = lead
             // The reply began in the owner's pause, and they went on with their sentence: the request is all of it, not its last words.
