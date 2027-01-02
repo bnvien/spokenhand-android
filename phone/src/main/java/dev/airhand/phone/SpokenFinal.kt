@@ -24,8 +24,6 @@ internal class ReadbackWindow {
         @Volatile var lead = ""
         @Volatile var kind: AgentGate.Kind? = null
         @Volatile var listener: StopListener? = null
-        /** Listens beside [listener] from the first word of the warning ([SmallStopListener]). */
-        @Volatile var second: StopListener? = null
         @Volatile var failure = "engine"
         var timing: (String) -> Unit = { SpokenFinal.log(it) }
         // All playback measurements use the action worker's monotonic clock.
@@ -107,8 +105,6 @@ internal class ReadbackWindow {
     val late get() = dispatchedFinal?.let { (kind, done) ->
         if (wentOn) "Stopped. " + SpokenFinal.already(kind, done) else SpokenFinal.tooLate(kind, done) }
     @Volatile var listen: ((Ticket) -> StopListener)? = null
-    /** The second listener, or null where there is none. Whatever one of the two hears stops. */
-    @Volatile var listenToo: ((Ticket) -> StopListener?)? = null
     /** The announced action this task dispatched, and whether it was observed done; null before any. A Stop
      *  heard after it is too late, and the task's answer must say so rather than "Cancelled". Cleared per task and by the
      *  next warning, whose action has not gone out. */
@@ -234,12 +230,9 @@ internal class ReadbackWindow {
      * the action is stopped, only a sentence that ends there is: "No, stop" said twice is no new request, and "Stop, send
      * it to Ben" is.
      */
-    fun hearsStop(words: String) = stops(words, false)
-    /** The same for the second listener, which hears a sound before the whole word is known ([SpokenStop.heard]). */
-    fun hearsBegun(words: String) = stops(words, true)
-    private fun stops(words: String, begun: Boolean): Boolean {
+    fun hearsStop(words: String): Boolean {
         val ticket = current.get() ?: return false
-        return SpokenStop.heard(words, ticket.said, begun) && (!ticket.interrupted || SpokenStop.last(words))
+        return SpokenStop.heard(words, ticket.said) && (!ticket.interrupted || SpokenStop.last(words))
     }
 
     fun typedStop(words: String): Boolean {
@@ -281,7 +274,6 @@ internal class ReadbackWindow {
             listener
         }
         live?.audio(samples, rate)
-        ticket?.second?.audio(samples, rate)
         val next = capturedMs + samples.size * 1000L / rate
         if (ticket?.playing == true) {
             if (capturedMs > echoUntil) {

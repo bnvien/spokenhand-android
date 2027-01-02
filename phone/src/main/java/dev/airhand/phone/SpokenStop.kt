@@ -28,19 +28,15 @@ internal object SpokenStop {
     private fun bare(heard: String) = Route.words(Languages.now.plain(heard)) in STOPS
     private fun named(heard: String) = if (words(OwnName.given).lastOrNull() in NEGATORS) emptyList() else OwnName.bare(heard).map { it.rest }
 
-    /** [heard] is the owner's sentence so far, [warning] what Airhand itself is saying aloud. [begun]: "stop" may also be the start of
-     *  a longer word of the warning, for a listener that hears sounds before whole words ([StopEar]). */
-    fun heard(heard: String, warning: String, begun: Boolean = false): Boolean {
+    /** [heard] is the owner's sentence so far, [warning] what Airhand itself is saying aloud. */
+    fun heard(heard: String, warning: String): Boolean {
         val said = words(heard)
         // The bare word always stops, whatever the warning says.
         if (said.size == 1) return said[0] in STOPS
         if (alone(heard)) return true
         val own = words(warning)
-        return said.indices.any { said[it] in STOPS && !negated(said, it) && !echo(said, it, own, begun) }
+        return said.indices.any { said[it] in STOPS && !negated(said, it) && !echo(said, it, own) }
     }
-
-    /** The warning itself says such a word, or one that begins like it, such as a name. */
-    fun within(warning: String) = words(warning).any { word -> STOPS.any(word::startsWith) }
 
     /** Nothing follows the stop: the sentence asks for no more than that. */
     fun last(heard: String) = words(heard).lastOrNull() in STOPS || named(heard).any { words(it).lastOrNull() in STOPS }
@@ -52,8 +48,8 @@ internal object SpokenStop {
     }
 
     /** The word stands where the warning has it: next to the same neighbour, among the same words. */
-    private fun echo(said: List<String>, at: Int, own: List<String>, begun: Boolean) = own.indices.any { p ->
-        if (own[p] != said[at] && !(begun && own[p].startsWith(said[at]))) return@any false
+    private fun echo(said: List<String>, at: Int, own: List<String>) = own.indices.any { p ->
+        if (own[p] != said[at]) return@any false
         val before = said.subList(maxOf(0, at - NEAR), at)
         val after = said.subList(at + 1, minOf(said.size, at + 1 + NEAR))
         val ownBefore = own.subList(maxOf(0, p - NEAR), p)

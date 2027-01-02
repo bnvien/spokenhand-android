@@ -7,7 +7,7 @@ Newest first.
 - In English, SpokenHand now asks before a message, a call, a purchase or anything else that is final, as it already does in Vietnamese: "Shall I send Anna: 'I'm running late'?" It is done only when you say yes, in your own words, and then you hear only "Sent." Say nothing, no or something unclear, and nothing is sent: everything stays ready on the screen. Say "yes, but fifteen minutes", and it changes the message and asks again. Until now such steps were announced and done unless you said "Stop" within 1.5 seconds. "Stop" still stops at any time.
 - To understand your answer, the decision model you chose in AI Models now also gets whom or what the step is for, what you and the voice say about it, and the words of the message when they are read out. Setup and the privacy page say so.
 - A swipe that is final, such as one that deletes a mail, is asked about too. After your yes it is made only if the page is still the same. In Vietnamese you had to make it yourself until now. A spot in a picture without a button stays yours to tap, now in English too.
-- The small model on the phone that listened for "Stop" during an announcement no longer runs.
+- The small model on the phone that listened for "Stop" during an announcement is gone. SpokenHand takes about 34 MB less space on your phone.
 - A request can turn out to rest on something you saved about yourself only after it began. From then on your answer to a question is read by the planner alone and no longer goes to the decision model.
 - "Continue" after a message was sent is an ordinary request again.
 - When mapping an app, SpokenHand uses the page and its picture to decide which buttons to open, even when their names are in another language.
