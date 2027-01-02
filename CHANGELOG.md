@@ -2,7 +2,7 @@
 
 Newest first.
 
-## Unreleased
+## 4.32.0 — January 1, 2027
 
 - In Vietnamese, one short confirmation after your yes, and sooner. As soon as SpokenHand has sent the message, placed the order or deleted something, you hear only that, such as "Đã gửi rồi.", about three seconds earlier than before. It no longer says first that it is about to do it, and no longer repeats the name and the message. If the app then reports a problem, or there is more to tell, you hear that too. After a plain no you hear once that nothing was done. In English nothing changes.
 - SpokenHand no longer guesses from the English name of a button whether a last step sends a message, calls, pays, posts or deletes. The planner, which reads the whole page, says it. So the announcement, the question before a last step and the answer to a late "Stop" fit in apps in any language, and money sent with a button called "Send" is not taken for a message.
