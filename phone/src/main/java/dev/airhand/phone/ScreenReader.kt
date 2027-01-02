@@ -42,7 +42,8 @@ internal class RawNode(
     /** Where text goes in, also while it is switched off or no longer says so. */
     val field = editable || fieldRole.containsMatchIn(role)
     /** A password, PIN, one-time-code or payment-card field, from its own flags, input type, hint, ID or description. */
-    val secret = secret || password || field && PrivateScreens.named(id, hint, desc)
+    val secret = secret || password || field && PrivateScreens.named(id, hint, desc) ||
+        editable && hint.isEmpty() && desc.isEmpty() && children.any { it.visible && !it.editable && !it.clickable && !it.silent && PrivateScreens.named(it.text, it.desc) }
     /** This node or one inside it is a secret field. */
     val holdsSecret: Boolean = this.secret || children.any { it.holdsSecret }
     val holdsUnread: Boolean = unread || children.any { it.holdsUnread }

@@ -17,9 +17,9 @@ internal object BlockedScreens {
     )
 
     /** Titles of the password-manager page, also inside Settings. */
-    private val screens = listOf("Password Manager", "Google Password Manager")
+    private val screens = Languages.all.flatMap { it.passwordManagers }
 
     fun app(packageName: String) = packageName in apps
 
-    fun screen(text: String) = text.isNotBlank() && screens.any { text.trim().equals(it, ignoreCase = true) }
+    fun screen(text: String) = text.isNotBlank() && text.trim().let { title -> screens.any { title.equals(it, ignoreCase = true) } }
 }
