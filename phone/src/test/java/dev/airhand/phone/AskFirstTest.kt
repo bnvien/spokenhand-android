@@ -699,6 +699,23 @@ class AskFirstTest {
         }
     }
 
+    /** A spot inside a row, such as an icon that Android doesn't list, stays that spot and never becomes a tap on the row. */
+    @Test fun aSpotInsideARowIsTappedThereAndNotTheRow() {
+        val albums = ScreenView("photos", "Albums", listOf(ScreenItem(1, "row", "Harbor walk", tappable = true, area = listOf(0, 250, 1000, 350)), ScreenItem(2, "text", "4 albums", area = listOf(0, 900, 1000, 950))), window = "w").pictured()
+        val spot = Decision(Act.TapAt(925, 300), "Deleting the album Harbor walk", Effect.COMMIT, kind = AgentGate.Kind.DELETE)
+        for ((later, done) in listOf(albums to listOf<Act>(spot.act), albums.copy(items = albums.items.map { if (it.ref == 2) it.copy(text = "3 albums") else it }) to emptyList())) {
+            plan.clear(); did.clear()
+            screen = albums
+            plan += spot
+            val loop = AgentLoop(brain, phone, AccessWindow.agent({ time }) { true }, approval, readAnswer = { _, _, _ -> YES })
+            assertEquals(AgentState.ASK, loop.start("Delete the album Harbor walk", "run").state)
+            screen = later
+            then(Decision(Act.Finish("That is all.", ""), "Answering"))
+            loop.spoken("Yes")
+            assertEquals(done, did)
+        }
+    }
+
     /** Two numbers of one person are two calls, though the question sounds the same. */
     @Test fun anotherNumberOfTheSamePersonIsAskedAbout() {
         fun call(number: String) = Decision(Act.Request("android.intent.action.CALL", "tel:$number", "", "", emptyList(), true), "Calling", Effect.COMMIT, kind = AgentGate.Kind.CALL)
