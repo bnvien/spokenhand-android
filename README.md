@@ -153,6 +153,8 @@ One language at a time. Your phone and its apps have to be set to English, and S
 
 </div>
 
+<p align="center"><b>Start a call from any app:</b> hold the power button while the phone is unlocked, and start talking.</p>
+
 <details>
 <summary><b>Everything it does</b></summary>
 
@@ -240,7 +242,8 @@ Open SpokenHand and tap the button at the top left.
 1. **AI Models:** enter your OpenAI key. Choose the voice, a model and its speed for the planner and the helper, and the decision model, which recognizes simple requests.
 2. **Permissions:** turn on **SpokenHand controls** in Android's accessibility settings and allow the microphone. Android may first refuse, because the app does not come from a store: open its **App info**, tap ⋮ and choose **Allow restricted settings**.
 3. **Permissions:** turn on **Screen sharing**. Without it SpokenHand cannot do tasks.
-4. Go back to the chat and tap the phone button.
+4. **Calls:** under **Power button**, tap **Set up** and choose SpokenHand. Then you can hold the power button to start a call.
+5. Go back to the chat and tap the phone button.
 
 | Permission | Why |
 | --- | --- |
