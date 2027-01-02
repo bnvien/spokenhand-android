@@ -9,6 +9,7 @@ import org.junit.runners.Parameterized
 /** Replay the whole accessibility tree, since a saved view no longer has the list parents. */
 @RunWith(Parameterized::class)
 class RecordedHeaderReplayTest(private val recording: String) {
+    @get:org.junit.Rule val announced: org.junit.rules.TestRule = Announcing()
     companion object {
         @JvmStatic @Parameterized.Parameters
         fun screens() = System.getenv("AIRHAND_CHAT_HEADERS")?.split(File.pathSeparator)

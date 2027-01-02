@@ -8,10 +8,8 @@ import dev.airhand.phone.FinalAnswer.Said.*
 
 /** A final action in a language in which the phone can't announce one: the owner is asked, and only their yes does it. */
 class AskFirstTest {
-    private val english = EngineJson.read(java.io.File("src/main/resources/languages/en.json").readText())!!
-
-    /** English words, and a file that says false: the line of the file is all it takes. */
-    @Before fun trial() { Languages.now = Language("en", english + ("announcements" to false)) }
+    /** English as it comes with the app. */
+    @Before fun trial() { Languages.now = Languages.english; assertFalse(Languages.now.announces) }
     @After fun back() { Languages.now = Languages.english }
 
     private var time = 0L
@@ -571,6 +569,24 @@ class AskFirstTest {
         }
     }
 
+    /** "Text Mira and Ben": each message has its own question, and the yes to the first is none to the second. */
+    @Test fun eachOfTwoMessagesInOneRequestIsAskedAbout() {
+        plan += send
+        val loop = loop()
+        assertEquals("Shall I send this to Mira: “See you at six”?", loop.start("Tell Mira and Ben that I will be there at six", "run").summary)
+        read = { YES }
+        comes = { screen = chat("See you at six", "Ben"); Done.Changed(screen) }
+        then(send.copy(recipient = "Ben"))
+        val second = loop.spoken("Yes")
+        assertEquals(AgentState.ASK to "Shall I send this to Ben: “See you at six”?", second.state to second.summary)
+        assertEquals(1, did.size)
+        assertEquals("The first is confirmed by itself", 1, told.count { it == TaskStep.Confirmed })
+        then(sent)
+        loop.spoken("Yes")
+        assertEquals(2, did.size)
+        assertEquals(2, told.count { it == TaskStep.Confirmed })
+    }
+
     /** Two numbers of one person are two calls, though the question sounds the same. */
     @Test fun anotherNumberOfTheSamePersonIsAskedAbout() {
         fun call(number: String) = Decision(Act.Request("android.intent.action.CALL", "tel:$number", "", "", emptyList(), true), "Calling", Effect.COMMIT, kind = AgentGate.Kind.CALL)
@@ -599,8 +615,8 @@ class AskFirstTest {
         }
     }
 
-    @Test fun inEnglishTheContactIsLookedUpOnce() {
-        Languages.now = Languages.english
+    @Test fun whereItIsAnnouncedTheContactIsLookedUpOnce() {
+        Languages.now = announcingEnglish()
         val asks = mutableListOf<String>()
         val dialer = ScreenView("dialer", "Phone", listOf(ScreenItem(1, "button", "Call 555-014-2071", tappable = true, area = listOf(0, 800, 900, 880))), window = "w").pictured()
         val hands = object : Hands {

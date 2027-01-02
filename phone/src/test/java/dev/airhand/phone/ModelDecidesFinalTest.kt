@@ -8,6 +8,7 @@ import org.junit.Test
 
 /** An explicit request to send a research draft reaches review and the phone reads the visible draft aloud. */
 class ModelDecidesFinalTest {
+    @get:org.junit.Rule val announced: org.junit.rules.TestRule = Announcing()
     private val draft = "Hey! Here are five Portuguese spots we could try in Lab Harbor:\n\nDowntown picks:\n" +
         "• Lantern Yard Restaurant — 120 E 5th Ave. \$20–30. Reviewers like the bean stew and custard pie.\n" +
         "• The Little Anchor — 7000 S Example St."

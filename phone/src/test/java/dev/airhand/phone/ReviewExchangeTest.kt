@@ -4,6 +4,7 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ReviewExchangeTest {
+    @get:org.junit.Rule val announced: org.junit.rules.TestRule = Announcing()
     @Test fun callAndSendAfterClarificationGoStraightToLocalSpeechAndOneTap() {
         for (call in listOf(true, false)) {
             val events = mutableListOf<String>()

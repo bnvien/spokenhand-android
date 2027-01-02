@@ -8,6 +8,6 @@
  "goodbye": ["Bye", "Goodbye", "Hang up"],
  "goodbye_with": ["okay", "thanks", "thank you"],
  "secrets": ["password", "passcode", "PIN code", "card number", "security code", "API key"],
- "announcements": true,
+ "announcements": false,
  "phrases": {}
 }

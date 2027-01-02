@@ -13,6 +13,7 @@ internal fun inertSpeech(spoken: (String, ReadbackWindow.Ticket) -> Unit = { _, 
 }
 
 class SpokenFinalTest {
+    @get:org.junit.Rule val announced: org.junit.rules.TestRule = Announcing()
     private val send = Decision(Act.Tap(1), "Calling the wrong person. Do not read this.", Effect.COMMIT, kind = AgentGate.Kind.SEND)
     private val call = send.copy(kind = AgentGate.Kind.CALL)
     private val name = "Sarah Lee"

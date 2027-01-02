@@ -11,7 +11,8 @@ class LanguageTest {
 
     @After fun english() { Languages.now = Languages.english }
 
-    private fun each(check: (Language) -> Unit) = Languages.all.forEach { Languages.now = it; check(it) }
+    /** Every language there is, and English as it was, with its final actions announced. */
+    private fun each(check: (Language) -> Unit) = (Languages.all + announcingEnglish()).forEach { Languages.now = it; check(it) }
     private fun other(check: (Language) -> Unit) = each { if (!it.isEnglish) check(it) }
 
     /** What a translator has to fill in, said by name. */
@@ -73,7 +74,7 @@ class LanguageTest {
         for (said in listOf("Stop, please.", "  Café ", "Tạm biệt")) assertSame(said, english.plain(said))
         val rules = Instructions.start(Instruction.Reader.VOICE)
         assertSame(rules, english.told(rules))
-        assertEquals("", english.line)
+        assertEquals("No rule about another language", listOf("planner-last-tap"), Instructions.all.filter { english.uses(it) && it.name.startsWith("planner-") }.map { it.name })
         assertEquals("bye for now", LiveVoiceWire.SIGN_OFF)
         assertEquals("en-US", english.speech)
         assertSame(english, Languages.stored(null))

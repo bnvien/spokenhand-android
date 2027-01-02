@@ -2056,7 +2056,7 @@ internal class LiveVoiceAgent(
             "Do not say it unless they ask about it."
         private const val SAY_WHAT = "PROGRESS ONLY. Say now, in a few words, what you are about to do " +
             "for their latest request. Nothing about any result before it. If it is a small move that is over in about a second, " +
-            "or only a phone call, which the phone has you announce right before it dials, say nothing."
+            "or only a phone call, which the phone has you name right before it dials, say nothing."
         /** Longer than a hand-off waits for the owner's last words before its task starts. */
         private const val MATCHED_MS = 600L
         /** Longer than the phone takes to read an answer ([FinalAnswer.MOST_MS]). */

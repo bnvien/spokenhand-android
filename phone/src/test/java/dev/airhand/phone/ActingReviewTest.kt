@@ -6,6 +6,7 @@ import org.junit.Test
 
 /** From a second reading of the whole app. Invented accessibility trees, a virtual clock and a recording stand-in for dispatch. */
 class ActingReviewTest {
+    @get:org.junit.Rule val announced: org.junit.rules.TestRule = Announcing()
     private val box = listOf(0, 0, 1000, 1000)
 
     private fun page(vararg nodes: RawNode, title: String = "Example"): ScreenView {

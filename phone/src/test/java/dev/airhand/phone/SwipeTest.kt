@@ -5,6 +5,7 @@ import org.junit.Test
 
 /** A swipe from one spot of the screen to another. All names invented. */
 class SwipeTest {
+    @get:org.junit.Rule val announced: org.junit.rules.TestRule = Announcing()
     private val list = ScreenItem(1, "list", scrollable = true, axis = "vertical", area = listOf(0, 100, 1000, 900))
     private fun row(ref: Int, text: String, top: Int) = ScreenItem(ref, "row", text, tappable = true, area = listOf(0, top, 1000, top + 100), within = 1)
     private val mail = ScreenView("mail", "Mail", listOf(list, row(2, "Ari Lane, lab news", 200), row(3, "Jo Diaz, lab news", 300), row(4, "Sam Park, lab news", 400)), window = "mail#1")

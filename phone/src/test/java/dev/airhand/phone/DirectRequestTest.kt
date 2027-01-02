@@ -8,6 +8,7 @@ import org.junit.Test
  * and safety, guards anything that reaches a person like any final action, and reports honestly what happened.
  */
 class DirectRequestTest {
+    @get:org.junit.Rule val announced: org.junit.rules.TestRule = Announcing()
     private val view = "android.intent.action.VIEW"
     private val call = "android.intent.action.CALL"
     private val sendto = "android.intent.action.SENDTO"

@@ -7,6 +7,7 @@ import org.junit.Test
 /** Only transport, Android UI, time, engine answers and physical gestures are simulated.
  * The adapters, session, action loop, executor, announcement and duplicate record are real. */
 class SpokenResumeTest {
+    @get:org.junit.Rule val announced: org.junit.rules.TestRule = Announcing()
     private val original = "Text Sarah Lee 'Hello'"
     private val call = "Call Oak Pharmacy"
     private fun chat(name: String = "Sarah Lee", body: String = "Hello") =

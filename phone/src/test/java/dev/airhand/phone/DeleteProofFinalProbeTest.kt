@@ -8,6 +8,7 @@ import org.junit.Test
  * opened directly is never reported as Deleted, so the Keep, Gmail and heading cases expect unconfirmed (null).
  */
 class DeleteProofFinalProbeTest {
+    @get:org.junit.Rule val announced: org.junit.rules.TestRule = Announcing()
     private fun text(ref: Int, value: String, id: String = "") = ScreenItem(ref, "text", value, id = id)
     private fun button(ref: Int, value: String) = ScreenItem(ref, "button", value, tappable = true)
     private fun title(value: String) = ScreenItem(2, "heading", value)

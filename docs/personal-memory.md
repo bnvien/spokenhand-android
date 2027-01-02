@@ -15,6 +15,6 @@ When Memory is on, saved descriptions go to the voice model at the start of a ca
 
 ## Who “my sister” is
 
-Say “Remember that my sister is Ari Lane”, or answer when SpokenHand asks. With Contacts allowed it links the person only if exactly one contact fits, and checks that contact again before each use. Without a match it keeps your sentence as you said it. Check the name in the spoken warning before a message goes out, and say Stop if it is wrong.
+Say “Remember that my sister is Ari Lane”, or answer when SpokenHand asks. With Contacts allowed it links the person only if exactly one contact fits, and checks that contact again before each use. Without a match it keeps your sentence as you said it. Check the name when SpokenHand asks whether to send a message, and say no if it is wrong.
 
 The facts lie in an encrypted file outside backups. Its key opens only on the unlocked phone. The contact's key and number are left out of what Memory sends. When a request looks somebody up in Contacts, the planner does get the matches, with numbers and email addresses.

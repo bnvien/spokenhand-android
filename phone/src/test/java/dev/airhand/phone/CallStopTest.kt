@@ -6,6 +6,7 @@ import org.junit.Test
 
 /** A spoken Stop in a call. The Live adapter and the session are real; the service, clock and phone are not. */
 class CallStopTest {
+    @get:org.junit.Rule val announced: org.junit.rules.TestRule = Announcing()
     private class Room : SessionHost, VoiceAudio, LiveVoiceTransport {
         val begun = mutableListOf<String>()
         val sent = mutableListOf<Map<*, *>>()

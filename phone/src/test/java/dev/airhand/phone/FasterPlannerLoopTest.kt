@@ -6,6 +6,7 @@ import org.junit.Test
 
 /** One answer of the faster planner in the loop: steps on screens that were still to come, the ending, and final actions. */
 class FasterPlannerLoopTest {
+    @get:org.junit.Rule val announced: org.junit.rules.TestRule = Announcing()
     @get:Rule val pictures: org.junit.rules.TestRule = PicturesOn()
     @get:Rule val folder = org.junit.rules.TemporaryFolder()
     private var time = 0L

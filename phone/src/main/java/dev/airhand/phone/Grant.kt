@@ -14,7 +14,7 @@ internal enum class Grant(val title: String, val icon: Int, val use: String = ""
     // Contacts is asked for here, with the other permissions, not on the Memory page.
     CONTACTS("Contacts", R.drawable.setup_memory, "Lets the AI look up the people you name", permission = Manifest.permission.READ_CONTACTS),
     // Direct calls, which the owner grants here by hand.
-    PHONE_CALLS("Phone calls", R.drawable.setup_person, "Optional · Place a call without the dial pad, after the spoken warning", permission = Manifest.permission.CALL_PHONE),
+    PHONE_CALLS("Phone calls", R.drawable.setup_person, "Optional · Place a call without the dial pad, once you say yes", permission = Manifest.permission.CALL_PHONE),
     NOTIFICATIONS("Notifications", R.drawable.setup_voice, "Optional · Tells you when an answer in the chat is ready"),
     BRIGHTNESS("Brightness", R.drawable.setup_screen, "Optional · Lets $APP_NAME change the screen brightness"),
     MEDIA("Media controls", R.drawable.setup_voice, "Optional · Play and pause when controls are hidden"),

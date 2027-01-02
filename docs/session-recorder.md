@@ -4,7 +4,7 @@ Open **Setup › Logs**. **Keep logs** starts on. In the code and on the disk a 
 
 ## What you can review
 
-A planner record can include the request, questions and answers, warnings, Stop, the engines, the app version and the outcome. Steps show the operation, target, note, result and spoken warning. Times are milliseconds from the start, except for durations such as `decide_ms`.
+A planner record can include the request, questions and answers, Stop, the engines, the app version and the outcome. Steps show the operation, target, note and result. Times are milliseconds from the start, except for durations such as `decide_ms`.
 
 The `screen` list includes the full sanitized view, including rows cut from a long planner request. `planner_fitted_refs` is left from an older planner and always null. Secret fields and text typed into an unknown or secret field are excluded. Ordinary free text can still contain names, numbers, codes and messages.
 

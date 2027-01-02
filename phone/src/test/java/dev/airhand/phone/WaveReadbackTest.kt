@@ -5,6 +5,7 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class WaveReadbackTest {
+    @get:org.junit.Rule val announced: org.junit.rules.TestRule = Announcing()
     @Test fun cancellingEntryNeedsANewIconDrawEvenIfTheViewNeverWentAway() {
         val icon = StopIconDrawing()
         assertFalse(icon.ready)

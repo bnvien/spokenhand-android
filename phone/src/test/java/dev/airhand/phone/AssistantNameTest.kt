@@ -37,8 +37,8 @@ class AssistantNameTest {
         // One sentence came to Live's, because "SpokenHand, stop" ended a call too.
         val stop = "Words that stop or cancel the work, also with your name, are never a goodbye: stay in the call. "
         assertEquals(1, Regex(stop).findAll(voice()).count())
-        assertEquals("6d653fc257fbe361640860a29cd573bbe1e30bbf0b8c95c66a75bae2bc296163", hash(voice().replace(stop, "")))
-        assertEquals("34544752517cbde5cba96ade401e7c877ae707e7c2d3fdfb47efafc44d2c3747", hash(LineWire.instructions))
+        assertEquals("b7cdd37c85636c41132a2594ddd3f421e61bffd4329b8918a3e9ce1248950659", hash(voice().replace(stop, "")))
+        assertEquals("0b002f07bdf310924a1fd6f129d009aec397b3303bc60cb1161bf6c3be571576", hash(LineWire.instructions))
         assertEquals("", OwnName.line)
     }
 
@@ -57,7 +57,7 @@ class AssistantNameTest {
             assertFalse("Say your name like" in text)
             assertTrue("$APP_NAME, said like the two words spoken hand" in text)
         }
-        assertEquals(before[1] + OwnName.line, now[1])
+        assertEquals(before[1].removeSuffix(Languages.now.line) + OwnName.line + Languages.now.line, now[1])
         assertFalse('\n' in OwnName.line.drop(1))
         OwnName.given = ""
         assertEquals(before, listOf(voice(), LineWire.instructions))

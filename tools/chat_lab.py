@@ -2134,11 +2134,11 @@ BOXES = {
     "Planner": "The AI that works out the steps on your phone, does them and looks things up on the web.",
     "Helper": "The AI that finds pictures, sums up long conversations and sorts what you add while a task is running. It uses low effort.",
     "Decision model": "A very small AI that answers through the Decisions API of OpenAI or Google. It reads each request, the name of the open app and the names of your apps. In a call it reads your words as you speak. "
-                      "It picks the skills the planner needs and recognizes simple requests, which your phone then does right away. In a language other than English it also reads whom a message, call or purchase is for, what the voice asks you about it, with the words of your message, and what you answer.",
+                      "It picks the skills the planner needs and recognizes simple requests, which your phone then does right away. It also reads whom a message, call or purchase is for, what the voice asks you about it, with the words of your message, and what you answer.",
 }
 #: Its two models in the list.
 LUNA, GEMINI = "OpenAI Decisions API\nOpenAI", "Gemini Decision 2\nGoogle"
-#: The last box of AI Models has nothing to choose.
+#: A last box of AI Models, with nothing to choose. Only where final actions are announced.
 ON_PHONE = ("On your phone", 'A tiny AI listens for "Stop" while SpokenHand announces a final action. It works without the internet.')
 SPEEDS = "Prices per million tokens. If a speed is busy, SpokenHand uses the next slower, cheaper one. Ultrafast costs twice as much after February 28, 2027."
 ONE_SPEED = "Prices per million tokens. This model has one speed."
@@ -2169,7 +2169,7 @@ def model_scenes():
         """The words of one box, from its name to the next one's."""
         words = words or words_on()
         at = place(name, words)
-        names = [place(n, words) for n in (*BOXES, ON_PHONE[0]) if n in words]
+        names = [place(n, words) for n in BOXES if n in words]
         return words[at:min([n for n in names if n > at] or [len(words)])]
 
     def bring(name, line):
@@ -2199,22 +2199,27 @@ def model_scenes():
     def seen(name):
         """Every box stands on the page with its words. For the pictures each is brought into sight."""
         words = words_on()
-        for one, line in (*BOXES.items(), ON_PHONE):
+        for one, line in BOXES.items():
             box(one, words).index(line)
             if PICTURES:
                 bring(one, line)
-                picture(f"{name}-{'phone' if one == ON_PHONE[0] else one.lower()}")
+                picture(f"{name}-{one.lower()}")
 
     opened()
     said = words_on()
-    order = [w for w in said if w in ("API keys", "Voice", *BOXES, ON_PHONE[0]) or " · " in w and w.split(" · ")[1] in ("Saved", "Optional") or w == "Missing"]
-    check("models: the keys and then a box for each AI, in their order", order == ["API keys", "OpenAI · Saved", "Anthropic · Optional", "Google · Optional", "Voice", "Decision model", "Voice", "Voice", *BOXES, ON_PHONE[0]], order)
+    order = [w for w in said if w in ("API keys", "Voice", *BOXES) or " · " in w and w.split(" · ")[1] in ("Saved", "Optional") or w == "Missing"]
+    check("models: the keys and then a box for each AI, in their order", order == ["API keys", "OpenAI · Saved", "Anthropic · Optional", "Google · Optional", "Voice", "Decision model", "Voice", "Voice", *BOXES], order)
     ultra = "Ultrafast\n$6 in · $0.30 cached · $30 out"
     fast = "Fast\n$4 in · $0.20 cached · $20 out"
     check("models: the helper's words", box("Helper", said) == ["Helper", BOXES["Helper"], "Model", "GPT-6.2 Sol", "Speed", SPEEDS, fast], box("Helper", said))
     check("models: the decision model's words", box("Decision model", said) == ["Decision model", BOXES["Decision model"], "Model", "OpenAI Decisions API"], box("Decision model", said))
     check("models: the planner's words", box("Planner", said)[:3] == ["Planner", BOXES["Planner"], "Model"] and "Effort" in box("Planner", said), box("Planner", said))
-    check("models: the listener for Stop is named", box(ON_PHONE[0], said) == [*ON_PHONE], box(ON_PHONE[0], said))
+    check("models: nothing listens for Stop on the phone", not any(w in said for w in ON_PHONE), said)
+    lab("language", "en announced")
+    opened()
+    check("models: where final actions are announced the listener for Stop is named", words_on()[-2:] == [*ON_PHONE], words_on()[-4:])
+    lab("language", "en")
+    opened()
     sol = "gpt-6.2-sol"
     now = models()
     check("models: the helper starts at Fast", now["helper"] == f"{sol}/fast", now)
@@ -2225,7 +2230,7 @@ def model_scenes():
     offered = choose("Decision model", "OpenAI Decisions API", GEMINI)
     check("models: two decision models with their companies", offered == [LUNA, GEMINI], offered)
     asked = [w.lstrip("\ufffc ") for w in words_on()]
-    check("models: it is said what Google receives", asked == ["Use Gemini Decision 2?", "Google receives your requests, in a call your words as you speak, the name of the open app and the names of your apps, and in a language other than English whom a final action is for and what you and the voice say about it, also the words of your message.", "Cancel", "Use"], asked)
+    check("models: it is said what Google receives", asked == ["Use Gemini Decision 2?", "Google receives your requests, in a call your words as you speak, the name of the open app, the names of your apps, and whom a final action is for and what you and the voice say about it, also the words of your message.", "Cancel", "Use"], asked)
     picture("d2-confirm")
     press("Cancel")
     check("models: nothing changes on Cancel", models()["quick"] == "gpt-6-luna", models())
@@ -2243,7 +2248,7 @@ def model_scenes():
     said = words_on()
     check("models: with the key nothing is missing, also after a restart", "Google · Saved" in said and "Missing" not in said and models()["quick"] == "gemini-decision-2" and "Gemini Decision 2" in box("Decision model", said), said)
     asked = choose("Decision model", "Gemini Decision 2", LUNA) and words_on()
-    check("models: back to OpenAI it asks the same way", asked[:2] == ["Use OpenAI Decisions API?", "OpenAI receives your requests, in a call your words as you speak, the name of the open app and the names of your apps, and in a language other than English whom a final action is for and what you and the voice say about it, also the words of your message."], asked)
+    check("models: back to OpenAI it asks the same way", asked[:2] == ["Use OpenAI Decisions API?", "OpenAI receives your requests, in a call your words as you speak, the name of the open app, the names of your apps, and whom a final action is for and what you and the voice say about it, also the words of your message."], asked)
     press("Use")
     said = words_on()
     check("models: a key nobody needs stays saved and in sight", "Google · Saved" in said and models()["quick"] == "gpt-6-luna", said)
@@ -3923,6 +3928,18 @@ def goodbye_scenes(only=None):
     bye, whole = "ay exactly 'Bye for now.'", lambda text: "planner #4" in text and "Home -> Changed" in text and text.rfind("OpenApp -> Changed") > text.find("Home -> Changed")
     service()
     lab("keys")
+    # Nothing that belongs to an announcement is spoken, loaded or listens where the owner is asked first.
+    LISTENS = ("announcement_start", "small_ear", "recognizer_", "warning_capability", "warning_route")
+    loaded = lambda: "libonnxruntime" in shell(f"run-as {APP} cat /proc/$(pidof {APP})/maps")
+    if not only:
+        kill()
+        service()
+        for way, there in (("en", False), ("en announced", True)):
+            lab("language", way)
+            begins()
+            check(f"the small model for Stop is {'loaded' if there else 'not loaded'} in a call, {way}", wait(loaded, 5) == there if there else not wait(loaded, 5), way)
+            hang_up()
+        lab("language", "en")
     clock = lambda text: opened(text) == 1
     # Nothing runs any more when these come, so the voice's own goodbye is heard, and nobody has to ask for one.
     answered = lambda text: clock(text) and "Live audio close reason=sign_off" in text
@@ -3935,6 +3952,8 @@ def goodbye_scenes(only=None):
     scene("a goodbye while something is looked up", lambda: (shell(send("say", "look up the capital of France")), upon("search begins", 2, send("bye", "Goodbye."))), True,
           lambda text: "search ends" in text and "planner #1" in text, [bye], ["Paris"])
     message = lambda line, pause, what, words: lambda: (shell(send("say", "send Ari that I am running late")), upon("spoken_final " + line, pause, send(what, words)))
+    # The old way, as long as it can be switched on by the one line of a language's file: final actions are announced, and only a stop keeps them back.
+    lab("language", "en announced")
     # The stand-in's voice is a tone, in which no recognizer finds the words of the warning, so the phone says it once more itself. Behind it are 1.5 s: the
     # words begin after its echo and end in time. "bye": Live answers with its own goodbye. "word": it says nothing.
     for line, pause, where in (("warning_voice", .3, "over the voice's own warning"), ("announcement_audio", .6, "over the phone's warning"), ("announcement_end", .7, "in the pause behind it")):
@@ -3947,6 +3966,7 @@ def goodbye_scenes(only=None):
         for pause in (1.8, 2.3):
             scene(f"harmless words over the phone's warning, {words} after {pause} s", message("announcement_audio", pause, "word", words + "|500"), False, lambda _: sent() == 1)
         scene(f"harmless words over the phone's warning, {words} handed over", message("announcement_audio", 1.8, "say", words), False, lambda _: sent() == 1)
+    lab("language", "en")
     scene("a goodbye while a result is read", lambda: (shell(send("say", "what is the capital of France")), upon("commentary.append Done: Paris", 1.2, send("bye", "Goodbye."))), True, lambda text: "planner #1" in text)
     scene("a goodbye while it talks", lambda: shell(send("word", "tell me about the lamps") + "; sleep 2; " + send("talk") + "; sleep 2; " + send("bye", "Goodbye.")), True, lambda text: "Track flush" in text and "planner #" not in text)
     scene("a goodbye before a failure", errand("fails", "Goodbye."), False, whole, ["did not answer"])
@@ -3960,25 +3980,26 @@ def goodbye_scenes(only=None):
             upon(line, .3, "input tap {:.0f} {:.0f}".format(*at))
         return run
     scene("the floating icon in a long task", switch("planner #2", "errand that works"), True, lambda text: "planner #4" not in text)
+    scene("the floating icon over a question about a message", switch("spoken_final outcome=asked", "send Ari that I am running late"), True, lambda _: sent() == 0)
+    lab("language", "en announced")
     scene("the floating icon over a warning", switch("spoken_final announcement_audio", "send Ari that I am running late"), True, lambda _: sent() == 0)
+    lab("language", "en")
 
-    # The same call in every other language there is a file for, with the first of its own words.
+    # The same call in every language there is a file for, with the first of its own words.
     for path in sorted((ROOT / "phone/src/main/resources/languages").glob("*.json")):
         code, own = path.stem, json.loads(path.read_text(encoding="utf-8"))
-        if code == "en":
-            continue
         halt, leave, last = (own[key][0].split("|")[0] for key in ("stop", "goodbye", "goodbye_with"))
         lab("language", code)
         ask = f"ay exactly '{own['sign_off']}'"
         scene(f"language {code}: a goodbye behind a request", lambda: shell(send("say", "open the clock") + "; sleep 2; " + send("bye", f"{leave}.")), True, answered)
         scene(f"language {code}: thanks and goodbye in a long task", errand("works", f"{last}, {leave}."), True, whole, [ask], ["three stops"])
-        for word in (halt, "Stop"):
+        for word in dict.fromkeys((halt, "Stop")):
             scene(f"language {code}: {word} ends the work and not the call", lambda: (shell(send("say", "errand that works")), upon("planner #2", .3, send("word", f"{word}.|500"))), False, lambda text: "planner #4" not in text)
         scene(f"language {code}: the voice's goodbye behind a stop ends nothing", lambda: shell(send("bye", f"{halt}.")), False, lambda text: "goodbye refused by=reply reason=stop" in text)
         if not own["announcements"]:
             # SpokenHand asks, and the stand-in's voice says the question with the name in it. Then the owner answers.
             question = ["Shall I send this to Ari Lane: “Running late”?"]
-            silent = lambda text: "Type -> Changed" in text and "outcome=asked" in text and "announcement_start" not in text
+            silent = lambda text: "Type -> Changed" in text and "outcome=asked" in text and not any(w in text for w in LISTENS)
             def answers(*then):
                 return lambda: (shell(send("say", "send Ari that I am running late")), upon("spoken_final outcome=asked", 3.5, *then))
             def message(name, run, ends, times, done=lambda text: True, told=question, untold=()):
@@ -4013,7 +4034,7 @@ def goodbye_scenes(only=None):
             message("a change is asked about again, and then a yes", lambda: (answers(send("say", "yes but fifteen minutes"))(), upon("Fifteen minutes late", 3.5, send("say", "yes"))), False, 1,
                     at_once, question + ["Shall I send this to Ari Lane: “Fifteen minutes late”?", *sent_once], twice)
             message("a question back sends nothing", answers(send("say", "what will you ask me")), False, 0)
-            for word in (halt, "Stop"):
+            for word in dict.fromkeys((halt, "Stop")):
                 message(f"{word} ends the question, and a yes behind it finds nothing", answers(send("word", f"{word}.|500"), "sleep 3", send("word", "yes|300")), False, 0)
             message("a goodbye is no yes", answers(send("say", f"{leave}.")), False, 0, lambda text: "answer about " not in text)
             message("another page is not what the yes was for", answers("input keyevent HOME", "sleep 1", send("say", "yes")), False, 0)

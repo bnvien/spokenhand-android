@@ -6,6 +6,7 @@ import org.junit.Test
 
 /** The warning in the phone's own voice while Do Not Disturb is on. */
 class WarningInDoNotDisturbTest {
+    @get:org.junit.Rule val announced: org.junit.rules.TestRule = Announcing()
     private val modes = listOf(INTERRUPTION_FILTER_ALL, INTERRUPTION_FILTER_PRIORITY, INTERRUPTION_FILTER_ALARMS, INTERRUPTION_FILTER_NONE, INTERRUPTION_FILTER_UNKNOWN)
 
     @Test fun inACallItIsHeardInEveryMode() {

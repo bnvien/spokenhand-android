@@ -6,6 +6,7 @@ import org.junit.Test
 
 /** From a review of several changes together. Invented screens, notifications and speech only. */
 class JoinedReviewTest {
+    @get:org.junit.Rule val announced: org.junit.rules.TestRule = Announcing()
     private val box = listOf(0, 0, 1000, 1000)
 
     private fun list(first: String, second: String, action: String, top: String = action): ScreenView {

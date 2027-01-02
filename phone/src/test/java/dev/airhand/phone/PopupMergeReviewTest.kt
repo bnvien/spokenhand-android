@@ -5,6 +5,7 @@ import org.junit.Test
 
 /** Ways past the foreign-popup rule, and ordinary use. Synthetic apps and people. */
 class PopupMergeReviewTest {
+    @get:org.junit.Rule val announced: org.junit.rules.TestRule = Announcing()
     private val messages = "com.google.android.apps.messaging"
     private val whole = listOf(0, 0, 1000, 2000)
     private fun heading(s: String, y: Int = 60) = RawNode("TextView", text = s, heading = true, bounds = listOf(80, y, 600, y + 70))

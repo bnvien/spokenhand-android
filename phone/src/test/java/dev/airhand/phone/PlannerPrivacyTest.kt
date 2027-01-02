@@ -9,6 +9,7 @@ import org.junit.rules.TemporaryFolder
 /** PhoneService's request wiring, with a cloud profile and offline transports. Never set PhoneService.testBrain,
  * which intentionally disables network calls. Only synthetic data crosses the planner and search boundaries. */
 class PlannerPrivacyTest {
+    @get:org.junit.Rule val announced: org.junit.rules.TestRule = Announcing()
     @get:Rule val folder = TemporaryFolder()
     private val contact = SavedContact("synthetic-lookup", "Iris Vale", "+12025550132")
     private var matches: List<SavedContact>? = listOf(contact)

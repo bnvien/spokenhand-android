@@ -9,6 +9,7 @@ import org.junit.Test
  * mark read and dismiss as ordinary steps. Synthetic people and apps only.
  */
 class NoticePlannerTest {
+    @get:org.junit.Rule val announced: org.junit.rules.TestRule = Announcing()
     private val permit = AccessWindow.agent({ 0L }) { true }
     private val words = "Tell Ari I'm on my way"
     private val home = ScreenView("example.home", "Home", emptyList())

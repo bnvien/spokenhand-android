@@ -4,6 +4,7 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class CommitReviewTest {
+    @get:org.junit.Rule val announced: org.junit.rules.TestRule = Announcing()
     private val words = "Text Sam Lee Hello"
     private val send = Decision(Act.Tap(1), "Sending", Effect.COMMIT, kind = AgentGate.Kind.SEND)
     private fun chat(name: String = "Sam Lee", body: String = "Hello", label: String = "Send") =

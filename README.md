@@ -124,7 +124,7 @@ https://github.com/user-attachments/assets/d7660767-d382-4bb2-b17a-361540ba6d5a
 | --- | --- | --- |
 | Talk, ask, search the web | yes | yes |
 | Open apps, scroll, settings, maps | yes, the usual commands at once | yes, a little later |
-| Messages, calls, purchases, deleting, posting | announced, then done unless you say “Stop” | asks first, done only when you say yes |
+| Messages, calls, purchases, deleting, posting | asks first, done only when you say yes | asks first, done only when you say yes |
 | Typing by voice in the chat | yes | yes, after a download of 38 MB that your phone asks you about |
 
 One language at a time. Your phone and its apps have to be set to English, and SpokenHand's own pages are in English.
@@ -160,7 +160,7 @@ One language at a time. Your phone and its apps have to be set to English, and S
 
 - **Calls.** Tap the phone button in the chat. Ask for one thing after another. Saying goodbye lets a task finish. If it fails, the call can stay open. To cancel, tap the floating icon. Past the call length (15 minutes unless you change it), two minutes of silence end it too. It also goes on with the screen off; what needs the screen then waits until you unlock the phone.
 - **Tasks in your apps.** “Find the battery saver”, “Text Sam that I'm late”, “Which of these two lamps arrives sooner?” It checks the screen after each step. New words change or replace the running task.
-- **Final steps with a warning.** Sending, calling, posting, deleting, sharing and paying are meant to happen only if you asked for them, after the spoken warning. The warning can be wrong or incomplete.
+- **Final steps only after your yes.** Before sending, calling, posting, deleting, sharing or paying, it asks you: “Shall I send Sam: ‘I’m running late’?” Only your yes does it. Silence, a no or anything unclear does nothing. The question can be wrong or incomplete.
 - **Simple moves at once.** Opening apps, Back, Home, scrolling, volume and the like do not wait for the planner. The phone knows common words itself; a small model online recognizes your own.
 - **Drawing on the screen.** “Circle the eight gates in red and number them.” The drawing lies over the page and presses nothing.
 - **Questions, research and shopping.** It can search the web, compare offers and answer in the call. Ask for the answer or a link in the chat, or ask it to open the website.
@@ -179,7 +179,8 @@ One language at a time. Your phone and its apps have to be set to English, and S
 - It does not read or fill the password, code and card fields it recognizes, and it stays out of the password managers and authenticator apps it knows. It can miss others: keep secrets off the screen while it works.
 - It cannot unlock the phone, and a call starts only on the unlocked screen.
 - It is not instant: a task of several steps often takes ten seconds or more, and some tasks fail.
-- With **Spoken answers** off it takes no step it knows to be final, such as sending, calling or buying.
+- With **Spoken answers** off it takes no step it knows to be final, such as sending, calling or buying, because it cannot ask you out loud.
+- Some final steps stay yours: a swipe or a drag that cannot be undone, or a spot in a picture. It gets everything ready and leaves the last touch to you.
 - Some apps hide their content from it.
 - The app's own pages are in English. The voice speaks one language at a time, English or Vietnamese so far.
 
@@ -191,9 +192,9 @@ One language at a time. Your phone and its apps have to be set to English, and S
 
 </div>
 
-SpokenHand reads and controls your phone. When it recognizes a final step, such as sending, calling, deleting or paying, it tries to tell you aloud and give you 1.5 seconds to stop it. It does not ask again.
+SpokenHand reads and controls your phone. When it recognizes a final step, such as sending, calling, deleting or paying, it asks you aloud and does it only when you say yes.
 
-**Do not rely on that warning alone.** The AI can miss a final step. Even when it spots one, the warning can leave something out or name the wrong person. The screen can change while it speaks. **Watch the screen.** To stop it, tap the floating icon or say “Stop”. It can miss a spoken “Stop”. Turning the microphone off stops nothing. See [Known problems](docs/development.md#known-problems).
+**Do not rely on that question alone.** The AI can miss a final step and take it without asking. Even when it asks, the question can leave something out or name the wrong person, and it can take words for a yes that were not meant for it. **Watch the screen.** To stop it, tap the floating icon or say “Stop”. It can miss a spoken “Stop”. Turning the microphone off stops nothing. See [Known problems](docs/development.md#known-problems).
 
 AI models make mistakes. This is a hobby project and comes **without any warranty** ([licence](LICENSE)). Try it with things that do not matter.
 

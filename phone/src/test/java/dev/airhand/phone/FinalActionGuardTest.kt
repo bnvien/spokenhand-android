@@ -9,6 +9,7 @@ import org.junit.Test
  * same guard: the spoken warning in the planner's words, the Stop window, and Stop. Without a voice nothing happens.
  */
 class FinalActionGuardTest {
+    @get:org.junit.Rule val announced: org.junit.rules.TestRule = Announcing()
     private val permit = AccessWindow.agent({ 0L }) { true }
     private fun button(ref: Int, text: String) = ScreenItem(ref, "button", text, tappable = true,
         area = listOf(600, ref * 100, 950, ref * 100 + 80))

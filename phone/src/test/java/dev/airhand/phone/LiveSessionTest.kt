@@ -7,6 +7,7 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class LiveSessionTest {
+    @get:org.junit.Rule val announced: org.junit.rules.TestRule = Announcing()
     private val events = mutableListOf<LiveEvent>()
     private val calls = mutableListOf<String>()
     private val listeners = mutableListOf<(Hearing) -> Unit>()
@@ -354,6 +355,27 @@ class LiveSessionTest {
         assertEquals("Done: The note is with Mira.", told(AgentState.FINISH, false))
         assertEquals("Done: The note is with Mira.$BESIDES", told(AgentState.FINISH, true))
         for (state in listOf(AgentState.FAILED, AgentState.UNVERIFIED, AgentState.COMMIT)) assertFalse("$state", BESIDES in told(state, true))
+    }
+
+    /** "Continue" takes up a stopped announcement. Where the owner is asked first there is none, so after a yes the word is one like any other. */
+    @Test fun continueIsKeptForAStoppedStepOnlyWhereStepsAreAnnounced() {
+        val agent = object : VoiceAgent {
+            override val id = VoiceAgents.LIVE_2
+            override fun start(host: VoiceAgentHost) = Unit
+            override fun close() = Unit
+        }
+        val recorder = SessionRecorder(java.io.File("."), object : RecordSeal {
+            override fun seal(plain: ByteArray) = error("No recording")
+            override fun open(sealed: ByteArray) = error("No recording")
+        }, { false }, "test", background = {})
+        for (language in listOf(Languages.english, announcingEnglish())) {
+            Languages.now = language
+            val window = ReadbackWindow()
+            VoiceSession(agent, host, recorder, "planner", { awake }, { true }, {}, {}, readback = window, pace = null, uptime = { 10_000L })
+            // As every final step begins, also one that the owner has said yes to.
+            window.end(checkNotNull(window.begin()))
+            assertEquals(language.announces, window.resume?.guarded == true)
+        }
     }
 
     @Test fun onlyTheAnswerToAPendingQuestionCarriesTheOriginalExchange() {

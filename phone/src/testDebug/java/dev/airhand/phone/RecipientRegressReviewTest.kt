@@ -5,6 +5,7 @@ import org.junit.Test
 
 /** A number correction or item name must never let a wrong person or wrong words through. */
 class RecipientRegressReviewTest {
+    @get:org.junit.Rule val announced: org.junit.rules.TestRule = Announcing()
     private val change = "No, make it seven."
 
     private fun runSend(opening: String, app: String, name: String, body: String, vararg later: String,

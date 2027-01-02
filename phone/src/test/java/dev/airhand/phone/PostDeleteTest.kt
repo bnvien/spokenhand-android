@@ -5,6 +5,7 @@ import org.junit.Test
 
 /** Lab screens from Desk.list and Desk.show. No access to the app's event log. */
 class PostDeleteTest {
+    @get:org.junit.Rule val announced: org.junit.rules.TestRule = Announcing()
     private fun button(ref: Int, text: String) = ScreenItem(ref, "button", text, tappable = true)
     private fun heading(text: String) = ScreenItem(2, "heading", text)
     private fun line(ref: Int, text: String) = ScreenItem(ref, "text", text)
