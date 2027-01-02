@@ -360,6 +360,21 @@ class AskFirstTest {
         }
     }
 
+    /** A memo beside the money makes it no message, neither in the question nor for the model that reads the yes. */
+    @Test fun aPaymentWithAMemoIsNoMessage() {
+        screen = chat("Two bags of clay").let { it.copy(items = it.items + ScreenItem(9, "text", "Total $18.20", area = listOf(0, 300, 900, 380))) }
+        val pay = Decision(Act.Tap(1), "Sending $18.20 to Mira", Effect.COMMIT, recipient = "Mira", message = "Two bags of clay")
+        plan.clear()
+        plan += pay
+        var about = ""
+        val loop = AgentLoop(brain, phone, AccessWindow.agent({ time }) { true }, approval, readAnswer = { held, _, _ -> about = held.about; YES })
+        assertEquals("Sending $18.20 to Mira. It says: “Two bags of clay”. Shall I do it?", loop.start("Pay Mira back for the clay", "run").summary)
+        then(Decision(Act.Finish("It is sent.", ""), "Answering"))
+        loop.spoken("Yes")
+        assertEquals("Sending $18.20 to Mira", about)
+        assertEquals(1, did.size)
+    }
+
     /** The planner gives only the first words of what it pasted. What stands in the field is read. */
     @Test fun aPastedMessageIsReadInFullWhateverTheButtonIsCalled() {
         val whole = "Bring the ladder and the two blue buckets"
