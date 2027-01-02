@@ -2,6 +2,8 @@
 
 <p align="center"><img src="docs/media/title.webp" alt="Moving picture. Give your voice hands. Somebody says: “Text Anna that dinner is at six, set an alarm for five, and put it in my calendar.” One after the other, three phones show how it is done: the message “Dinner is at six” is typed and sent, an alarm for 5:00 PM is set, and Dinner from 6 to 7 PM is put in the calendar."></p>
 
+<p align="center"><a href="#languages"><b>Speaks English and Tiếng Việt.</b></a> More languages to come.</p>
+
 <div align="center">
 
 ## <img src="docs/media/wave-left.svg" width="44" height="28" align="absmiddle" alt=""> What your voice can do now <img src="docs/media/wave-right.svg" width="44" height="28" align="absmiddle" alt="">
@@ -103,6 +105,32 @@ https://github.com/user-attachments/assets/d7660767-d382-4bb2-b17a-361540ba6d5a
 
 </ul></ul>
 
+<a name="languages"></a>
+
+<div align="center">
+
+## <img src="docs/media/wave-left.svg" width="44" height="28" align="absmiddle" alt=""> Speaks your language <img src="docs/media/wave-right.svg" width="44" height="28" align="absmiddle" alt="">
+
+</div>
+
+<p align="center">Choose a language in Setup › Language, then talk, ask and give commands in it. English and Vietnamese work today, and the app is built so that more can follow.</p>
+
+| | Stops the assistant | Ends a call |
+| --- | --- | --- |
+| English | Stop, Cancel | Bye, Goodbye, Hang up |
+| Tiếng Việt | Dừng lại, Dừng, Thôi, Hủy (also Stop, Cancel) | Tạm biệt, Cúp máy, Kết thúc cuộc gọi (also Bye, Goodbye, Hang up) |
+
+| | English | Tiếng Việt |
+| --- | --- | --- |
+| Talk, ask, search the web | yes | yes |
+| Open apps, scroll, settings, maps | yes, the usual commands at once | yes, a little later |
+| Messages, calls, purchases, deleting, posting | announced, then done unless you say “Stop” | prepared, and you make the last tap |
+| Typing by voice in the chat | yes | yes, after a download of 38 MB that your phone asks you about |
+
+One language at a time. Your phone and its apps have to be set to English, and SpokenHand's own pages are in English.
+
+**Want yours next?** [Open an issue](../../issues/new) and tell us which language you speak.
+
 <div align="center">
 
 ## <img src="docs/media/wave-left.svg" width="44" height="28" align="absmiddle" alt=""> Choose your models <img src="docs/media/wave-right.svg" width="44" height="28" align="absmiddle" alt="">
@@ -154,20 +182,6 @@ https://github.com/user-attachments/assets/d7660767-d382-4bb2-b17a-361540ba6d5a
 - The app's own pages are in English. The voice speaks one language at a time, English or Vietnamese so far.
 
 </details>
-
-**Languages.** Choose the assistant's language in Setup › Language. One language at a time. Your phone and its apps have to be set to English, and SpokenHand's own pages are in English.
-
-| | Stops the assistant | Ends a call |
-| --- | --- | --- |
-| English | Stop, Cancel | Bye, Goodbye, Hang up |
-| Tiếng Việt | Dừng lại, Dừng, Thôi, Hủy (also Stop, Cancel) | Tạm biệt, Cúp máy, Kết thúc cuộc gọi (also Bye, Goodbye, Hang up) |
-
-| | English | Tiếng Việt |
-| --- | --- | --- |
-| Talk, ask, search the web | yes | yes |
-| Open apps, scroll, settings, maps | yes, the usual commands at once | yes, a little later |
-| Messages, calls, purchases, deleting, posting | announced, then done unless you say "Stop" | prepared, and you make the last tap |
-| Typing by voice in the chat | yes | yes, after a download of 38 MB that your phone asks you about |
 
 <div align="center">
 
