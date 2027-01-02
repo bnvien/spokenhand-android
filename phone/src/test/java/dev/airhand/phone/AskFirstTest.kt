@@ -305,7 +305,7 @@ class AskFirstTest {
         assertEquals("Each question with its own answer", listOf(false to question, true to "Hả?", false to "Bạn muốn nghe lại không?", true to "Ừ"),
             since(Triple(false, question, 1_200), Triple(true, "Hả?", 4_000), Triple(false, "Bạn muốn nghe lại không?", 5_000), Triple(true, "Ừ", 7_000)))
         for ((why, none) in listOf("Nobody answered" to since(Triple(false, question, 1_200)), "Nothing was asked" to since(Triple(true, "Ừ", 4_000)), "From before it" to since(Triple(true, "Ừ", 900), Triple(false, question, 1_200)),
-            "The voice itself through the microphone" to since(Triple(false, question, 1_200), Triple(true, "gửi nhé", 4_000)))) assertNull(why, none)
+            "The voice itself through the microphone" to since(Triple(false, question, 1_200), Triple(true, "gửi nhé", 4_000)), "And only some of its words" to since(Triple(false, question, 1_200), Triple(true, "cho Lan trễ", 4_000)))) assertNull(why, none)
         assertNotNull("One word can be both", since(Triple(false, "Gửi nhé, được không?", 1_200), Triple(true, "Được", 4_000)))
     }
 
@@ -313,8 +313,8 @@ class AskFirstTest {
     @Test fun thePlannerReadsTheDialogueToo() {
         val loop = asked()
         then(Decision(Act.Finish("Well.", ""), "Answering"))
-        loop.resume("Ừ", said = listOf(false to "Do you want to hear it again?", true to "Ừ"))
-        assertTrue("$seen", """[{"by":"assistant","words":"Do you want to hear it again?"},{"by":"person","words":"Ừ"}]""" in seen.last().result)
+        loop.resume("Ừ", said = listOf(false to "That is $7.50, shall I?Do you want to hear it again?", true to "Ừ"))
+        assertTrue("$seen", """[{"by":"assistant","words":"That is $7.50, shall I?"},{"by":"assistant","words":"Do you want to hear it again?"},{"by":"person","words":"Ừ"}]""" in seen.last().result)
         assertTrue("$did", did.isEmpty())
     }
 

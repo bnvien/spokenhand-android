@@ -129,7 +129,7 @@ class CallLab : BroadcastReceiver() {
         PhoneService.testAnswer = { held, said, _ ->
             val words = said.last().second
             log("answer about ${held.about} whom=${held.whom} turns=${said.size}")
-            if ("Shall I" !in said.lastOrNull { !it.first }?.second.orEmpty()) FinalAnswer.Said.ELSE else when (words.trim().substringBefore(' ').trim('.', ',').lowercase()) { "yes" -> if ("fifteen" in words) FinalAnswer.Said.ELSE else FinalAnswer.Said.YES; "no" -> FinalAnswer.Said.NO; "fine" -> null; else -> FinalAnswer.Said.ELSE }
+            if (said.last { !it.first }.second.substringAfterLast("Shall I", "??").count { it == '?' } > 1) FinalAnswer.Said.ELSE else when (words.trim().substringBefore(' ').trim('.', ',').lowercase()) { "yes" -> if ("fifteen" in words) FinalAnswer.Said.ELSE else FinalAnswer.Said.YES; "no" -> FinalAnswer.Said.NO; "fine" -> null; else -> FinalAnswer.Said.ELSE }
         }
         ChatDesk.testFollowUp = ChatLab.words
         PhoneService.testSearch = ChatLab.pictures
@@ -299,7 +299,7 @@ internal class LabBrain(private val asked: String) : Brain {
             return step(Act.Finish("I can’t do that while the phone is locked. Ask me again after unlocking.", ""), "Answering")
         ChatLab.plan(asked, n, view, history, photo, sight)?.let { return it }
         // The owner was asked about the final step instead, and has answered.
-        if (history.lastOrNull()?.result?.endsWith(AgentLoop.AGREES) == true) sent = false
+        if (history.lastOrNull()?.decision?.act is Act.Ask) sent = false
         val text = if ("fifteen" in goal) "Fifteen minutes late" else "Running late"
         return when (asked.substringBefore(' ').lowercase()) {
             "open" -> if (view.appName == "Clock") step(Act.Finish("Clock is open.", "", announce = true, endCall = Goodbye.mentioned(asked)), "Done") else step(Act.OpenApp("Clock"), "Opening Clock")

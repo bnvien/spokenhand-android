@@ -69,7 +69,7 @@ internal class HeldStep(val step: Decision, private val action: ActionFacts, vie
 internal typealias Dialogue = List<Pair<Boolean, String>>
 
 /** [words] that began at [from] or later, in the order in which they began, up to the owner's last ones. Null when nothing was asked or answered yet, and when
- * the answer is only the voice coming back through the microphone: two words or more that it has just said. */
+ * the answer is only the voice coming back through the microphone: two words or more, all of which it has just said in that order. */
 internal fun dialogue(words: List<LiveVoiceWire.Words>, from: Long): Dialogue? {
     val turns = mutableListOf<Pair<Boolean, String>>()
     for (one in words.filter { it.start >= from }.sortedBy { it.start })
@@ -78,7 +78,8 @@ internal fun dialogue(words: List<LiveVoiceWire.Words>, from: Long): Dialogue? {
     val said = turns.dropLastWhile { !it.first }.map { (owner, text) -> owner to text.trim() }
     val asked = Route.words(said.lastOrNull { !it.first }?.second ?: return null)
     val answer = Route.words(said.last().second)
-    return said.takeUnless { ' ' in answer && " $answer " in " $asked " }
+    val heard = asked.split(' ').iterator()
+    return said.takeUnless { ' ' in answer && answer.split(' ').all { word -> heard.asSequence().any { it == word } } }
 }
 
 /** Whether the owner's answer is a yes, by the decision model ([QuickModel]), in any language. */
@@ -92,8 +93,9 @@ internal object FinalAnswer {
     private fun sure(model: QuickModel) = when (model) { QuickModel.LUNA -> 0.6; QuickModel.GEMINI -> 0.8 }
     private const val NAME = "answer"
 
-    /** [said], as the models read it. */
-    fun lines(said: Dialogue) = said.map { (owner, words) -> linkedMapOf("by" to if (owner) "person" else "assistant", "words" to words) }
+    private val sentence = Regex("""(?<=[.?!])(\s+|(?=\p{Lu}))""")
+    /** [said], as the models read it: each sentence of the voice for itself, so that a second question does not pass for the first one. */
+    fun lines(said: Dialogue) = said.flatMap { (owner, words) -> (if (owner) listOf(words) else words.split(sentence)).map { linkedMapOf("by" to if (owner) "person" else "assistant", "words" to it) } }
 
     fun body(held: HeldStep, said: Dialogue, model: QuickModel) = model.body(linkedMapOf("asked_to" to held.about, "whom_or_what" to held.whom, "said" to lines(said)),
         listOf(QuickModel.Question(NAME, QuickChoice.text("answer"), Said.entries.map { it.name.lowercase() }.associateWith { QuickChoice.text("answer_$it") })))

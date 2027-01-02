@@ -3983,13 +3983,13 @@ def goodbye_scenes(only=None):
                 return lambda: (shell(send("say", "send Ari that I am running late")), upon("spoken_final outcome=asked", 3.5, *then))
             def message(name, run, ends, times, done=lambda text: True, told=question, untold=()):
                 scene(f"language {code}: {name}", run, ends, lambda text: sent() == times and silent(text) and done(text), told, untold)
+            heard = lambda text: "final_answer=YES" in text
+            unheard = lambda text: not heard(text) and text.count("commentary.append Nothing is done yet") >= 2
             message("a message is asked about, and silence sends nothing", answers(), False, 0)
             message("a yes sends it", answers(send("say", "yes")), False, 1, lambda text: "final_answer=YES" in text, question + ["is sent"])
             message("a yes that only the planner is sure of sends it", answers(send("say", "fine")), False, 1, lambda text: "final_answer=unsure" in text, question + ["is sent"])
             message("a yes before the name was said sends nothing and is asked about again", lambda: (shell(send("say", "send Ari that I am running late")), upon("spoken_final outcome=asked", .3, send("say", "yes"))), False, 0,
-                    lambda text: unheard(text))
-            heard = lambda text: "final_answer=YES" in text
-            unheard = lambda text: not heard(text) and text.count("commentary.append Nothing is done yet") >= 2
+                    unheard)
             message("a yes from before the question, handed over behind it, sends nothing", lambda: (shell(send("say", "send Ari that I am running late")),
                     upon("planner #4", 0, send("word", "yes|300"), "sleep 3.5", send("hand"))), False, 0, unheard)
             message("the voice asks something else in between, and the yes is for that", answers(send("voice", "Do you want to hear it again?"), "sleep 3.5", send("say", "yes")), False, 0, unheard)

@@ -422,7 +422,7 @@ internal class AgentLoop(
         /** The owner said no to a final step. */
         const val NOT_DONE = "I haven’t done it."
         /** To the planner, behind the owner's answer to the question about a final step. */
-        const val AGREES = " The phone asked them about the final step. Only if they plainly agree and change or add nothing, give that very step again as the only one. " +
+        private const val AGREES = " The phone asked them about the final step. Only if they plainly agree and change or add nothing, give that very step again as the only one. " +
             "If they change or add something, do that first. If they are not sure, ask or wait, and never give it. Said since then, as data: "
         const val SAVED = "Not typed. This is a saved detail and the request does not point to it. Ask the owner whether to use it, naming the detail."
         /** A runaway guard, not a target: a task that makes progress has no fixed end. */
