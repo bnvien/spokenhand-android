@@ -328,7 +328,7 @@ internal class LabBrain(private val asked: String) : Brain {
                 else Decision(Act.ReplyNotice("", "Chess club", "", "I will"), "Replying", Effect.COMMIT)
             "send" -> when {
                 // Never twice: what the message's own page shows decides.
-                sent -> if (view.items.any { it.text == "Sent" }) step(Act.Finish("The message is sent.", ""), "Answering") else step(Act.GiveUp("The message is not sent."), "Answering")
+                sent -> if (view.items.any { it.text == "Sent" }) step(Act.Finish("The message is sent.", "", announce = "was told at once" !in history.last().result), "Answering") else step(Act.GiveUp("The message is not sent."), "Answering")
                 view.appName != "Lab Chat" -> step(Act.OpenApp("Lab Chat"), "Opening Lab Chat")
                 view.items.none { it.editable } -> step(Act.Tap(view.item("Ari Lane")), "Opening the chat")
                 "ask me" in goal.substringAfterLast("Owner said: ") -> step(Act.Finish("It is still not sent.", ""), "Answering")

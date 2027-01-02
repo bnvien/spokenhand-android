@@ -3984,19 +3984,22 @@ def goodbye_scenes(only=None):
             def message(name, run, ends, times, done=lambda text: True, told=question, untold=()):
                 scene(f"language {code}: {name}", run, ends, lambda text: sent() == times and silent(text) and done(text), told, untold)
             heard = lambda text: "final_answer=YES" in text
-            # They heard name and message in the question, so the result is told in two words.
-            sent_once = ["is sent", "say only that it is done"]
+            # Once it is done they hear only that, and the planner's ending has nothing to add.
+            sent_once, twice = ["What they said yes to is done"], ["is sent"]
+            at_once = lambda text: 0 < text.find("Live step confirmed") < text.rfind("planner #")
             unheard = lambda text: not heard(text) and text.count("commentary.append Nothing is done yet") >= 2
             message("a message is asked about, and silence sends nothing", answers(), False, 0)
-            message("a yes sends it", answers(send("say", "yes")), False, 1, lambda text: "final_answer=YES" in text, question + sent_once)
-            message("a yes that only the planner is sure of sends it", answers(send("say", "fine")), False, 1, lambda text: "final_answer=unsure" in text, question + sent_once)
+            message("a yes sends it", answers(send("say", "yes")), False, 1, lambda text: "final_answer=YES" in text and at_once(text), question + sent_once, twice)
+            message("a yes that only the planner is sure of sends it", answers(send("say", "fine")), False, 1, lambda text: "final_answer=unsure" in text and at_once(text), question + sent_once, twice)
             message("a yes before the name was said sends nothing and is asked about again", lambda: (shell(send("say", "send Ari that I am running late")), upon("spoken_final outcome=asked", .3, send("say", "yes"))), False, 0,
                     unheard)
             message("a yes from before the question, handed over behind it, sends nothing", lambda: (shell(send("say", "send Ari that I am running late")),
                     upon("planner #4", 0, send("word", "yes|300"), "sleep 3.5", send("hand"))), False, 0, unheard)
-            message("the voice asks something else in between, and the yes is for that", answers(send("voice", "Do you want to hear it again?"), "sleep 3.5", send("say", "yes")), False, 0, unheard)
+            # Counted from when the question is heard: one that is swallowed is asked again, and a yes behind that is for the message.
+            message("the voice asks something else in between, and the yes is for that", lambda: (shell(send("say", "send Ari that I am running late")), upon("Live reply start reason=outcome", 3.5,
+                    send("voice", "Do you want to hear it again?"), "sleep 3.5", send("say", "yes"))), False, 0, unheard)
             message("a yes once the name was said, while the sentence goes on", lambda: (shell(send("say", "send Ari that I am running late")), upon("planner #4", 0, send("slow", "6")),
-                    upon("spoken_final outcome=asked", 4.8, send("say", "yes"))), False, 1, lambda text: heard(text) and "Live audio drain" not in text[text.rfind("outcome=asked"):text.find("final_answer")])
+                    upon("spoken_final outcome=asked", 4.8, send("say", "yes"))), False, 1, lambda text: heard(text) and "Live audio drain" not in text[text.rfind("Live reply start reason=outcome", 0, text.find("final_answer")):text.find("final_answer")])
             reader = f"{APP}/dev.airhand.phone.NoticeReader"
             replies = lambda: shell(f"run-as {lab_app} cat files/notice-replies.txt")
             def club():
@@ -4006,9 +4009,9 @@ def goodbye_scenes(only=None):
             scene(f"language {code}: a reply to a group asks with the group's name, and a yes sends it", club, False, lambda text: heard(text) and replies().strip().endswith("I will") and "announcement_start" not in text,
                   ["Shall I send this to the group Chess club: “I will”?"])
             shell(send("notices", "off") + f"; cmd notification disallow_listener {reader}")
-            message("a no sends nothing", answers(send("say", "no")), False, 0, lambda text: "final_answer=NO" in text, question + ["haven’t done it"], ["say only that it is done"])
+            message("a no sends nothing", answers(send("say", "no")), False, 0, lambda text: "final_answer=NO" in text, question + ["haven’t done it"], sent_once)
             message("a change is asked about again, and then a yes", lambda: (answers(send("say", "yes but fifteen minutes"))(), upon("Fifteen minutes late", 3.5, send("say", "yes"))), False, 1,
-                    told=question + ["Shall I send this to Ari Lane: “Fifteen minutes late”?", *sent_once])
+                    at_once, question + ["Shall I send this to Ari Lane: “Fifteen minutes late”?", *sent_once], twice)
             message("a question back sends nothing", answers(send("say", "what will you ask me")), False, 0)
             for word in (halt, "Stop"):
                 message(f"{word} ends the question, and a yes behind it finds nothing", answers(send("word", f"{word}.|500"), "sleep 3", send("word", "yes|300")), False, 0)

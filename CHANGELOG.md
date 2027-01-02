@@ -4,7 +4,7 @@ Newest first.
 
 ## Unreleased
 
-- In Vietnamese, one confirmation after your yes. SpokenHand no longer says that it is about to send, and no longer repeats the name and the message afterwards. Once it is done you hear only that, such as "Đã gửi rồi." After a plain no you hear once that nothing was sent. If something goes wrong or you change something, it tells you in full, as before.
+- In Vietnamese, one short confirmation after your yes, and sooner. As soon as SpokenHand has sent the message, placed the call or the order or deleted something, you hear only that, such as "Đã gửi rồi.", about three seconds earlier than before. It no longer says first that it is about to do it, and no longer repeats the name and the message. If the app then reports a problem, or there is more to tell, you hear that too. After a plain no you hear once that nothing was done. In English nothing changes.
 
 ## 4.31.0 — January 1, 2027
 

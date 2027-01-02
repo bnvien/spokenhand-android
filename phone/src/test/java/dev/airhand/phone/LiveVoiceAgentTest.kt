@@ -1041,7 +1041,11 @@ internal class LiveVoiceAgentTest : VoiceAudio, PlaybackPosition, VoiceAgentHost
             agent.step(TaskStep.Confirmed)
             assertEquals("At once", 1, confirmations())
             val over = { done(VoiceOutcome("Done: It is with Mira.", quiet = true)) }
-            if (end == "before") { playUntil(8_000); over() }
+            if (end == "before") {
+                playUntil(8_000)
+                over()
+                assertFalse("Anything else now would drop it", silent().any { "completed silently" in it["content"] as String })
+            }
             playUntil(8_500)
             live(300, 7)
             if (end == "within") over()
