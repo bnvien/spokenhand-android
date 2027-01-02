@@ -223,7 +223,7 @@ internal object Notices {
     /** Two groups can share a heading, so without the app's own shortcut each notification of one stands for itself. */
     fun identity(raw: Raw) = Identity(raw.app, raw.shortcut.ifEmpty { conversation(raw) + if (group(raw)) "\n" + raw.key else "" })
 
-    /** Why a reply announced for [wanted] must not go through the notification as it is [now], or null: a group is no one person, nor the other way round. */
+    /** Why a reply agreed to for [wanted] must not go through the notification as it is [now], or null: a group is no one person, nor the other way round. */
     fun refusal(now: Raw?, wanted: Notice): Sent? = if (now == null) Sent.GONE else if (group(now) != wanted.group) Sent.CHANGED else null
 
     /** The readable form of one notification, or null when it is chrome. Possible codes are hidden. */

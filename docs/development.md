@@ -68,8 +68,8 @@ Scripts with `--paid` spend real money; without it they only show what they woul
 
 ## Known problems
 
-- **A spoken warning can be wrong.** SpokenHand can mistake “I’m not calling” or “I’m not paying” for a warning that it will. It can also name the wrong recipient.
-- **A spoken “Stop” can be missed.** It can sound like an echo of the warning, or reach the app late, split into pieces or with punctuation. To cancel, tap the floating icon.
+- **The question before a final step can be wrong.** It can name the wrong recipient or leave something out. A bare “yes” to somebody else in the room, right after the question, cannot be told from an answer.
+- **A spoken “Stop” can be missed.** It can reach the app late, or inside a longer sentence, which the voice model then has to understand. To cancel, tap the floating icon.
 - **A readable log copy can stay longer than expected.** If you change the period in the same second a copy is made, it can take the new expiry. A one-day copy could stay for 30 days.
 - **A file name can still reach the planner after a failed send.** Even if you remove the attachment, its name can appear in an unrelated request until you restart SpokenHand.
 

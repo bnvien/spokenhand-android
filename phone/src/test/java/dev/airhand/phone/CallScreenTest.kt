@@ -64,7 +64,7 @@ class CallScreenTest {
         val ways = listOf<(ScreenView) -> Done>({ hands.perform(Act.Tap(1), it) }, { hands.perform(Act.Home, it, true) },
             { hands.performOpenOnly(Act.OpenApp("Clock"), it) }, 
             { hands.performPersonalType(type, it) { true } }, { hands.performRoutine(Act.Tap(1), it) },
-            { hands.performFinal(Act.Tap(1), it, AnnouncedAction(AgentGate.Kind.SEND)) { true } },
+            { hands.performFinal(Act.Tap(1), it, FinalAction()) { true } },
             { hands.perform(Act.Control(SystemControl.entries.first(), "10"), it) }, { hands.perform(Act.ReadNotices("", "", 0), it) },
             { hands.perform(Act.Request("android.intent.action.CALL", "tel:1", "", "", emptyList(), false), it) }, { hands.perform(Act.Lock, it) })
         usable = false
@@ -89,7 +89,7 @@ class CallScreenTest {
             override fun apps() = emptyList<String>()
             override fun observe() = page
             override fun perform(act: Act, view: ScreenView) = Done.Changed(view)
-            override fun performFinal(act: Act, view: ScreenView, announcement: AnnouncedAction?, current: () -> Boolean): Done {
+            override fun performFinal(act: Act, view: ScreenView, target: FinalAction?, current: () -> Boolean): Done {
                 usable = false
                 allowed = current()
                 return Done.Refused("", untouched = true)

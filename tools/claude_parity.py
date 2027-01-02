@@ -68,7 +68,7 @@ def standing(rules, way=WAY, every=None, early=None):
     menu = "".join(f"\n{rules['skills'][key]}" for key in ("rules", way)) + "".join(
         f"\n- {name}{' (rules below)' if way == 'mixed' and name in early else ''}: {needed}" for name, needed, _ in every
         if listed(name) or way == "ahead" or way == "mixed" and name in early)
-    return [rules["instructions"] + menu] + [told(name, text) for name, _, text in first]
+    return [rules["instructions"] + menu + rules["behind"]] + [told(name, text) for name, _, text in first]
 
 
 def question(planner, words, picture=None, way=WAY):

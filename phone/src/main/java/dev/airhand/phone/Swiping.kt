@@ -23,7 +23,7 @@ internal object Swiping {
         return listOf(at(act.from.x, width), at(act.from.y, height), at(act.to.x, width), at(act.to.y, height))
     }
 
-    /** Why [act] is not made on [view], or null. Asked before any warning too, so nothing is announced that will not happen. A page
+    /** Why [act] is not made on [view], or null. Checked before any question too, so nothing is asked that will not happen. A page
      * that Android gives no picture of stays as closed to it as to a touch by position, which needs the picture. */
     fun refusal(view: ScreenView, act: Act.Swipe, final: Boolean): String? = when {
         view.secret || view.unreadable || view.items.any { it.secret } || view.imageBlock == PictureBlock.PRIVATE ||

@@ -55,7 +55,7 @@ class PlannerPrivacyTest {
             approval.input(words, false, false)
             approval.personal = supplied
             context = AgentContext(words, cloud, approval, book, supplied, memory.thread, scripted)
-            assertTrue(context.bind(null))
+            assertTrue(context.bind())
             val capture = checkNotNull(recorder.begin(emptyMap(), words, context.privateRequest))
             val planner = RecordingBrain(context.planner(memory.actions, recorder, capture), capture)
             val web = context.web { _, _ -> error("Unexpected picture search") }
@@ -103,6 +103,27 @@ class PlannerPrivacyTest {
         assertEquals(1, recorder.ids().size)
     }
 
+    /** What the owner answers to a question goes to another company's small model only as long as nothing private is in the request. */
+    @Test fun onceARequestIsPrivateOnlyThePlannerReadsTheAnswer() {
+        save()
+        val trial = Trial()
+        trial.view = ScreenView(UiFrame.MESSAGES, "Messages", listOf(ScreenItem(1, "row", contact.name, tappable = true)))
+        val held = HeldStep(Decision(Act.Tap(1), "Sending", Effect.COMMIT), ActionFacts("Messages", AgentGate.Kind.SEND, "Send", listOf(contact.name), emptyList(), emptyList()), trial.view, "", "")
+        var read = 0
+        lateinit var reader: (HeldStep, Dialogue, AccessWindow) -> FinalAnswer.Said?
+        fun answer() = reader(held, listOf(false to "Shall I?", true to "Yes"), AccessWindow.agent({ 0L }) { true })
+        trial.start("Text my mom about tomorrow") {
+            reader = trial.context.readAnswer { _, _, _ -> read++; FinalAnswer.Said.YES }
+            if (it == 1) {
+                assertEquals(FinalAnswer.Said.YES, answer())
+                Decision(Act.Tap(1), "Opening chat", cite = Cite("f1", true))
+            } else Decision(Act.GiveUp("Chat unavailable"), "Stopping")
+        }
+        assertTrue(trial.context.privateRequest)
+        assertNull("It became private after it began", answer())
+        assertEquals(1, read)
+    }
+
     @Test fun privateVoiceTurnAndLateReplyLeaveOnlyTimingAndTheNextPublicRun() {
         save()
         val mirror = mutableMapOf<String, String>()
@@ -132,7 +153,6 @@ class PlannerPrivacyTest {
             var turn = ""
             override fun advance(turn: Long, run: String) { this.turn = run }
             override fun begin(words: String): Boolean {
-                session.privateRun(turn, "isolated")
                 if (words == personal) {
                     trial.view = ScreenView(UiFrame.MESSAGES, "Messages",
                         listOf(ScreenItem(1, "row", contact.name, tappable = true)))
@@ -168,7 +188,6 @@ class PlannerPrivacyTest {
             session.ownerTask(question, question, {}) {}
             session.result(AgentResult(AgentState.FINISH, result, 1, "public", FeedbackKind.AGENT_VISIBLE, 70))
             session.said(result, true)
-            session.overlapping(contact.name, true)
             session.said(reply, true)
             session.used(2.0, 3.0, 100, 50)
         } finally { session.stop() }
@@ -232,7 +251,7 @@ class PlannerPrivacyTest {
             else Decision(Act.GiveUp("Declined"), "Stopping")
         }
         assertTrue(trial.reviews.isEmpty())
-        assertEquals(SpokenFinal.FAILED, result.summary)
+        assertEquals(FinalGate.FAILED, result.summary)
         assertNull(trial.approval.personal?.cited) // A planner id alone cannot establish a verified chat.
         assertTrue(trial.context.privateRequest)
         assertTrue(recorder.ids().isEmpty())

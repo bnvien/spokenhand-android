@@ -273,40 +273,36 @@ class DirectRequestTest {
     private class Phone(val screen: ScreenView, val stop: Boolean = false, speaks: Boolean = true,
                         val contact: String? = "Sam Carter", val answer: Done? = null, val refusal: String? = null) : Hands {
         val events = mutableListOf<String>()
-        override val spokenFinal = if (!speaks) null else inertSpeech { words, ticket ->
-            events += "warning: $words"
-            if (stop) ticket.interrupted = true
-        }
+        override val finalGate = if (!speaks) null else readyGate { if (stop) it.interrupted = true }
         override fun contactName(number: String) = contact.also { events += "lookup $number" }
         override fun requestRefusal(request: Act.Request) = refusal
         override fun apps() = listOf("Phone")
         override fun observe() = screen
         /** The phone reads the screen once more before it hands the request to Android. */
-        var beforeDispatch: ((ReadbackWindow) -> Unit)? = null
+        var beforeDispatch: ((FinalGate) -> Unit)? = null
         private var current = { true }
         override fun owner(words: String, current: () -> Boolean) { this.current = current }
         override fun perform(act: Act, view: ScreenView): Done {
-            beforeDispatch?.invoke(checkNotNull(spokenFinal).window)
+            beforeDispatch?.invoke(checkNotNull(finalGate))
             if (!current()) return Done.Refused(DirectRequest.refused(DirectRequest.Refusal.STOPPED), untouched = true)
             events += if (act is Act.Request) "request " + act.action.substringAfterLast('.') + " " + act.uri else "tap"
             return answer ?: Done.Changed(screen.copy(app = "com.example.dialer", appName = "Phone", items = emptyList()))
         }
     }
 
-    private fun run(phone: Phone, step: Decision, words: String = "Call Sam Carter"): Done =
-        AgentExecutor(phone, permit).forRun("run", null).execute(words, phone.screen, phone.apps(), step, listOf(words))
+    /** They are asked, and say yes. */
+    private fun run(phone: Phone, step: Decision, words: String = "Call Sam Carter", executor: AgentExecutor = AgentExecutor(phone, permit).inACall()): Done =
+        executor.withAYes(phone.screen, step, listOf(words), phone.apps(), between = { phone.events += "question: " + it.question })
 
     private val direct = Decision(act(call, "tel:5550142", screen = true), "Calling Sam Carter", Effect.COMMIT)
 
-    @Test fun aPauseAndExtensionDoNotChangeTheAnnouncedPhoneNumber() {
+    @Test fun aPauseAndExtensionDoNotChangeTheNumberThatIsAskedAbout() {
         val phone = Phone(home, contact = null)
         val step = parse(request(call, "tel:2025550142,7890"))
         assertEquals(Effect.COMMIT, step.effect)
         assertNull(DirectRequest.refusal(step.act as Act.Request, "example.home"))
-        val result = AgentExecutor(phone, permit).forRun("run", null)
-            .execute("Call the office", home, phone.apps(), step, listOf("Call the office"))
-        assertTrue("${phone.events}", result is Done.Refused ||
-            phone.events.any { it.startsWith("warning:") && it.contains("0 1 4 2") })
+        run(phone, step, "Call the office")
+        assertTrue("${phone.events}", phone.events.any { it == "question: Shall I call 2025550142?" })
     }
 
     @Test fun encodingTheSpacesDoesNotHideACardInALink() {
@@ -325,24 +321,39 @@ class DirectRequestTest {
             assertNull(uri, DirectRequest.refusal(parse(request(uri = uri)).act as Act.Request, "example.home"))
     }
 
-    @Test fun aDirectCallIsAnnouncedWithTheContactsNameThenPlaced() {
+    @Test fun aDirectCallIsAskedAboutWithTheContactsNameThenPlaced() {
         with(Phone(home)) {
             val done = run(this, direct)
             assertTrue("$done $events", done is Done.Changed)
-            assertEquals(listOf("lookup 5550142", "warning: Calling Sam Carter.", "request CALL tel:5550142"), events)
+            assertEquals(listOf("lookup 5550142", "question: Shall I call Sam Carter?", "lookup 5550142", "request CALL tel:5550142"), events)
         }
-        // No contact for the number: the number is announced, never the planner's words or the screen's number.
+        // No contact for the number: the number is named, never the planner's words or the screen's number.
         with(Phone(home, contact = null)) {
             run(this, direct.copy(note = "Calling Mom", recipient = "Mom"))
-            assertEquals("warning: Calling the number ending in 0 1 4 2.", events[1])
+            assertEquals("question: Shall I call 5550142?", events[1])
         }
     }
 
-    @Test fun stopDuringTheWarningCancelsADirectCall() {
+    @Test fun aStopBehindTheYesCancelsADirectCall() {
         with(Phone(home, stop = true)) {
             val done = run(this, direct)
             assertTrue("$done", done is Done.Refused && done.untouched)
-            assertEquals(listOf("lookup 5550142", "warning: Calling Sam Carter."), events)
+            assertEquals(listOf("lookup 5550142", "question: Shall I call Sam Carter?", "lookup 5550142"), events)
+        }
+    }
+
+    /** One yes is one call, to the number they were asked about. */
+    @Test fun aYesPlacesTheCallOnceAndAStopAtTheLastMomentNone() {
+        for (stop in listOf(null, { it: FinalGate -> it.interrupt() }, { it: FinalGate -> it.voiceStop() })) with(Phone(home)) {
+            beforeDispatch = stop
+            val executor = AgentExecutor(this, permit).inACall()
+            val done = executor.withAYes(screen, direct, listOf("Call Sam Carter"), between = { assertEquals("Shall I call Sam Carter?", it.question); assertTrue(events.none { it.startsWith("request") }) })
+            assertEquals(stop == null, done is Done.Changed)
+            assertEquals("$events", if (stop == null) 1 else 0, events.count { it.startsWith("request") })
+            assertFalse("The planner does not go on by tapping", executor.phoneRefused)
+            val again = executor.execute("Call Sam Carter", screen, apps(), direct, listOf("Call Sam Carter"))
+            assertTrue("$again", again is Done.Refused && again.untouched)
+            assertEquals("The yes is used up", if (stop == null) 1 else 0, events.count { it.startsWith("request") })
         }
     }
 
@@ -350,8 +361,8 @@ class DirectRequestTest {
     @Test fun aStopInTheLastMomentStillHoldsBackADirectCall() {
         with(Phone(home)) {
             beforeDispatch = { it.interrupt() }
-            val executor = AgentExecutor(this, permit).forRun("run", null)
-            val done = executor.execute("Call Sam Carter", screen, apps(), direct, listOf("Call Sam Carter"))
+            val executor = AgentExecutor(this, permit).inACall()
+            val done = run(this, direct, executor = executor)
             assertTrue("$done", done is Done.Refused && done.untouched)
             assertTrue(events.toString(), events.none { it.startsWith("request") })
             assertFalse("the planner must not go on by tapping", executor.phoneRefused)
@@ -366,7 +377,7 @@ class DirectRequestTest {
         }
     }
 
-    @Test fun aCallWithoutANumberIsRefusedBeforeAnyWarning() {
+    @Test fun aCallWithoutANumberIsRefusedBeforeAnyQuestion() {
         with(Phone(home)) {
             val done = run(this, direct.copy(act = act(call, "tel:")))
             assertEquals(Done.Refused(AgentExecutor.NO_NUMBER, untouched = true), done)
@@ -382,7 +393,7 @@ class DirectRequestTest {
         }
     }
 
-    @Test fun withoutTheCallGrantNothingIsAnnouncedAndThePlannerHearsWhy() {
+    @Test fun withoutTheCallGrantNothingIsAskedAndThePlannerHearsWhy() {
         val why = DirectRequest.refused(DirectRequest.Refusal.CALL_PERMISSION)
         with(Phone(home, refusal = why)) {
             assertEquals(Done.Refused(why, untouched = true), run(this, direct))
@@ -395,9 +406,9 @@ class DirectRequestTest {
         val step = AgentWire.parse(step(request(call, "tel:5550142", screen = false), "NONE", "Calling Sam"))
         with(Phone(home)) {
             run(this, step)
-            assertEquals("warning: Calling Sam Carter.", events[1])
+            assertEquals("question: Shall I call Sam Carter?", events[1])
         }
-        // A prefilled dial pad is ordinary: no warning, the request goes out.
+        // A prefilled dial pad is ordinary: no question, the request goes out.
         with(Phone(home)) {
             val done = run(this, AgentWire.parse(step(request("android.intent.action.DIAL", "tel:5550142"))))
             assertTrue(done is Done.Changed)
@@ -405,10 +416,10 @@ class DirectRequestTest {
         }
     }
 
-    @Test fun anyOtherFinalRequestIsAnnouncedInThePlannersWords() {
+    @Test fun anyOtherFinalRequestIsAskedAboutInThePlannersWords() {
         with(Phone(home)) {
             run(this, Decision(act(view, "https://shop.example/buy?item=7"), "Buying the blue mug for 12 credits from Lab Shop", Effect.COMMIT))
-            assertEquals(listOf("warning: Buying the blue mug for 12 credits from Lab Shop.", "request VIEW https://shop.example/buy?item=7"), events)
+            assertEquals(listOf("question: Buying the blue mug for 12 credits from Lab Shop. Shall I do it?", "request VIEW https://shop.example/buy?item=7"), events)
         }
     }
 
@@ -456,14 +467,8 @@ class DirectRequestTest {
         lateinit var loop: AgentLoop
         var speech = 0L
         var lit = true
-        val window = ReadbackWindow()
-        var now = 0L
         val hands = object : Hands {
-            override val spokenFinal = SpokenFinal(window, { now }, { now += it }, { true }, { words, _, _ ->
-                events += words
-                if (stop) window.interrupt()
-                true
-            })
+            override val finalGate = readyGate { if (stop) it.interrupted = true }
             override fun contactName(number: String): String? {
                 if (correction) check(loop.update("Never mind"))
                 if (speaking) speech++
@@ -481,7 +486,7 @@ class DirectRequestTest {
                     Done.Unchanged(view, report, contact = match)
                 }
                 is Act.Request -> {
-                    events += "${act.uri} at $now"
+                    events += act.uri
                     Done.Changed(view.copy(app = "com.example.dialer"))
                 }
                 else -> error("Unexpected $act")
@@ -495,7 +500,7 @@ class DirectRequestTest {
                     events += "plan"
                     return if (lookupOnly) answer(findAnna) else answer(findAnna, callContact)
                 }
-                if (history.lastOrNull()?.decision?.act is Act.Request) assertEquals(report, history.first().result)
+                if (history.lastOrNull()?.decision?.act is Act.Request) assertEquals(report, history.first().result.substringBefore("\n"))
                 events += when (history.lastOrNull()?.result) {
                     report -> "matches"
                     "$report No call was started. Call by number or ask." -> "call skipped"
@@ -504,13 +509,13 @@ class DirectRequestTest {
                 return Decision(Act.Ask("Which number?"), "Asking")
             }
         }
-        loop = AgentLoop(brain, CallHands(hands) { lit }, AccessWindow.agent({ 0L }) { true }, speechStarts = { speech })
-        loop.start("Call Anna", "test")
+        loop = AgentLoop(brain, CallHands(hands) { lit }, AccessWindow.agent({ 0L }) { true }, LiveApproval().apply { voiceExchange = ReviewExchange() }, speechStarts = { speech }, readAnswer = YES_TO_ALL)
+        loop.withYeses("Call Anna") { events += it }
         return events
     }
 
-    @Test fun theSavedNameIsAnnouncedAndOneNumberIsCalledAfterTheStopWindow() {
-        val expected = listOf("plan", "lookup", "Calling Anna Vale.", "tel:5550142 at 1500", "replan")
+    @Test fun theSavedNameIsAskedAboutAndOneNumberIsCalledAfterTheYes() {
+        val expected = listOf("plan", "lookup", "Shall I call Anna Vale?", "tel:5550142", "replan")
         assertEquals(expected, contactPlan())
         assertEquals(expected, contactPlan(numbers = listOf("555-0142", "555 0142")))
     }
@@ -542,11 +547,11 @@ class DirectRequestTest {
         assertEquals(listOf("plan", "lookup", "matches"), contactPlan(speaking = true))
     }
 
-    @Test fun stopDuringTheContactAnnouncementCancelsTheCall() {
-        assertEquals(listOf("plan", "lookup", "Calling Anna Vale."), contactPlan(stop = true))
+    @Test fun aStopBehindTheYesCancelsTheCallToAContact() {
+        assertEquals(listOf("plan", "lookup", "Shall I call Anna Vale?"), contactPlan(stop = true))
     }
 
-    @Test fun aLockOrPhoneRefusalStillBlocksTheCallBeforeTheWarning() {
+    @Test fun aLockOrPhoneRefusalStillBlocksTheCallBeforeTheQuestion() {
         assertEquals(listOf("plan", "lookup", "replan"), contactPlan(locked = true))
         assertEquals(listOf("plan", "lookup", "replan"), contactPlan(refusal = "A call is in progress."))
     }
@@ -556,7 +561,7 @@ class DirectRequestTest {
         val events = mutableListOf<String>()
         val results = mutableListOf<String>()
         val hands = object : Hands {
-            override val spokenFinal = inertSpeech { words, _ -> events += "warning: $words" }
+            override val finalGate = readyGate()
             override fun contactName(number: String) = saved
             override fun apps() = listOf("Phone")
             override fun observe() = home
@@ -578,7 +583,7 @@ class DirectRequestTest {
                 }
             }
         }
-        AgentLoop(brain, hands, AccessWindow.agent({ 0L }, { true })).start("Call Sam Carter", "test")
+        AgentLoop(brain, hands, AccessWindow.agent({ 0L }, { true }), LiveApproval().apply { voiceExchange = ReviewExchange() }, readAnswer = YES_TO_ALL).withYeses("Call Sam Carter") { events += "question: $it" }
         return events to results
     }
 
@@ -595,12 +600,12 @@ class DirectRequestTest {
 
     @Test fun aDirectCallAfterALookupNamesThePersonThePhoneFindsForThatNumber() {
         val (events, _) = lookUpThenCall("Sam Carter")
-        assertEquals(listOf("warning: Calling Sam Carter.", "request CALL"), events)
+        assertEquals(listOf("question: Shall I call Sam Carter?", "request CALL"), events)
     }
 
     @Test fun aDirectCallToANumberNoContactHoldsNamesTheNumberNotThePlannersName() {
         val (events, _) = lookUpThenCall(null, "tel:202-555-0177")
-        assertEquals(listOf("warning: Calling the number ending in 0 1 7 7.", "request CALL"), events)
+        assertEquals(listOf("question: Shall I call 2025550177?", "request CALL"), events)
     }
 
     // ---- Fallback after a failed request, and the result wording
@@ -668,12 +673,12 @@ class DirectRequestTest {
         assertNull(DirectRequest.refusal(act(call, "tel:+1 (555) 014-2", screen = true), "dev.airhand.phone"))
     }
 
-    @Test fun aRefusedDirectCallLeavesThePlannerToTapAndAnnouncesNothing() {
+    @Test fun aRefusedDirectCallLeavesThePlannerToTapAndAsksNothing() {
         val screen = ScreenView("com.example.dialer", "Phone", listOf(ScreenItem(4, "button", "Call", tappable = true, area = listOf(100, 700, 300, 800))))
         val events = mutableListOf<String>()
         val why = DirectRequest.refused(DirectRequest.Refusal.NO_APP)
         val hands = object : Hands {
-            override val spokenFinal = inertSpeech { words, _ -> events += "warning: $words" }
+            override val finalGate = readyGate()
             override fun requestRefusal(request: Act.Request) = why
             override fun apps() = listOf("Phone")
             override fun observe() = screen
@@ -694,7 +699,7 @@ class DirectRequestTest {
         }
         val result = AgentLoop(brain, hands, AccessWindow.agent({ 0L }, { true })).start("Call Sam Carter", "test")
         assertEquals(result.summary, AgentState.FINISH, result.state)
-        // Nothing announced, the request never performed; the planner went on to tap.
+        // Nothing asked, the request never performed; the planner went on to tap.
         assertEquals(listOf("Tap(ref=4, d"), events)
         assertTrue(results.first(), results.first().startsWith("Not done. $why"))
     }
@@ -702,7 +707,7 @@ class DirectRequestTest {
     @Test fun theSameRefusedRequestAgainStillEndsTheRun() {
         val screen = ScreenView("com.example.dialer", "Phone", emptyList())
         val hands = object : Hands {
-            override val spokenFinal = inertSpeech { _, _ -> }
+            override val finalGate = readyGate()
             override fun requestRefusal(request: Act.Request) = DirectRequest.refused(DirectRequest.Refusal.NO_APP)
             override fun apps() = listOf("Phone")
             override fun observe() = screen
@@ -722,16 +727,16 @@ class DirectRequestTest {
         assertEquals(2, calls)
     }
 
-    @Test fun androidRefusingToStartAWarnedCallIsAlsoThePlannersToWorkAround() {
+    @Test fun androidRefusingToStartACallTheyAgreedToIsAlsoThePlannersToWorkAround() {
         val phone = Phone(home, answer = Done.Refused(DirectRequest.refused(DirectRequest.Refusal.NO_APP), untouched = true))
-        val executor = AgentExecutor(phone, permit).forRun("run", null)
-        val done = executor.execute("Call Sam Carter", phone.screen, phone.apps(), direct, listOf("Call Sam Carter"))
+        val executor = AgentExecutor(phone, permit).inACall()
+        val done = run(phone, direct, executor = executor)
         assertTrue("$done", done is Done.Refused && done.untouched)
         assertTrue(executor.phoneRefused)
         // A Stop is the owner's: never something to work around.
         val stopped = Phone(home, stop = true)
-        val guard = AgentExecutor(stopped, permit).forRun("run", null)
-        guard.execute("Call Sam Carter", stopped.screen, stopped.apps(), direct, listOf("Call Sam Carter"))
+        val guard = AgentExecutor(stopped, permit).inACall()
+        run(stopped, direct, executor = guard)
         assertFalse(guard.phoneRefused)
     }
 

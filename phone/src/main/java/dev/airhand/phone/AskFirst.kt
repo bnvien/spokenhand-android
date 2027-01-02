@@ -1,7 +1,7 @@
 package dev.airhand.phone
 
 /**
- * A final step that waits for the owner's yes, in a language in which the phone can't announce one ([Language.announces]). The phone alone
+ * A final step that waits for the owner's yes. The phone alone
  * holds it, for one question and one answer. What the planner or the voice says of the owner's wish never lets it go: that takes their own
  * words after the question, read by [FinalAnswer] or, if that is not sure, by the planner ([AgentLoop]).
  */
@@ -9,8 +9,13 @@ internal class HeldStep(val step: Decision, private val action: ActionFacts, vie
                         /** Whom or what it is for. */ val whom: String) {
     private val app = view.app
     private val window = view.window
-    private val control = AnnouncedAction.control(view, step.act)
-    private val mark = control?.let { AnnouncedAction.mark(view, it) }
+    private val control = FinalAction.control(view, step.act)
+    /** A swipe, also of one row, a drag or a spot inside a control has no button that could be found again, so the whole page has to be the one
+     * they were asked on. */
+    private val page = view.takeIf { step.act is Act.Swipe || step.act is Act.DragDrop || step.act is Act.Scroll || step.act is Act.TapAt && control != null }
+    /** Whether the step can be found again on a later look. Not a spot in a picture: there the last tap stays the owner's. */
+    val lasting get() = control != null || page != null
+    private val mark = control?.let { FinalAction.mark(view, it) }
 
     /** Who is online is no part of what was asked. */
     private fun ActionFacts.settled() = copy(recipientDetails = recipientDetails.filterNot(AgentGate::presence))
@@ -19,13 +24,14 @@ internal class HeldStep(val step: Decision, private val action: ActionFacts, vie
 
     /** Whether [other], which the planner gave on [view], is this very step alone. */
     fun named(other: Decision, view: ScreenView, apps: List<String>) = other.following.isEmpty() && other.effect == Effect.COMMIT &&
-        on(view, apps)?.let { it.act == other.act || control != null && AnnouncedAction.control(view, it.act) == AnnouncedAction.control(view, other.act) } == true
+        on(view, apps)?.let { it.act == other.act || control != null && FinalAction.control(view, it.act) == FinalAction.control(view, other.act) } == true
 
-    /** The step on a fresh look at the page: its one control ([AnnouncedAction.mark]) with the same facts. Null when anything of it has changed. */
+    /** The step on a fresh look at the page: its one control ([FinalAction.mark]) with the same facts. Null when anything of it has changed. */
     fun on(view: ScreenView, apps: List<String>): Decision? {
+        if (page != null) return step.takeIf { Hands.sameApproval(page, view) }
         if (control == null) return step
         if (view.app != app || view.window != window) return null
-        return view.items.filter { it.tappable && it.enabled && AnnouncedAction.mark(view, it) == mark }.map { step.copy(act = when (val act = step.act) {
+        return view.items.filter { (it.tappable || it.settable) && it.enabled && FinalAction.mark(view, it) == mark }.map { step.copy(act = when (val act = step.act) {
             is Act.Tap -> act.copy(ref = it.ref)
             is Act.LongPress -> act.copy(ref = it.ref)
             else -> Act.Tap(it.ref)
@@ -45,7 +51,7 @@ internal class HeldStep(val step: Decision, private val action: ActionFacts, vie
         /** So much of a message is read out. */
         private const val READ = 300
 
-        /** From what the page shows. [who]: as the announcement would name them. [spoken]: the announcement, for what is neither a message nor a call. */
+        /** From what the page shows. [who]: as the question names them. [spoken]: the words of the question, for what is neither a message nor a call. */
         fun of(step: Decision, action: ActionFacts, view: ScreenView, who: String, spoken: String): HeldStep {
             val message = action.kind == AgentGate.Kind.SEND || action.kind == AgentGate.Kind.POST
             // The planner gives of a pasted text only its first words.

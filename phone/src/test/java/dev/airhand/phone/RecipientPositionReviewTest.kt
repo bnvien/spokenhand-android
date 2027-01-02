@@ -3,23 +3,24 @@ package dev.airhand.phone
 import org.junit.Assert.*
 import org.junit.Test
 
-internal fun announceSend(approval: LiveApproval?, words: String, name: String, body: String, app: String = "Messages"): String {
-    val speech = mutableListOf<String>()
+internal fun questionToSend(approval: LiveApproval, words: String, name: String, body: String, app: String = "Messages"): String {
+    val questions = mutableListOf<String>()
     val screen = ScreenView("chat", app, listOf(
         ScreenItem(1, "button", "Send", tappable = true),
         ScreenItem(2, "heading", name, area = listOf(10, 20, 800, 70)),
         ScreenItem(3, "field", body, "Message", editable = true, area = listOf(0, 700, 800, 800))))
     val hands = object : Hands {
-        override val spokenFinal = inertSpeech { line, _ -> speech += line }
+        override val finalGate = readyGate()
         override fun apps() = listOf(app)
         override fun observe() = screen
         override fun perform(act: Act, view: ScreenView) = Done.Changed(screen)
     }
     val commit = Decision(Act.Tap(1), "Sending", Effect.COMMIT, kind = AgentGate.Kind.SEND, recipient = name, message = body)
+    approval.voiceExchange = ReviewExchange()
     val result = AgentExecutor(hands, AccessWindow.agent({ 0L }) { true }).forRun("send", approval)
-        .execute(words, screen, hands.apps(), commit, listOf(words))
+        .withAYes(screen, commit, listOf(words), hands.apps(), between = { questions += it.question })
     assertTrue(result.toString(), result is Done.Changed)
-    return speech.single()
+    return questions.single()
 }
 
 class RecipientPositionReviewTest {
@@ -28,7 +29,7 @@ class RecipientPositionReviewTest {
             if (first != null) input(first, false, false)
             input(words, false, first != null)
         }
-        assertEquals("Sending a message to $name. $body", announceSend(live, words, name, body, app))
+        assertEquals("Shall I send this to $name: “$body”?", questionToSend(live, words, name, body, app))
     }
 
     @Test fun firstTryAndLostWordsWordingsNeedNoTypedName() {
@@ -52,7 +53,7 @@ class RecipientPositionReviewTest {
             checkSend(words, "Sam Carter", "Test message one")
     }
 
-    @Test fun visibleNumbersAreAnnouncedAsWritten() {
+    @Test fun visibleNumbersAreReadAsWritten() {
         val words = ("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen " +
             "sixteen seventeen eighteen nineteen twenty").split(' ')
         words.withIndex().flatMap { (n, w) ->

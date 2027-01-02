@@ -103,7 +103,7 @@ class MemoryPlannerRecheckProbeTest {
         val log = mutableListOf<String>()
         val approval = LiveApproval().apply { input(words, false, false); personal = use }
         val hands = object : Hands {
-            override val spokenFinal = inertSpeech { words, _ -> log += words }
+            override val finalGate = readyGate()
             override fun observe() = view
             override fun apps() = listOf("Messages")
             override fun perform(act: Act, view: ScreenView): Done {
@@ -118,7 +118,8 @@ class MemoryPlannerRecheckProbeTest {
         val first = executor.execute(words, view, hands.apps(), Decision(Act.Type(view.items.single { it.editable }.ref, body), "Write", cite = cite), listOf(words))
         if ("type" !in log) return log + ("refused:" + ((first as? Done.Refused)?.reason ?: first.toString()))
         view = chatScreen(title, body)
-        executor.execute(words, view, hands.apps(), Decision(Act.Tap(view.items.single { it.text == "Send" }.ref), "Send", Effect.COMMIT, kind = AgentGate.Kind.SEND), listOf(words))
+        approval.voiceExchange = ReviewExchange()
+        executor.withAYes(view, Decision(Act.Tap(view.items.single { it.text == "Send" }.ref), "Send", Effect.COMMIT, kind = AgentGate.Kind.SEND), listOf(words), hands.apps(), between = { log += it.question })
         return log
     }
 
@@ -240,7 +241,7 @@ class MemoryPlannerRecheckProbeTest {
         assertEquals(emptyList<String>(), wrong)
     }
 
-    @Test fun thePlannerGetsOriginalWordsAndTheAnnouncementUsesTheVisibleDraft() {
+    @Test fun thePlannerGetsOriginalWordsAndTheQuestionUsesTheVisibleDraft() {
         val wrong = mutableListOf<String>()
         val lanChat = "Lan Nguyen · +1 202 555 0211"
         for (w in listOf("Text my wife, my mom and my boss hi", "Text my wife and my mom I'm late", "Nhắn vợ mình là anh về muộn",
@@ -251,7 +252,7 @@ class MemoryPlannerRecheckProbeTest {
             if (use.words != w) wrong += "$w rewritten to " + use.words
             if (!use.plannerGoal(w).startsWith(w + "\n\n" + MemoryTurn.Use.PLANNER_HEADER)) wrong += "$w goal " + use.plannerGoal(w)
             val log = send(w, lanChat, "I'm late")
-            val expected = listOf("type", "Sending a message to Lan Nguyen. I'm late", "tap")
+            val expected = listOf("type", "Shall I send this to Lan Nguyen: “I'm late”?", "tap")
             if (log != expected) wrong += "$w -> $log"
             val unused = send(w, lanChat, "I'm late")
             if (unused != expected) wrong += "$w -> $unused"

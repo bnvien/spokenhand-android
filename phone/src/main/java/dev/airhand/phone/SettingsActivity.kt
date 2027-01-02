@@ -247,8 +247,8 @@ class SettingsActivity : Screen() {
                 if (on && !NoticeReader.granted(context)) settings(NoticeReader.settingsIntent(context))
                 refresh()
             }
-            label("Lets $APP_NAME read your notifications when you ask, and reply to a message through its notification " +
-                "after saying who it goes to and what it says. Android asks you to allow access to every app's notifications.",
+            label("Lets $APP_NAME read your notifications when you ask, and reply to a message through its notification. " +
+                "It asks you first, with who it goes to and what it says. Android asks you to allow access to every app's notifications.",
                 14, quiet)
             noticeState = label("", 14, link).apply {
                 setPadding(0, dp(8), 0, 0)
@@ -294,7 +294,7 @@ class SettingsActivity : Screen() {
             }
             setting("Spoken answers", null, !phone.muteVoice) { phone.muteVoice = !it; follow() }
             label("With this off, you read the answers on the screen instead. $APP_NAME then takes no step it knows to be final, such as " +
-                "sending, calling or buying, because it can't warn you out loud first.", 14, quiet)
+                "sending, calling or buying, because it can't ask you out loud first.", 14, quiet)
             divider()
             captions = setting("Captions", null, phone.showsCaptions) { if (!phone.muteVoice) phone.captions = it }
             why = label("", 14, quiet).apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
@@ -429,10 +429,8 @@ class SettingsActivity : Screen() {
         subheading("End a call with")
         gap(4)
         words { goodbye }
-        if (!now.announces) {
-            divider()
-            label("Messages, calls and purchases: $APP_NAME asks first, and only your yes does it.", 14, quiet)
-        }
+        divider()
+        label("Messages, calls and purchases: $APP_NAME asks first, and only your yes does it.", 14, quiet)
     }
 
     private fun LinearLayout.memoryCard() {
@@ -808,13 +806,7 @@ class SettingsActivity : Screen() {
             addView(quickCard(), -1, -2)
             gap(12)
         }
-        addView(card().apply {
-            // Only the small ear for a spoken "Stop" ([StopModel]) still runs on the phone. Nothing to switch.
-            heading("On your phone")
-            gap(4)
-            label("A tiny AI listens for \"Stop\" while $APP_NAME announces a final action. It works without the internet.", 14, quiet)
-        }, -1, -2)
-        // There is no “Check recipients” switch: every final action is announced aloud with its Stop window.
+        // There is no “Check recipients” switch: before every final action the owner is asked, with whom it is for.
     }
 
     private fun helperCard() = card().apply {

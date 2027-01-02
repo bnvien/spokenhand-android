@@ -6,7 +6,7 @@ import org.junit.Test
 
 /**
  * A reply through a notification is a final action. It goes through AgentExecutor's one guard (the
- * spoken warning naming the recipient and the words, the Stop window, Stop; no voice, no reply), and nothing can send
+ * question naming the recipient and the words, and a yes; no voice, no reply), and nothing can send
  * one without the permit that guard gives. Synthetic people and apps only.
  */
 class NoticeReplyTest {
@@ -43,12 +43,12 @@ class NoticeReplyTest {
         override fun dismiss(key: String) = raws.removeIf { it.key == key && it.clearable }
     }
 
+    /** [during]: right behind the yes, when the phone is about to send. */
     private class Phone(val stop: Boolean = false, speaks: Boolean = true, val during: () -> Unit = {}) : Hands {
         val heard = mutableListOf<String>()
-        override val spokenFinal = if (!speaks) null else inertSpeech { spoken, ticket ->
-            heard += spoken
+        override val finalGate = if (!speaks) null else readyGate {
             during()
-            if (stop) ticket.interrupted = true
+            if (stop) it.interrupted = true
         }
         override fun apps() = listOf("Lab Chat")
         override fun observe() = ScreenView("example.home", "Home", emptyList())
@@ -65,66 +65,111 @@ class NoticeReplyTest {
         Triple<Done, NoticeDesk.Reply, String> {
         val desk = NoticeDesk(source)
         val reply = desk.reply(pick(desk), text)
-        val done = AgentExecutor(phone, permit).forRun("run", null).commitDirect(reply.final, listOf(words), current)
+        val held = HeldStep.of(Decision(Act.ReplyNotice(reply.notice.id, "", "", text), "Replying", Effect.COMMIT), reply.final.facts, phone.observe(), reply.notice.audience, "")
+        phone.heard += held.question
+        val done = AgentExecutor(phone, permit).inACall().commitDirect(reply.final, listOf(words), held, current) { held }
         return Triple(done, reply, reply.sentence(done))
     }
 
-    @Test fun theReplyIsAnnouncedWithRecipientAndWordsThenSentThroughTheNotification() {
+    @Test fun theReplyIsAskedAboutWithRecipientAndWordsThenSentThroughTheNotification() {
         val source = Source(mutableListOf(chat()))
         val phone = Phone()
         val (done, reply, sentence) = send(source, phone)
-        assertEquals(listOf("Sending a message to Ari Lane. On my way"), phone.heard)
+        assertEquals(listOf("Shall I send this to Ari Lane: “On my way”?"), phone.heard)
         assertEquals(listOf("k1" to "On my way"), source.sent)
         assertTrue("$done", done is Done.Changed)
         assertEquals(Notices.Sent.SHOWN, reply.outcome)
         assertEquals("Sent. The app shows your reply.", sentence)
     }
 
-    /** Where the phone asks first. A group is named as what it is, never by who wrote in it last. */
+    /** A group is named as what it is, never by who wrote in it last. */
     @Test fun aReplyToAGroupAsksWithTheGroup() {
-        Languages.now = Languages.all.first { !it.announces }
-        try {
-            val club = chat(who = "Nell Ford").copy(title = "Chess club",
-                messages = listOf(Notices.Line("Juno Hale", "Who brings the clock?", 800), Notices.Line("Nell Ford", "Not me", 900)))
-            for ((raw, whom) in listOf(club to "the group Chess club", chat(who = "Nell Ford") to "Nell Ford")) {
-                val source = Source(mutableListOf(raw))
-                val hands = object : Hands by Phone() { override fun notices() = NoticeDesk(source) }
-                val executor = AgentExecutor(hands, permit).forRun("run", LiveApproval().apply { voiceExchange = ReviewExchange() })
-                val id = NoticeDesk(source).let { (it.target(who = "Nell") as Notices.Target.One).notice.id }
-                executor.execute("Reply", hands.observe()!!, hands.apps(), Decision(Act.ReplyNotice(id, "", "", "I will"), "Replying", Effect.COMMIT), listOf("Reply that I will"))
-                assertEquals("Shall I send this to $whom: “I will”?", executor.asks?.question)
-                assertTrue(source.sent.isEmpty())
-            }
-        } finally { Languages.now = Languages.english }
+        val club = chat(who = "Nell Ford").copy(title = "Chess club",
+            messages = listOf(Notices.Line("Juno Hale", "Who brings the clock?", 800), Notices.Line("Nell Ford", "Not me", 900)))
+        for ((raw, whom) in listOf(club to "the group Chess club", chat(who = "Nell Ford") to "Nell Ford")) {
+            val source = Source(mutableListOf(raw))
+            val hands = object : Hands by Phone() { override fun notices() = NoticeDesk(source) }
+            val executor = AgentExecutor(hands, permit).forRun("run", LiveApproval().apply { voiceExchange = ReviewExchange() })
+            val id = NoticeDesk(source).let { (it.target(who = "Nell") as Notices.Target.One).notice.id }
+            executor.execute("Reply", hands.observe()!!, hands.apps(), Decision(Act.ReplyNotice(id, "", "", "I will"), "Replying", Effect.COMMIT), listOf("Reply that I will"))
+            assertEquals("Shall I send this to $whom: “I will”?", executor.asks?.question)
+            assertTrue(source.sent.isEmpty())
+        }
     }
 
-    @Test fun aLongReplyIsAnnouncedByItsRecipientOnlyLikeAnyMessage() {
+    /** One yes is one reply, to the very conversation they were asked about. */
+    @Test fun aYesSendsTheReplyOnceAndToNobodyElse() {
+        val moments = mapOf<String, (Source, Phone) -> Unit>(
+            "nothing" to { _, _ -> },
+            "another conversation took its place" to { source, _ -> source.raws[0] = chat(who = "Nell Ford") },
+            "it is gone" to { source, _ -> source.raws.clear() },
+            "it takes no reply any more" to { source, _ -> source.raws[0] = chat(reply = false) },
+            "the access is gone" to { source, _ -> source.access = Notices.Access.NOT_GRANTED },
+            "a stop at the last moment" to { source, phone -> source.late = { phone.finalGate!!.interrupt() } },
+            "a stop by voice then" to { source, phone -> source.late = { phone.finalGate!!.voiceStop() } })
+        for ((what, happens) in moments) {
+            val source = Source(mutableListOf(chat()))
+            val hands = Phone()
+            val phone = object : Hands by hands { override fun notices() = NoticeDesk(source) }
+            val executor = AgentExecutor(phone, permit).inACall()
+            val step = Decision(Act.ReplyNotice(NoticeDesk(source).let { (it.target(who = "Ari") as Notices.Target.One).notice.id }, "", "", "On my way"), "Replying", Effect.COMMIT)
+            val done = executor.withAYes(hands.observe(), step, listOf(words), between = { assertTrue(source.sent.isEmpty()); happens(source, hands) })
+            assertEquals(what, if (what == "nothing") listOf("k1" to "On my way") else emptyList(), source.sent)
+            assertEquals(what, what != "nothing", done is Done.Refused)
+            if (what != "nothing") continue
+            val again = executor.execute(words, hands.observe(), emptyList(), step, listOf(words))
+            assertTrue("The yes is used up, and the same is not sent twice: $again", again is Done.Refused && again.untouched && source.sent.size == 1)
+        }
+    }
+
+    /** The right to send is for once, and only as long as nothing stopped it. */
+    @Test fun thePermitIsGoodForOneReply() {
+        var spent = emptyList<Boolean>()
+        val hands = Phone()
+        var allowed = true
+        val final = DirectFinal(ActionFacts("Lab Chat", AgentGate.Kind.SEND, "Reply", listOf("Ari Lane"), listOf("On my way"), emptyList())) { permit ->
+            allowed = false
+            val stopped = permit.spend()
+            assertFalse(permit.holds())
+            allowed = true
+            spent = listOf(stopped, permit.spend(), permit.spend())
+            Done.Changed(hands.observe())
+        }
+        val executor = AgentExecutor(hands, permit).inACall()
+        val held = HeldStep(Decision(Act.Wait, "Replying", Effect.COMMIT), final.facts, hands.observe(), "", "")
+        executor.commitDirect(final, listOf(words), null, { allowed }) { held }
+        assertTrue("Nobody has said yes", spent.isEmpty())
+        executor.commitDirect(final, listOf(words), held, { allowed }) { held }
+        assertEquals(listOf(false, true, false), spent)
+    }
+
+    @Test fun aLongReplyIsReadOutLikeAnyMessage() {
         val phone = Phone()
         val text = "I'm on my way now but the traffic is heavy so it might take another twenty minutes"
         val source = Source(mutableListOf(chat()))
         send(source, phone, text)
-        assertEquals(listOf("Sending a message to Ari Lane."), phone.heard)
+        assertEquals(listOf("Shall I send this to Ari Lane: “$text”?"), phone.heard)
         assertEquals(listOf("k1" to text), source.sent)
     }
 
-    @Test fun stopDuringTheWarningSendsNothing() {
+    @Test fun aStopBehindTheYesSendsNothing() {
         val source = Source(mutableListOf(chat()))
         val (done, reply, sentence) = send(source, Phone(stop = true))
         assertTrue(source.sent.isEmpty())
         assertTrue("$done", done is Done.Refused && done.untouched)
         assertNull(reply.outcome)
-        assertTrue(sentence, sentence.startsWith("Stopped") || sentence == SpokenFinal.INTERRUPTED)
+        assertEquals(FinalGate.INTERRUPTED, sentence)
     }
 
     @Test fun noVoiceNoReply() {
         val source = Source(mutableListOf(chat()))
         val (done, _, sentence) = send(source, Phone(speaks = false))
         assertTrue(source.sent.isEmpty())
-        assertEquals(SpokenFinal.FAILED, sentence)
+        assertEquals(FinalGate.FAILED, sentence)
         assertTrue((done as Done.Refused).untouched)
     }
 
-    @Test fun aRequestThatChangedDuringTheWarningSendsNothing() {
+    @Test fun aRequestThatChangedBehindTheYesSendsNothing() {
         var current = true
         val source = Source(mutableListOf(chat()))
         val (done, _, _) = send(source, Phone(during = { current = false }), current = { current })
@@ -216,7 +261,8 @@ class NoticeReplyTest {
         }
         val desk = NoticeDesk(source)
         val reply = desk.reply((desk.target(who = "Ari") as Notices.Target.One).notice, "On my way")
-        AgentExecutor(Phone(), permit).forRun("run", null).commitDirect(reply.final, listOf(words))
+        val held = HeldStep(Decision(Act.Wait, "Replying", Effect.COMMIT), reply.final.facts, Phone().observe(), "", "")
+        AgentExecutor(Phone(), permit).inACall().commitDirect(reply.final, listOf(words), held) { held }
         assertEquals(listOf(true, false), source.spends)
     }
 
@@ -236,7 +282,7 @@ class NoticeReplyTest {
             "com.android.alarm.permission.SET_ALARM", "android.permission.QUERY_ALL_PACKAGES", "android.permission.WRITE_SETTINGS"), permissions)
     }
 
-    @Test fun aPrivateReplyCannotMoveToAnUntitledGroupDuringTheWarning() {
+    @Test fun aPrivateReplyCannotMoveToAnUntitledGroupBehindTheYes() {
         val source = Source(mutableListOf(chat()))
         val phone = Phone(during = {
             // The app reuses the notification, now for a group. Its latest sender is the same.
@@ -244,38 +290,38 @@ class NoticeReplyTest {
                 messages = listOf(Notices.Line("Bea", "Meet here", 1100), Notices.Line("Ari Lane", "Where?", 1200)))
         })
         send(source, phone)
-        assertEquals(listOf("Sending a message to Ari Lane. On my way"), phone.heard)
+        assertEquals(listOf("Shall I send this to Ari Lane: “On my way”?"), phone.heard)
         assertTrue(source.raws.single().groupConversation)
         assertEquals(emptyList<Pair<String, String>>(), source.sent)
     }
 
-    @Test fun aGroupReplyMustAnnounceTheGroupEvenWhenTheNoticeDoesNotChange() {
+    @Test fun aGroupReplyMustNameTheGroupEvenWhenTheNoticeDoesNotChange() {
         val group = chat().copy(groupConversation = true, title = "Team",
             messages = listOf(Notices.Line("Bea", "Meet here", 1100), Notices.Line("Ari Lane", "Where?", 1200)))
         val source = Source(mutableListOf(group))
         val phone = Phone()
         send(source, phone)
-        assertTrue("warning=${phone.heard} dispatch=${source.sent}",
+        assertTrue("question=${phone.heard} dispatch=${source.sent}",
             source.sent.isEmpty() || phone.heard.single().let { "Team" in it || "group" in it.lowercase() })
     }
 
     private fun group(title: String = "", conversation: String = "", shortcut: String = "") = chat(shortcut = shortcut).copy(groupConversation = true, title = title.ifEmpty { "Ari Lane" },
         conversationTitle = conversation, messages = listOf(Notices.Line("Bea", "Meet here", 700), Notices.Line("Ari Lane", "Where?", 800)))
 
-    @Test fun aGroupIsAnnouncedByItsNameAndItsReplyIsSentThoughOthersGoOnWriting() {
+    @Test fun aGroupIsAskedAboutByItsNameAndItsReplyIsSentThoughOthersGoOnWriting() {
         for ((raw, name) in listOf(group(conversation = "Team") to "Team", group(title = "Team", shortcut = "team") to "Team", group(shortcut = "team") to "Bea and Ari Lane")) {
             val source = Source(mutableListOf(raw))
             val phone = Phone(during = { source.raws[0] = raw.copy(title = if (raw.title == "Team") "Team" else "Bea", messages = raw.messages + Notices.Line("Bea", "Hurry", 1_000)) })
             assertEquals("Sent. The app shows your reply.", send(source, phone).third)
-            assertEquals(listOf("Sending a message to the group $name. On my way"), phone.heard)
+            assertEquals(listOf("Shall I send this to the group $name: “On my way”?"), phone.heard)
             assertEquals(1, source.sent.size)
         }
-        // Two write under a title, and the app does not say that it is a group: it is announced as one all the same.
+        // Two write under a title, and the app does not say that it is a group: it is named as one all the same.
         for ((raw, name) in listOf(group(conversation = "Ari Lane").copy(groupConversation = false) to "Ari Lane", group(title = "Team") to "Team", group() to "Bea and Ari Lane")) {
             val source = Source(mutableListOf(raw))
             val phone = Phone()
             send(source, phone)
-            assertEquals(listOf("Sending a message to the group $name. On my way"), phone.heard)
+            assertEquals(listOf("Shall I send this to the group $name: “On my way”?"), phone.heard)
             assertEquals(1, source.sent.size)
         }
     }
@@ -292,13 +338,13 @@ class NoticeReplyTest {
         assertNull("a group without one is asked about", one(first, "New messages"))
     }
 
-    @Test fun aMessageThatArrivesDuringTheWarningStopsNoReply() {
+    @Test fun aMessageThatArrivesBehindTheYesStopsNoReply() {
         for (shortcut in listOf("", "ari")) {
             val source = Source(mutableListOf(chat(shortcut = shortcut)))
             // The app counts them in the title it shows.
             val phone = Phone(during = { source.raws.replaceAll { it.copy(title = "Ari Lane (2)", messages = it.messages + Notices.Line("Ari Lane", "Hello?", 1_000)) } })
             send(source, phone)
-            assertEquals(listOf("Sending a message to Ari Lane. On my way"), phone.heard)
+            assertEquals(listOf("Shall I send this to Ari Lane: “On my way”?"), phone.heard)
             assertEquals(listOf("k1" to "On my way"), source.sent)
         }
     }
@@ -313,8 +359,8 @@ class NoticeReplyTest {
         val phone = Phone()
         val hands = object : Hands by phone { override fun notices() = NoticeDesk(source) }
         val step = Decision(Act.ReplyNotice("", "Ari", "", "On my way"), "Replying", Effect.COMMIT)
-        val done = AgentExecutor(hands, permit).forRun("run", null).execute(words, phone.observe(), phone.apps(), step, listOf(words))
-        assertTrue("warning=${phone.heard} dispatched=${source.sent}", source.sent.isEmpty())
+        val done = AgentExecutor(hands, permit).inACall().withAYes(phone.observe(), step, listOf(words), phone.apps())
+        assertTrue("question=${phone.heard} dispatched=${source.sent}", source.sent.isEmpty())
         assertTrue(done is Done.Refused && done.untouched && done.reason.startsWith("Which one"))
     }
 
@@ -322,11 +368,11 @@ class NoticeReplyTest {
         val first = group(title = "New messages")
         val second = first.copy(postedAt = 2000, messages = listOf(
             Notices.Line("Bea", "Next week?", 1800), Notices.Line("Kim", "Monday", 1900)))
-        // The same key was reused during the warning. One display name repeats, but no message does.
+        // The same key was reused meanwhile. One display name repeats, but no message does.
         val source = Source(mutableListOf(first))
         val phone = Phone(during = { source.raws[0] = second })
         send(source, phone)
-        assertTrue("warning=${phone.heard} dispatched=${source.sent}", source.sent.isEmpty())
+        assertTrue("question=${phone.heard} dispatched=${source.sent}", source.sent.isEmpty())
     }
 
     @Test fun reviewSameDirectChatCanChangeFromPlainToStyled() {
@@ -335,7 +381,7 @@ class NoticeReplyTest {
         val source = Source(mutableListOf(plain))
         val phone = Phone(during = { source.raws[0] = styled })
         send(source, phone)
-        assertEquals(listOf("Sending a message to Ari Lane. On my way"), phone.heard)
+        assertEquals(listOf("Shall I send this to Ari Lane: “On my way”?"), phone.heard)
         assertEquals(listOf("k1" to "On my way"), source.sent)
     }
 
@@ -345,7 +391,7 @@ class NoticeReplyTest {
             source.raws[0] = chat().copy(conversationTitle = "Ari Lane", messages = group().messages)
         })
         send(source, phone)
-        assertEquals(listOf("Sending a message to Ari Lane. On my way"), phone.heard)
+        assertEquals(listOf("Shall I send this to Ari Lane: “On my way”?"), phone.heard)
         assertEquals(emptyList<Pair<String, String>>(), source.sent)
     }
 
@@ -358,7 +404,7 @@ class NoticeReplyTest {
                 Notices.Line("Jules", "Next week?", 1800), Notices.Line("Kim", "Monday", 1900)))
         })
         send(source, phone)
-        assertTrue("warning=${phone.heard} dispatched=${source.sent}", source.sent.isEmpty())
+        assertTrue("question=${phone.heard} dispatched=${source.sent}", source.sent.isEmpty())
     }
 
     /** With the app's own shortcut. Without one a changed heading is another conversation. */

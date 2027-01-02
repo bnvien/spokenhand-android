@@ -51,10 +51,7 @@ class NoticePlannerTest {
     private class Phone(val source: Source, val stop: Boolean = false, speaks: Boolean = true) : Hands {
         val heard = mutableListOf<String>()
         val screen = mutableListOf<String>()
-        override val spokenFinal = if (!speaks) null else inertSpeech { spoken, ticket ->
-            heard += spoken
-            if (stop) { ticket.recognized = true; ticket.interrupted = true }
-        }
+        override val finalGate = if (!speaks) null else readyGate { if (stop) it.interrupted = true }
         override fun notices() = NoticeDesk(source)
         override fun apps() = listOf("Lab Chat")
         override fun observe() = ScreenView("example.home", "Home", emptyList())
@@ -62,7 +59,7 @@ class NoticePlannerTest {
     }
 
     private fun run(phone: Phone, decision: Decision): Done =
-        AgentExecutor(phone, permit).forRun("run", null).execute(words, home, phone.apps(), decision, listOf(words))
+        AgentExecutor(phone, permit).inACall().withAYes(home, decision, listOf(words), phone.apps(), between = { phone.heard += it.question })
 
     // ---- The wire
 
@@ -103,12 +100,12 @@ class NoticePlannerTest {
 
     // ---- The reply goes through the one guard
 
-    @Test fun aReplyIsAnnouncedByThePhoneThenSentThroughTheNotification() {
+    @Test fun aReplyIsAskedAboutByThePhoneThenSentThroughTheNotification() {
         val source = Source(mutableListOf(chat()))
         val phone = Phone(source)
-        // The planner's note is never spoken: the phone builds the warning from the notification and the words.
+        // The planner's note is never spoken: the phone builds the question from the notification and the words.
         val done = run(phone, Decision(Act.ReplyNotice("", "Ari", "", "On my way"), "Replying to the boss", Effect.COMMIT))
-        assertEquals(listOf("Sending a message to Ari Lane. On my way"), phone.heard)
+        assertEquals(listOf("Shall I send this to Ari Lane: “On my way”?"), phone.heard)
         assertEquals(listOf("k1" to "On my way"), source.sent)
         assertTrue("$done", done is Done.Unchanged)
         assertEquals("Sent. The app shows your reply.", (done as Done.Unchanged).report)
@@ -120,15 +117,14 @@ class NoticePlannerTest {
             val done = run(phone, Decision(Act.ReplyNotice("", "Ari", "", "On my way"), "Replying", Effect.COMMIT))
             assertTrue("$done", done is Done.Refused && done.untouched)
             assertTrue(phone.source.sent.isEmpty())
-            // A Stop is no failure of the request.
-            assertEquals(if (phone.stop) AgentGate.Kind.SEND else null, (done as Done.Refused).interruptedFinal?.kind)
+            assertEquals(if (phone.stop) FinalGate.INTERRUPTED else FinalGate.FAILED, (done as Done.Refused).reason)
         }
     }
 
     @Test fun aReplyCountsAsOutWhileTheAppIsStillConfirmingIt() {
         val source = Source(mutableListOf(chat()))
         val phone = Phone(source)
-        val window = phone.spokenFinal!!.window
+        val window = phone.finalGate!!
         source.sent.clear()
         val seen = mutableListOf<Pair<AgentGate.Kind, Boolean>?>()
         source.waiting = { seen += window.dispatchedFinal }

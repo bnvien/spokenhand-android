@@ -27,5 +27,4 @@ __pycache__/
 !/CONTRIBUTING.md
 !/CHANGELOG.md
 !/docs/**/*.md
-!/tools/stop_ear/README.md
 !/phone/src/test/resources/synthetic-oneui/README.md

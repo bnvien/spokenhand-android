@@ -145,26 +145,24 @@ class LiveSessionTest {
                 override fun seal(plain: ByteArray) = error("No recording")
                 override fun open(sealed: ByteArray) = error("No recording")
             }, { false }, "test", background = {})
-            val window = ReadbackWindow()
-            val session = VoiceSession(agent, host, recorder, "planner", { awake }, { true }, {}, {},
-                readback = window, pace = null, uptime = { 10_000L })
-            val outcomes = mutableListOf<VoiceOutcome>()
-            session.ownerTask("Call", "Call", {}) { outcomes += it }
-            calls.clear()
-            val kind = if (mode == "send") AgentGate.Kind.SEND else AgentGate.Kind.CALL
+            lateinit var session: VoiceSession
             val audio = when (mode) {
                 "communication" -> AudioManager.MODE_IN_COMMUNICATION
                 "screening" -> AudioManager.MODE_CALL_SCREENING
                 else -> AudioManager.MODE_IN_CALL
             }
-            var now = 0L
-            val speech = SpokenFinal(window, { now }, { now += it }, { true }, { _, _, valid ->
-                if (mode == "before") session.audioModeChanged(audio)
-                valid()
-            })
-            if (mode != "incoming") speech.run("Announcement", { true }, kind) {
+            val window = readyGate { if (mode == "before") session.audioModeChanged(audio) }
+            session = VoiceSession(agent, host, recorder, "planner", { awake }, { true }, {}, {},
+                finalGate = window, pace = null, uptime = { 10_000L })
+            val outcomes = mutableListOf<VoiceOutcome>()
+            session.ownerTask("Call", "Call", {}) { outcomes += it }
+            calls.clear()
+            val kind = if (mode == "send") AgentGate.Kind.SEND else AgentGate.Kind.CALL
+            val facts = ActionFacts("App", kind, "Go", emptyList(), emptyList(), emptyList())
+            val held = HeldStep(Decision(Act.Tap(1), "Doing it", Effect.COMMIT), facts, ScreenView("test", "App", emptyList()), "", "")
+            if (mode != "incoming") window.run(held, facts, { true }) {
                 assertNotEquals("before", mode)
-                window.dispatched(kind, mode != "rejected")
+                if (mode != "rejected") window.dispatched()
                 session.audioModeChanged(AudioManager.MODE_NORMAL)
                 assertTrue(outcomes.isEmpty())
                 if (mode == "during") session.audioModeChanged(audio)
@@ -302,9 +300,8 @@ class LiveSessionTest {
         assertEquals(VoiceOutcome.DONE + summary, calls.last())
     }
 
-    // The Stop window counts from the lead-in, so the message can go while the model still reads its body.
-    // A Stop after that is too late, and the answer must say what happened.
-    @Test fun aStopAfterTheAnnouncedActionWentOutSaysItIsAlreadyDone() {
+    // A Stop after the tap is too late, and the answer must say what happened.
+    @Test fun aStopAfterTheFinalActionWentOutSaysItIsAlreadyDone() {
         for ((final, expected) in listOf(null to "Cancelled. Check the app before retrying.",
             (AgentGate.Kind.SEND to true) to "Too late to stop: the message was already sent.",
             (AgentGate.Kind.SEND to false) to "Too late to stop: the message may already have been sent. Check the app.",
@@ -318,15 +315,15 @@ class LiveSessionTest {
                 override fun seal(plain: ByteArray) = error("No recording")
                 override fun open(sealed: ByteArray) = error("No recording")
             }, { false }, "test", background = {})
-            val readback = ReadbackWindow()
-            readback.dispatchedFinal = AgentGate.Kind.SEND to true
+            val finalGate = readyGate()
+            finalGate.dispatchedFinal = AgentGate.Kind.SEND to true
             val live = VoiceSession(agent, host, recorder, "planner", { awake }, { true }, {}, {},
-                pace = null, uptime = { 10_000L }, readback = readback)
+                pace = null, uptime = { 10_000L }, finalGate = finalGate)
             var received: VoiceOutcome? = null
             // A new task forgets the previous task's action.
             live.ownerTask("Text Ari that I am running late", "Text Ari that I am running late", {}) { received = it }
-            assertNull(readback.dispatchedFinal)
-            readback.dispatchedFinal = final
+            assertNull(finalGate.dispatchedFinal)
+            finalGate.dispatchedFinal = final
             live.stopByVoice()
             assertEquals(expected, received?.text)
         }
@@ -354,6 +351,19 @@ class LiveSessionTest {
         assertEquals("Done: The note is with Mira.", told(AgentState.FINISH, false))
         assertEquals("Done: The note is with Mira.$BESIDES", told(AgentState.FINISH, true))
         for (state in listOf(AgentState.FAILED, AgentState.UNVERIFIED, AgentState.COMMIT)) assertFalse("$state", BESIDES in told(state, true))
+    }
+
+    /** After a final step "Continue" is an ordinary word, as it is for a video that stands still. */
+    @Test fun continueAfterAFinalStepIsARequestLikeAnyOther() {
+        val call = DarkCall()
+        call.live.start()
+        call.ask("Send Ari Running late")
+        call.window.end(checkNotNull(call.window.begin()))
+        call.live.result(AgentResult(AgentState.FINISH, "Sent.", 1, "r", FeedbackKind.AGENT_VISIBLE, 1))
+        calls.clear()
+        call.ask("Continue")
+        call.live.typed("Continue")
+        assertEquals(listOf("begin Continue", "stop", "begin Continue"), calls)
     }
 
     @Test fun onlyTheAnswerToAPendingQuestionCarriesTheOriginalExchange() {
@@ -468,7 +478,7 @@ class LiveSessionTest {
         var screen = true
         var open = true
         lateinit var line: VoiceAgentHost
-        val window = ReadbackWindow()
+        val window = readyGate()
         val live = VoiceSession(object : VoiceAgent {
             override val id = VoiceAgents.LIVE_2
             override fun start(host: VoiceAgentHost) { line = host; host.state(VoiceAgentState.LISTENING) }
@@ -478,7 +488,7 @@ class LiveSessionTest {
             override fun seal(plain: ByteArray) = error("No recording")
             override fun open(sealed: ByteArray) = error("No recording")
         }, { false }, "test", background = {}), "planner", { open }, { true }, { calls += "says $it" }, { calls += "released" },
-            tone = { calls += "tone $it" }, pace = null, uptime = { 10_000L }, readback = window, muteCapture = { muted += it }, screen = { screen })
+            tone = { calls += "tone $it" }, pace = null, uptime = { 10_000L }, finalGate = window, muteCapture = { muted += it }, screen = { screen })
         fun ask(words: String) = line.ownerTask(words, words, {}) { said += it }
     }
 
@@ -491,7 +501,7 @@ class LiveSessionTest {
         call.screen = false
         call.live.screenGone(CallScreen.HELD)
         call.live.screenUsable(false)
-        assertTrue("the announced step is withdrawn", warning.withdrawn && !call.window.owns(warning))
+        assertTrue("the final step is withdrawn", warning.withdrawn && !call.window.owns(warning))
         assertEquals(listOf(CallScreen.HELD to VoiceOutcome.Kind.FAILURE), call.said.map { it.text to it.kind })
         // The stopped run still reports back. That is not said as well.
         call.live.result(AgentResult(AgentState.STOPPED, "Stopped.", 1, "r", FeedbackKind.STOPPED, 1))
@@ -591,7 +601,7 @@ class LiveSessionTest {
         limit.start()
         // Each kind of word, 80 seconds behind the one before.
         for ((i, word) in listOf<() -> Unit>({ live.heard("So I was", false) }, { live.said("I see", false) },
-            { live.overlapping("wait", false) }).withIndex()) {
+            { live.heard("wait", false) }).withIndex()) {
             clock.advanceTo(30 * minute + (i + 1) * 80_000L)
             word()
         }

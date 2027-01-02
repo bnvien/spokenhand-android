@@ -15,7 +15,7 @@ import android.system.OsConstants
 import kotlin.math.abs
 
 /** The phone listens along during a call: a copy of the call's sound goes to Android's own recognizer, and what it writes goes to [HeadStart].
- * Only while nothing else is going on: Android gives an app one recognizer, and the warning before a final action needs it ([AndroidStopListener]). */
+ * Only while nothing else is going on. */
 internal class EarlyStart(context: Context, stage: HeadStart.Stage, private val audio: PlaybackPosition, private val wanted: () -> Boolean) : AutoCloseable {
     private val main = Handler(Looper.getMainLooper())
     private val start = HeadStart(stage, SystemClock::elapsedRealtime, { ms, step -> main.postDelayed(step, ms) }, ::log, ::saying)
@@ -173,12 +173,37 @@ internal class ShortcutSilence(private val clock: () -> Long, private val echo: 
     }
 }
 
+/** The sound of the call as Android's recognizer takes it. One contiguous 24 kHz capture. Average over each 1.5 input samples, carrying
+ * fractional samples across short reads. Little endian mono PCM16 for AndroidEars. */
+internal class EarPcm {
+    private var units = 0
+    private var sum = 0
+
+    fun convert(samples: ShortArray): ByteArray {
+        val bytes = ByteArray((samples.size * 2 + units) / 3 * 2)
+        var pos = 0
+        for (sample in samples) {
+            val take = minOf(3 - units, 2)
+            sum += sample * take
+            units += take
+            if (units == 3) {
+                val value = sum / 3
+                bytes[pos++] = value.toByte()
+                bytes[pos++] = (value shr 8).toByte()
+                units = 2 - take
+                sum = sample * units
+            }
+        }
+        return bytes
+    }
+}
+
 /** Android's recognizer on a pipe. It never opens a microphone: if the recognizer does not take the pipe, it would open one of its own, and then it is ended for good. */
 internal class EarlyEars(private val context: Context, private val silence: ShortcutSilence, private val heard: (String, Boolean) -> Unit, private val log: (String) -> Unit) {
     private val main = Handler(Looper.getMainLooper())
     private val recordings = context.getSystemService(AudioManager::class.java)
     private var recognizer: SpeechRecognizer? = null
-    private val pcm = StopPcm()
+    private val pcm = EarPcm()
     private var pipe: Array<ParcelFileDescriptor>? = null
     private var input: ParcelFileDescriptor.AutoCloseInputStream? = null
     private var openedAt = 0L

@@ -15,7 +15,8 @@ internal data class ActionFacts(
     /** Only for a Lab Notes replacement. */
     val previousText: String? = null
 ) {
-    val announced get() = kind == AgentGate.Kind.SEND || kind == AgentGate.Kind.CALL
+    /** It reaches somebody whom the page names. */
+    val toSomebody get() = kind == AgentGate.Kind.SEND || kind == AgentGate.Kind.CALL
 
     fun warning(): String {
         // A send button named "Send SMS" says nothing the words "About to send" do not already say.

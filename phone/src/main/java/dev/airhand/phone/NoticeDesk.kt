@@ -8,7 +8,7 @@ internal interface NoticeSource {
     fun lock(): Notices.Lock
     fun now(): Long
     fun sleep(ms: Long)
-    /** Sends [text] through the notification's own reply action, if it still reaches the announced kind of audience ([Notices.refusal]): checked on the
+    /** Sends [text] through the notification's own reply action, if it still reaches the kind of audience they were asked about ([Notices.refusal]): checked on the
      * very one whose action is used. Spends [permit] at the last moment before sending; returns [Notices.Sent.ACCEPTED] once the app's reply action
      * took it, or why nothing was sent. */
     fun reply(permit: FinalPermit, notice: Notices.Notice, text: String): Notices.Sent
@@ -21,7 +21,7 @@ internal interface NoticeSource {
 /**
  * Notifications for the planner. Reading, mark as read and dismiss are ordinary actions. A reply is a
  * final action: [reply] only describes it; it is sent by [AgentExecutor.commitDirect], which gives the one permit
- * after the spoken warning and the Stop window.
+ * after the owner's yes.
  */
 internal class NoticeDesk(private val source: NoticeSource) {
     fun read(query: Notices.Query = Notices.Query()): Notices.Result =
@@ -45,9 +45,8 @@ internal class NoticeDesk(private val source: NoticeSource) {
         val facts = ActionFacts(app = notice.appLabel, kind = AgentGate.Kind.SEND, control = "Reply",
             recipientOrItem = listOf(notice.conversation.ifEmpty { notice.title }), content = listOf(words),
             amount = emptyList(), group = notice.group, rowId = notice.id)
-        val warning = SpokenFinal.sendWords(notice.audience, words)
         lateinit var reply: Reply
-        reply = Reply(DirectFinal(facts, warning) { permit -> send(reply, permit, notice, words) }, notice)
+        reply = Reply(DirectFinal(facts) { permit -> send(reply, permit, notice, words) }, notice)
         return reply
     }
 

@@ -6,11 +6,11 @@ The planner comes from OpenAI or Anthropic; hearing is Android's own on-device r
 
 - **Voice:** GPT Live 1.2 is the only voice model (`VoiceAgents`), so Setup has a list for the voice and none for the model. The ids `combined-…` in `Engines.candidates` are older ways to listen: a choice saved by an older version still opens (`Engines.stored`), and lab runs name them.
 - **Planner:** one section with three lists. *Model*: GPT-6.2 Sol, GPT-6.3 Astra, Claude Opus 5.6 or Claude Sonnet 5.6 (`Engines.plannerModels()`). *Speed*: the provider's service tiers for that model (`Engines.speeds`): regular, fast and, for Sol only, ultrafast; Claude has the regular one only; each row shows its own prices and what a short lab task cost (`Prices.kt`; see the [price table](costs.md)). *Effort*: low or medium. The pair of model and speed is one `LineProfile` (`OpenAiProfile` or `ClaudeProfile`), saved as `engine_planner`; nothing saved keeps the choice's own planner. Another speed starts with the next request, also during a session; another model starts with the next session.
-- **Helper** finds pictures, sums up conversations and sorts what you add while a task is running. It uses GPT-6.2 Sol at low effort. Its speed starts at Fast and is saved independently of the planner in `helper_speed_gpt-6.2-sol`. If a speed is busy the same model tries the next slower speed. Setup also names the small model that listens for “Stop” on the phone.
+- **Helper** finds pictures, sums up conversations and sorts what you add while a task is running. It uses GPT-6.2 Sol at low effort. Its speed starts at Fast and is saved independently of the planner in `helper_speed_gpt-6.2-sol`. If a speed is busy the same model tries the next slower speed.
 - **Decision model:** OpenAI Decisions API (the model GPT-6 Luna), unless changed, or Gemini Decision 2 (`QuickModel.kt`). It chooses skills and simple moves beside the planner through its company's Decisions API and gets no picture, so choosing it leaves the sharing of the screen as it is. It is saved as `quick_model` and cannot be changed during a call. [More](skills.md#opened-before-the-planner-asks).
 - **API key or subscription** lets the OpenAI planner and helper run on your ChatGPT subscription. The choice is saved as `openai_on_subscription`. `ChatGpt.body` leaves out unsupported parameters and sends Fast as `priority`. The voice and the decision model keep using their keys. The lab has a stand-in in `tools/chatgpt_lab.mjs`.
 - **API keys:** a row for every key (`KeySlot.keys`). A key is needed while a chosen model is of that company (`Missing.stands`), else it is optional. OpenAI's is always needed, for the voice. Without Google's a call still starts, and the planner does those requests itself.
-- **Final actions:** no model checks them. Every final action the planner marks COMMIT (send, call, post, delete, share, purchase, or a drag that reaches other people or cannot be undone) is announced aloud, with a 1.5 s Stop window, and nothing happens when the warning cannot be spoken. The planner also says what such a step does, for example COMMIT_SEND or COMMIT_BUY. The phone takes it from there and never from the name of the button, which can be in any language.
+- **Final actions:** no model checks them. Every final action the planner marks COMMIT (send, call, post, delete, share, purchase, or a drag that reaches other people or cannot be undone) waits for the owner's yes: the voice asks, the decision model reads what was said since the question, and the planner decides where that model is not sure. Silence, a no or a voice that is switched off does nothing. The planner also says what such a step does, for example COMMIT_SEND or COMMIT_BUY. The phone takes it from there and never from the name of the button, which can be in any language.
 
 ## How the planner searches
 
@@ -44,7 +44,7 @@ A plain answer is a `Finish`. If more steps follow, the planner starts a fresh c
 
 ## Add a voice model
 
-1. Write one `VoiceAgent`, as `LiveVoiceAgent` is one, and add its id, name, voices and constructor to `VoiceAgents`. The calls, tasks and warnings around it (`VoiceSession`) stay as they are.
+1. Write one `VoiceAgent`, as `LiveVoiceAgent` is one, and add its id, name, voices and constructor to `VoiceAgents`. The calls, tasks and questions around it (`VoiceSession`) stay as they are.
 2. With two models Setup needs a list for them again, on the page AI Models. A sample of each voice goes to `assets/voices/<model>/<voice>.m4a`.
 
 ## Add a hearing engine

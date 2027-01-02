@@ -7,7 +7,7 @@
  "stop_not": ["don't", "never"],
  "goodbye": ["Bye", "Goodbye", "Hang up"],
  "goodbye_with": ["okay", "thanks", "thank you"],
+ "password_managers": ["Password Manager", "Google Password Manager"],
  "secrets": ["password", "passcode", "PIN code", "card number", "security code", "API key"],
- "announcements": true,
  "phrases": {}
 }

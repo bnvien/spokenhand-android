@@ -27,7 +27,7 @@ class AskReviewProbeTest {
             typed += (act as Act.Type).text
             return Done.Changed(observe())
         }
-        override fun performFinal(act: Act, view: ScreenView, announcement: AnnouncedAction?, current: () -> Boolean): Done {
+        override fun performFinal(act: Act, view: ScreenView, target: FinalAction?, current: () -> Boolean): Done {
             if (!current()) return Done.Refused(Hands.CHANGED, untouched = true)
             clicks++
             return Done.Changed(observe())

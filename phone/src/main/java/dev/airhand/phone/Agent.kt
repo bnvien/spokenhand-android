@@ -93,7 +93,7 @@ internal data class ScreenView(
     /** A device identifier is visible, including under a dialog or outside the item budget. */
     val identifiers: Boolean = false,
     /** Local only. The window stack through focus crosses packages or has unknown ownership, or a small system panel lies over the
-     * app ([PassingPanel]). The strict meaning, for final actions, warnings, saved conversations and saved facts. */
+     * app ([PassingPanel]). The strict meaning, for final actions, saved conversations and saved facts. */
     val foreign: Boolean = false,
     /** Local only. [foreign] for nothing but such panels, which take no input and ask nothing. */
     val onlyPanels: Boolean = false,
@@ -185,7 +185,7 @@ internal sealed interface Act {
     ) : Act
     /** [double] taps twice quickly, for apps where a double-tap means something, such as liking a photo or zooming a map. */
     /** [level]: not a touch but the value to set the slider to, as the planner wrote it. It is a tap in every other way,
-     * so whatever holds for a tap on that control holds for this: its review, warning, Stop window and private fields. */
+     * so whatever holds for a tap on that control holds for this: its review, the question and private fields. */
     data class Tap(val ref: Int, val double: Boolean = false, val playbackPause: Boolean? = null, val level: String? = null) : Act {
         /** Local to this dispatch. A copy or repeat must not inherit the planner's name. */
         var plannedTarget: DescribedTarget? = null
@@ -339,7 +339,7 @@ internal enum class Effect {
     NONE,
     /** A reversible change the person asked for, such as saving an alarm or switching a setting. */
     CHANGE,
-    /** Proposes a final action ([Decision.kind]). Sends and calls require local playback and a Stop window. */
+    /** Proposes a final action ([Decision.kind]). The phone asks the owner first. */
     COMMIT
 }
 
@@ -373,8 +373,7 @@ internal sealed interface Done {
     data class Unchanged(val view: ScreenView, val report: String = "", val ended: Boolean = false,
                          val contact: ContactDetails.Match? = null) : Done
     /** [untouched]: refused before anything was dispatched, so nothing on the screen may have happened. */
-    data class Refused(val reason: String, val untouched: Boolean = false,
-                       val interruptedFinal: InterruptedFinal? = null) : Done
+    data class Refused(val reason: String, val untouched: Boolean = false) : Done
 }
 
 /** Only the summary is for display. Speak the fixed feedback line, never screen content. */
@@ -391,8 +390,6 @@ internal data class AgentResult(
     val plan: PlanCount? = null,
     /** Visible success only. Never silence a failure or an answer using its wording. */
     val quiet: Boolean = false,
-    /** Only an announced call or message cancelled before a click. No recipient, text or authority. */
-    val interruptedFinal: InterruptedFinal? = null,
     val detail: AnswerCard? = null,
     /** Go with the answer into the chat. */
     val pictures: List<ShownPicture> = emptyList(),
@@ -465,15 +462,17 @@ internal interface Brain : Engine {
 }
 
 internal interface Hands {
-    /** Required for an audible final action. Missing playback must never silently authorize it. */
-    val spokenFinal: SpokenFinal? get() = null
+    /** Required for every final action. Without one there is none. */
+    val finalGate: FinalGate? get() = null
+    /** The owner can be asked about a final step now and hear it: a call, spoken answers and the screen are there. */
+    fun canAsk() = true
     /** Local-only, one explicit SMS destination. No draft, model or generic app launch. */
     fun openPersonalChat(contact: SavedContact, current: () -> Boolean): PersonalChat? = null
-    /** A saved contact's name for a phone number, from Contacts only, for the warning before a direct call. */
+    /** A saved contact's name for a phone number, from Contacts only, for the question before a direct call. */
     fun contactName(number: String): String? = null
-    /** Why the phone would refuse a direct request, checked before any warning; null if it would go ahead. */
+    /** Why the phone would refuse a direct request, checked before any question; null if it would go ahead. */
     fun requestRefusal(request: Act.Request): String? = null
-    /** Why no finger may make the final [act], because the floating icon lies there, asked before any warning; null if it may. */
+    /** Why no finger may make the final [act], because the floating icon lies there, checked before any question; null if it may. */
     fun fingerRefusal(act: Act, view: ScreenView): String? = null
     /** The notifications desk; null where there is none. */
     fun notices(): NoticeDesk? = null
@@ -538,13 +537,13 @@ internal interface Hands {
      * A final action such as a send. If the person touched the screen since the last step, refuse with
      * [NOT_SENT] before dispatching anything. Check [current] at the control, after any waits
      * or fresh lookups. Its result is always read from a settled screen.
-     * A final drag keeps its whole-screen comparison. Every other announced final action has no screen check: its
+     * A final drag keeps its whole-screen comparison. Every other final action ([target]) has no screen check: its
      * control is located on the current screen by [locate], or reported [MISSING].
      */
-    fun performFinal(act: Act, view: ScreenView, announcement: AnnouncedAction? = null, current: () -> Boolean): Done {
+    fun performFinal(act: Act, view: ScreenView, target: FinalAction? = null, current: () -> Boolean): Done {
         val fresh = quickLook()
         if (!current()) return Done.Refused(CHANGED, untouched = true)
-        val next = if (announcement != null) fresh?.let { locateFinal(act, view, it) } ?: return Done.Refused(MISSING, untouched = true)
+        val next = if (target != null) fresh?.let { locateFinal(act, view, it) } ?: return Done.Refused(MISSING, untouched = true)
             else act.takeIf { fresh != null && sameApproval(view, fresh) } ?: return Done.Refused(CHANGED, untouched = true)
         return if (current()) perform(next, checkNotNull(fresh), more = false) else Done.Refused(CHANGED, untouched = true)
     }
@@ -558,7 +557,7 @@ internal interface Hands {
                 fresh.window == approved.window && fresh.cut == approved.cut &&
                 fresh.beyond == approved.beyond && AgentExecutor.sameScreen(approved, fresh)
 
-        /** The announced act on the current screen: its control found by [locate], a coordinate with the same controls
+        /** The final act on the current screen: its control found by [locate], a coordinate with the same controls
          * under it. Null when the control is not there. */
         fun locateFinal(act: Act, view: ScreenView, fresh: ScreenView): Act? {
             if (fresh.app != view.app) return null
@@ -573,8 +572,8 @@ internal interface Hands {
         }
 
         /**
-         * Finds the announced control for the final tap, which comes four or more seconds after the planner's read
-         * (the announcement and the Stop window), when a keyboard closing and a list reflowing are normal. This is
+         * Finds the control for the final tap, which comes a moment after the page was read,
+         * when a keyboard closing and a list reflowing are normal. This is
          * locating the button, not a safety check: no distance limit and no comparison of anything else on screen.
          * The control with the same role and label, and without a label with the same id, if it has one; among
          * several, the one whose containing row or card has the same label as the original's; if that leaves several or none, the one nearest the original position.
@@ -600,7 +599,7 @@ internal interface Hands {
             }
         }
 
-        /** An announced final action whose control is no longer on the screen. Nothing was tapped. */
+        /** A final action whose control is no longer on the screen. Nothing was tapped. */
         const val MISSING = "I couldn’t find the button for the final step on the screen, so I didn’t tap it."
         /** For the planner. Stop has to work until the very moment of a final action. */
         const val NO_DRAG = "Once a drag moves, Stop cannot hold it any more, so a final one is not made. Nothing was touched. Use a button or a menu of the page."

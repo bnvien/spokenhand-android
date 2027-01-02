@@ -59,10 +59,9 @@ class ContinueAfterQuestionTest {
         override fun apps() = listOf("Lab Mail", "Lab Chat", "Lab Calendar")
         override fun observe() = ScreenView(app, app, listOf(ScreenItem(1, "button", "Open $app", tappable = true),
             ScreenItem(2, "button", "Next", tappable = true), ScreenItem(9, "button", "Send", tappable = true)), window = app)
-        val warnings = mutableListOf<String>()
         var speaks = false
-        private val voice = inertSpeech { words, _ -> warnings += words; assertFalse(send in performed) }
-        override val spokenFinal get() = voice.takeIf { speaks }
+        private val voice = readyGate()
+        override val finalGate get() = voice.takeIf { speaks }
         override fun perform(act: Act, view: ScreenView): Done {
             performed += act
             app = if (act is Act.OpenApp) act.name else "$app >"
@@ -95,7 +94,6 @@ class ContinueAfterQuestionTest {
             run = null
             results += result
             thread.finished(result.summary, emptyList(), null, stopped = result.state == AgentState.STOPPED)
-            session.interrupted(result, made.loop.interrupted)
             session.result(result)
         }
         override val pendingAnswer get() = run?.let { it.question != null && it.permit.active() } == true
@@ -234,17 +232,17 @@ class ContinueAfterQuestionTest {
         }
     }
 
-    @Test fun yesToAQuestionAboutAFinalStepNeverReplacesTheSpokenWarning() {
+    /** A question of the planner's own is no question about a final step: the phone asks it itself. */
+    @Test fun yesToThePlannersOwnQuestionNeverDoesAFinalStep() {
         for (speaks in listOf(false, true)) {
-            val room = Room(Act.OpenApp("Lab Chat"), Act.Ask("Shall I send it?"), send, Act.GiveUp("Stopped."),
+            val room = Room(Act.OpenApp("Lab Chat"), Act.Ask("Is it for Sam Park?"), send, Act.GiveUp("Stopped."),
                 Act.GiveUp("Stopped.")).open()
             room.speaks = speaks
             room.say("Send Sam Park a note that says hello")
             room.say("Yes")
             assertEquals(1, room.runs.size)
-            // No voice, no action. With a voice the warning comes first (checked where it is spoken).
-            assertEquals(speaks, send in room.performed)
-            assertEquals(if (speaks) listOf("Sending the message.") else emptyList<String>(), room.warnings)
+            assertFalse(send in room.performed)
+            assertEquals(if (speaks) "Shall I send this?" else null, room.run?.question)
         }
     }
 

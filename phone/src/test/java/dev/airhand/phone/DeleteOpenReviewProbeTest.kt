@@ -31,7 +31,7 @@ class DeleteOpenReviewProbeTest {
 
     private class Device(var screen: ScreenView, var next: ScreenView) : Hands {
         var taps = 0
-        override val spokenFinal = inertSpeech()
+        override val finalGate = readyGate()
         override fun observe() = screen
         override fun apps() = emptyList<String>()
         override fun perform(act: Act, view: ScreenView): Done {
@@ -42,9 +42,9 @@ class DeleteOpenReviewProbeTest {
     }
     private fun executor(device: Device) =
         AgentExecutor(device, AccessWindow.agent({ 0 }) { true })
-            .forRun("run", null)
+            .inACall()
     private fun Device.commit(ex: AgentExecutor, words: String) =
-        ex.execute(words, screen, apps(), step, listOf(words))
+        ex.withAYes(screen, step, listOf(words))
 
 
     private val page = ScreenView("mail", "Mail", listOf(heading("Team lunch"),

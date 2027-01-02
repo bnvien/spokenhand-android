@@ -6,8 +6,6 @@ android {
     }
     namespace = "dev.airhand.phone"
     buildFeatures { buildConfig = true; resValues = true }
-    // The small ear for a spoken "Stop" (StopModel.kt) lies uncompressed in the app.
-    androidResources { noCompress += "onnx" }
     compileSdk = 37
     sourceSets.getByName("main") {
         kotlin.directories.add("../shared/java")
@@ -62,9 +60,5 @@ dependencies {
     // WebRTC for the voice call with a camera, BSD-3-Clause. Maven Central AAR SHA-256
     // a7fce0bd117e52e7dcf5f89a8a706ff4b7c03fb54f496fb404a03f87b215e343
     implementation("io.github.webrtc-sdk:android:150.7871.10")
-    // ONNX Runtime for the small ear for a spoken "Stop" (StopModel.kt), MIT. Maven Central AAR SHA-256
-    // 077dec5e2d821234c7dc0aba584bec8f999854b546c754cab93a90741c56fbeb
-    // Not an older, smaller one: before 1.24 it rounds more roughly on processors with matrix instructions.
-    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.27.0")
     testImplementation("junit:junit:4.13.2")
 }

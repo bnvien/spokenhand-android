@@ -20,7 +20,7 @@ class RecipientRegressReviewTest {
                 editable = true, area = listOf(70, 900, 800, 950))) +
             if (group) listOf(ScreenItem(6, "text", "3 people", area = listOf(70, 95, 800, 125))) else emptyList())
         val hands = object : Hands {
-            override val spokenFinal = inertSpeech()
+            override val finalGate = readyGate()
             override fun apps() = listOf("Lab Chat", "Lab Mail", "Lab Shop")
             override fun observe() = page
             override fun perform(act: Act, view: ScreenView): Done {
@@ -37,9 +37,9 @@ class RecipientRegressReviewTest {
                 return Done.Changed(page)
             }
         }
-        val executor = AgentExecutor(hands, AccessWindow.agent({ 0L }) { true }).forRun("run", trial.approval)
+        val executor = AgentExecutor(hands, AccessWindow.agent({ 0L }) { true }).forRun("run", trial.approval.apply { voiceExchange = ReviewExchange() })
         for (step in listOf(Decision(Act.Type(3, body), "Type"), Decision(Act.Tap(1), "Send", Effect.COMMIT))) {
-            val done = executor.execute(opening, page, hands.apps(), step, words)
+            val done = executor.withAYes(page, step, words, hands.apps())
             if (done is Done.Refused) return events + done.reason
         }
         return events

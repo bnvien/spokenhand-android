@@ -28,7 +28,6 @@ internal interface SessionHost {
     val early: HeadStart.Stage? get() = null
     fun show(event: LiveEvent)
     fun begin(words: String): Boolean
-    fun beginSpoken(retry: SpokenResume.Retry): Boolean = false
     fun liveFollowUp(words: String): Boolean = false
     fun answer(words: String): Boolean
     val pendingAnswer: Boolean get() = false

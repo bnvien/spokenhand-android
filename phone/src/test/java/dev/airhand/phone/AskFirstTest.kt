@@ -6,12 +6,10 @@ import org.junit.Before
 import org.junit.Test
 import dev.airhand.phone.FinalAnswer.Said.*
 
-/** A final action in a language in which the phone can't announce one: the owner is asked, and only their yes does it. */
+/** A final action: the owner is asked, and only their yes does it. */
 class AskFirstTest {
-    private val english = EngineJson.read(java.io.File("src/main/resources/languages/en.json").readText())!!
-
-    /** English words, and a file that says false: the line of the file is all it takes. */
-    @Before fun trial() { Languages.now = Language("en", english + ("announcements" to false)) }
+    /** English as it comes with the app. */
+    @Before fun trial() { Languages.now = Languages.english }
     @After fun back() { Languages.now = Languages.english }
 
     private var time = 0L
@@ -21,17 +19,23 @@ class AskFirstTest {
     private var atLook: () -> Unit = {}
     private var atPlan: () -> Unit = {}
     private var contact: String? = null
+    /** There is a voice, it can be used now, and the icon can be pressed. */
+    private var speaks = true
+    private var askable = true
+    private var icon = true
     /** What comes of a step. */
     private var comes: () -> Done = { Done.Changed(screen) }
     private fun chat(text: String, who: String = "Mira", more: List<ScreenItem> = emptyList()) = ScreenView("chat", "Chat", listOf(ScreenItem(1, "button", "Send", tappable = true, area = listOf(900, 750, 990, 880)),
         ScreenItem(2, "heading", who, area = listOf(0, 20, 900, 90)), ScreenItem(3, "field", text, "Message", editable = true, area = listOf(0, 750, 890, 880))) + more, window = "w").pictured()
     private val phone = object : Hands {
-        override val spokenFinal = inertSpeech { words, _ -> fail("Nothing is announced: $words") }
+        private val gate = readyGate { if (!icon) finalGate!!.stopFrame(it, false, 0L) }
+        override val finalGate: FinalGate? get() = gate.takeIf { speaks }
+        override fun canAsk() = askable
         override fun apps() = listOf("Chat", "Maps")
         override fun contactName(number: String) = contact
         override fun observe(): ScreenView { atLook(); return screen }
         override fun perform(act: Act, view: ScreenView): Done { did += act; return comes() }
-        override fun performFinal(act: Act, view: ScreenView, announcement: AnnouncedAction?, current: () -> Boolean): Done {
+        override fun performFinal(act: Act, view: ScreenView, target: FinalAction?, current: () -> Boolean): Done {
             atTap()
             return if (current()) perform(act, view) else Done.Refused(Hands.CHANGED, untouched = true)
         }
@@ -193,8 +197,8 @@ class AskFirstTest {
         assertTrue("$did $answered", did.isEmpty() && answered.isEmpty())
     }
 
-    @Test fun theSameHoldsInEachLanguageWhoseFileSaysFalse() {
-        for (language in Languages.all.filter { !it.announces }) {
+    @Test fun theSameHoldsInEachLanguage() {
+        for (language in Languages.all) {
             Languages.now = language
             did.clear()
             val own = AccessWindow.agent({ time }) { true }
@@ -299,7 +303,7 @@ class AskFirstTest {
             then(send, send)
             assertEquals("$decides", AgentState.ASK, loop.resume("Yes").state)
             val end = loop.resume("Yes")
-            assertEquals("$decides", AgentState.COMMIT to SpokenFinal.LAST_TAP, end.state to end.summary)
+            assertEquals("$decides", AgentState.COMMIT to FinalGate.LAST_TAP, end.state to end.summary)
             assertTrue("$decides $did", did.isEmpty())
         }
     }
@@ -372,20 +376,96 @@ class AskFirstTest {
         assertEquals(listOf(call.act), did)
     }
 
-    /** The one way to every final action stays shut by itself, whoever calls it. */
-    @Test fun withoutAYesNothingPassesTheGuard() {
-        var done = false
-        val shut = inertSpeech().run("Sending it.", { true }) { done = true; Done.Changed(screen) }
-        assertEquals(Done.Refused(SpokenFinal.LAST_TAP, untouched = true), shut)
-        assertFalse(done)
-        assertTrue(inertSpeech().run("Sending it.", { true }, agreed = true) { done = true; Done.Changed(screen) } is Done.Changed)
-        assertTrue(done)
+    /** Spoken answers off, the phone locked, or no voice at all: nobody can be asked, so nothing is done and nothing waits for a yes. */
+    @Test fun withoutAVoiceNothingIsAskedOrDone() {
+        for (gone in listOf({ speaks = false }, { askable = false })) {
+            plan.clear(); told.clear()
+            speaks = true; askable = true
+            gone()
+            plan += send
+            then(sent, sent)
+            val loop = AgentLoop(brain, phone, AccessWindow.agent({ time }) { true }, approval, onSay = { told += it })
+            assertNotEquals(AgentState.ASK, loop.start("Write to Mira", "run").state)
+            assertFalse(loop.asksFirst)
+            assertTrue("$did", did.isEmpty())
+        }
+    }
+
+    /** They said yes, and then the voice, the icon or the screen is gone before the tap. */
+    @Test fun aYesIsWorthNothingWithoutAVoiceAndAnIcon() {
+        for ((why, gone) in listOf("no voice" to { speaks = false }, "answers off" to { askable = false }, "no icon" to { icon = false })) for (late in listOf(false, true)) {
+            if (late && why != "answers off") continue
+            speaks = true; askable = true; icon = true
+            val end = agreedTo(send) { if (late) atTap = { atTap = {}; gone() } else gone() }
+            assertEquals("$why $late", AgentState.FAILED to FinalGate.FAILED, end.state to end.summary)
+            assertTrue("$why $late $did", did.isEmpty())
+            assertFalse("$why $late", TaskStep.Confirmed in told)
+        }
+    }
+
+    /** The owner begins to speak when the tap is on its way. What they say is not known yet, so it waits for them. */
+    @Test fun wordsThatBeginBeforeTheTapHoldItBack() {
+        var speech = 0L
+        for (step in listOf(send, Decision(Act.Swipe(DropSpot(800, 350), DropSpot(100, 350)), "Deleting the message", Effect.COMMIT))) {
+            plan.clear()
+            plan += step
+            val loop = AgentLoop(brain, phone, AccessWindow.agent({ time }) { true }, approval, speechStarts = { speech }, readAnswer = { _, _, _ -> YES })
+            assertEquals(AgentState.ASK, loop.start("Write to Mira", "run").state)
+            var onTheWay = false
+            atTap = { speech++; onTheWay = true }
+            then(Decision(Act.Finish("Well.", ""), "Answering"))
+            loop.spoken("Yes")
+            assertTrue("${step.act}", onTheWay)
+            assertTrue("$did", did.isEmpty())
+        }
+    }
+
+    /** One yes is one tap. What may have gone out is not done again, neither on the old yes nor by asking once more. */
+    @Test fun whatMayHaveGoneOutIsNotDoneAgain() {
+        comes = { Done.Refused(SessionActions.UNCERTAIN) }
+        val end = agreedTo(send, send, send, Decision(Act.Finish("I can't tell whether it went out.", ""), "Answering"))
+        assertNotEquals("${end.summary} $did", AgentState.ASK, end.state)
+        assertEquals("$did", 1, did.size)
+        assertFalse(TaskStep.Confirmed in told)
+    }
+
+    /** A password on the page is neither read out nor sent to the model that reads the yes, and nothing final is written into it. */
+    @Test fun aSecretIsNoPartOfTheQuestion() {
+        val secret = ScreenItem(4, "field", "lantern-7", "Password", editable = true, secret = true, area = listOf(0, 500, 900, 600))
+        screen = chat("See you at six", more = listOf(secret))
+        val step = send.copy(recipient = "lantern-7", message = "lantern-7")
+        val held = checkNotNull(AgentExecutor(phone, permit).inACall().apply { execute("Write", screen, emptyList(), step, listOf("Write")) }.asks)
+        assertEquals("Shall I send this to Mira: “See you at six”?", held.question)
+        assertFalse("lantern-7" in EngineJson.write(FinalAnswer.body(held, listOf(false to held.question, true to "Yes"), QuickModel.LUNA)))
+        val typed = AgentExecutor(phone, permit).inACall()
+        assertTrue(typed.execute("Write", screen, emptyList(), Decision(Act.Type(4, "value", true), "Typing", Effect.COMMIT), listOf("Write")).let { it is Done.Refused && it.untouched })
+        assertNull(typed.asks)
+        assertTrue("$did", did.isEmpty())
+    }
+
+    /** Whom a call reaches is read from the page and the phone's contacts, never from the planner. A name has to belong to that number. */
+    @Test fun aCallNamesWhoeverThePageTiesToTheNumber() {
+        fun pad(vararg rows: ScreenItem) = ScreenView("dialer", "Phone", listOf(ScreenItem(1, "button", "Call", tappable = true, area = listOf(810, 750, 985, 870)),
+            ScreenItem(2, "field", "202-555-0138", "Phone number", editable = true, id = "digits")) + rows, window = "w").pictured()
+        val number = "the number ending in 0 1 3 8"
+        for ((page, saved, whom) in listOf(
+            Triple(pad(), null, number), Triple(pad(), "Nell Ford", "Nell Ford"),
+            Triple(pad(ScreenItem(3, "row", "Nell Ford +12025550138 · +1 202-555-0138", tappable = true)), null, "Nell Ford"),
+            Triple(pad(ScreenItem(3, "row", "Juno Hale +1 202-555-0199")), null, number),
+            Triple(pad(ScreenItem(3, "button", "Add 202-555-0138 to contacts", tappable = true)), null, number),
+            Triple(pad(ScreenItem(3, "row", "Nell Ford 202-555-0138"), ScreenItem(4, "row", "Juno Hale 202-555-0138")), null, number))) {
+            screen = page
+            contact = saved
+            val asked = AgentExecutor(phone, permit).inACall()
+            asked.execute("Call", page, emptyList(), Decision(Act.Tap(1), "Calling Sam", Effect.COMMIT, kind = AgentGate.Kind.CALL, recipient = "Sam"), listOf("Call"))
+            assertEquals("${page.items}", "Shall I call $whom?", asked.asks?.question)
+        }
     }
 
     @Test fun withoutACallNobodyCanBeAsked() {
         plan += send
         val result = loop(null).start("Write to Mira", "run")
-        assertEquals(AgentState.COMMIT to SpokenFinal.LAST_TAP, result.state to result.summary)
+        assertEquals(AgentState.COMMIT to FinalGate.LAST_TAP, result.state to result.summary)
     }
 
     @Test fun aLongMessageIsReadInPart() {
@@ -571,6 +651,105 @@ class AskFirstTest {
         }
     }
 
+    /** "Text Mira and Ben": each message has its own question, and the yes to the first is none to the second. */
+    @Test fun eachOfTwoMessagesInOneRequestIsAskedAbout() {
+        plan += send
+        val loop = loop()
+        assertEquals("Shall I send this to Mira: “See you at six”?", loop.start("Tell Mira and Ben that I will be there at six", "run").summary)
+        read = { YES }
+        comes = { screen = chat("See you at six", "Ben"); Done.Changed(screen) }
+        then(send.copy(recipient = "Ben"))
+        val second = loop.spoken("Yes")
+        assertEquals(AgentState.ASK to "Shall I send this to Ben: “See you at six”?", second.state to second.summary)
+        assertEquals(1, did.size)
+        assertEquals("The first is confirmed by itself", 1, told.count { it == TaskStep.Confirmed })
+        then(sent)
+        loop.spoken("Yes")
+        assertEquals(2, did.size)
+        assertEquals(2, told.count { it == TaskStep.Confirmed })
+    }
+
+    /** A final swipe or drag has no button to find again. So after the yes the whole page has to be the one they were asked on. */
+    @Test fun aFinalSwipeOrDragIsAskedAboutAndNeedsTheSamePage() {
+        val mail = ScreenView("mail", "Mail", listOf(ScreenItem(1, "list", scrollable = true, area = listOf(0, 100, 1000, 900)), ScreenItem(2, "text", "Jo Diaz · Invoice", within = 1, area = listOf(0, 300, 1000, 400)),
+            ScreenItem(3, "text", "Bin", area = listOf(0, 910, 1000, 990))), window = "w").pictured()
+        val fewer = mail.copy(items = mail.items.map { if (it.ref == 2) it.copy(text = "Ada Reed · Lunch") else it })
+        val swipe = Decision(Act.Swipe(DropSpot(800, 350), DropSpot(100, 350)), "Deleting the mail from Jo Diaz", Effect.COMMIT)
+        for (step in listOf(swipe, swipe.copy(act = Act.DragDrop(2, 3)), swipe.copy(act = Act.Scroll(2, Direction.RIGHT)))) for (decides in listOf(YES, null, NO)) for (later in listOf(mail, fewer)) {
+            val case = "${step.act} $decides ${later === mail}"
+            plan.clear(); did.clear(); told.clear()
+            screen = mail
+            plan += step
+            val loop = AgentLoop(brain, phone, AccessWindow.agent({ time }) { true }, approval, onSay = { told += it }, readAnswer = { _, _, _ -> decides })
+            assertEquals(case, AgentState.ASK to "Deleting the mail from Jo Diaz. Shall I do it?", loop.start("Delete the mail from Jo Diaz", "run").let { it.state to it.summary })
+            assertTrue(case, did.isEmpty())
+            screen = later
+            // The planner is asked only when it has to tell, and afterwards.
+            if (decides == null && later === mail) then(step)
+            then(Decision(Act.Finish("That is all.", ""), "Answering"))
+            loop.spoken("Yes")
+            val done = decides != NO && later === mail
+            assertEquals(case, if (done) listOf(step.act) else emptyList(), did)
+            assertEquals(case, done, TaskStep.Confirmed in told)
+        }
+    }
+
+    /** A yes that comes with another step than the one it was given for asks about that step, and does neither. */
+    @Test fun aYesForOneStepIsAQuestionForAnother() {
+        fun swipe(what: String) = Decision(Act.Swipe(DropSpot(800, 350), DropSpot(100, 350)), "Deleting the mail from $what", Effect.COMMIT)
+        for ((first, other) in listOf((send to chat("See you at six")) to (send.copy(message = "See you at nine") to chat("See you at nine")),
+            (swipe("Jo Diaz") to screen) to (swipe("Ada Reed") to screen))) {
+            did.clear()
+            fun execute(what: Pair<Decision, ScreenView>, agreed: HeldStep? = null) = AgentExecutor(phone, AccessWindow.agent({ time }) { true }).forRun("run", approval).let { on ->
+                screen = what.second
+                on.execute("Do it", what.second, emptyList(), what.first, listOf("Do it"), agreed = agreed) to on.asks
+            }
+            val (_, asked) = execute(first)
+            assertNotNull(asked)
+            val (result, next) = execute(other, asked)
+            assertTrue("$result", result is Done.Refused && result.untouched)
+            assertTrue("$did", did.isEmpty())
+            assertNotEquals(asked!!.question, checkNotNull(next).question)
+            assertTrue(execute(other, next).first is Done.Changed)
+            assertEquals(listOf(other.first.act), did)
+        }
+    }
+
+    /** Nobody can press a slider that takes a level, and it is still a control of its own that is found again. */
+    @Test fun aSliderThatPaysIsAskedAbout() {
+        fun page(more: Int = 0, price: String = "12 credits") = ScreenView("ferry", "Ferry", (0 until more).map { ScreenItem(it + 1, "image", area = listOf(0, 50 * it, 1000, 50 * it + 40)) } +
+            ScreenItem(more + 1, "slider", "Slide to pay $price", settable = true, value = "0%", area = listOf(50, 700, 950, 780)), window = "w").pictured()
+        val pay = Decision(Act.Tap(1, level = "100%"), "Paying for the ticket", Effect.COMMIT, kind = AgentGate.Kind.BUY)
+        for ((later, done) in listOf(page() to listOf(pay.act), page(more = 2) to listOf(Act.Tap(3, level = "100%")), page(price = "90 credits") to emptyList())) {
+            plan.clear(); did.clear()
+            screen = page()
+            plan += pay
+            val loop = AgentLoop(brain, phone, AccessWindow.agent({ time }) { true }, approval, readAnswer = { _, _, _ -> YES })
+            assertEquals(AgentState.ASK, loop.start("Pay for the ticket", "run").state)
+            screen = later
+            then(Decision(Act.Finish("That is all.", ""), "Answering"))
+            loop.spoken("Yes")
+            assertEquals(done, did)
+        }
+    }
+
+    /** A spot inside a row, such as an icon that Android doesn't list, stays that spot and never becomes a tap on the row. */
+    @Test fun aSpotInsideARowIsTappedThereAndNotTheRow() {
+        val albums = ScreenView("photos", "Albums", listOf(ScreenItem(1, "row", "Harbor walk", tappable = true, area = listOf(0, 250, 1000, 350)), ScreenItem(2, "text", "4 albums", area = listOf(0, 900, 1000, 950))), window = "w").pictured()
+        val spot = Decision(Act.TapAt(925, 300), "Deleting the album Harbor walk", Effect.COMMIT, kind = AgentGate.Kind.DELETE)
+        for ((later, done) in listOf(albums to listOf<Act>(spot.act), albums.copy(items = albums.items.map { if (it.ref == 2) it.copy(text = "3 albums") else it }) to emptyList())) {
+            plan.clear(); did.clear()
+            screen = albums
+            plan += spot
+            val loop = AgentLoop(brain, phone, AccessWindow.agent({ time }) { true }, approval, readAnswer = { _, _, _ -> YES })
+            assertEquals(AgentState.ASK, loop.start("Delete the album Harbor walk", "run").state)
+            screen = later
+            then(Decision(Act.Finish("That is all.", ""), "Answering"))
+            loop.spoken("Yes")
+            assertEquals(done, did)
+        }
+    }
+
     /** Two numbers of one person are two calls, though the question sounds the same. */
     @Test fun anotherNumberOfTheSamePersonIsAskedAbout() {
         fun call(number: String) = Decision(Act.Request("android.intent.action.CALL", "tel:$number", "", "", emptyList(), true), "Calling", Effect.COMMIT, kind = AgentGate.Kind.CALL)
@@ -597,21 +776,6 @@ class AskFirstTest {
             assertEquals("${first.act}", AgentState.ASK, loop.spoken("Check the time first").state)
             assertTrue("$did", did.none { it is Act.Tap })
         }
-    }
-
-    @Test fun inEnglishTheContactIsLookedUpOnce() {
-        Languages.now = Languages.english
-        val asks = mutableListOf<String>()
-        val dialer = ScreenView("dialer", "Phone", listOf(ScreenItem(1, "button", "Call 555-014-2071", tappable = true, area = listOf(0, 800, 900, 880))), window = "w").pictured()
-        val hands = object : Hands {
-            override val spokenFinal = inertSpeech()
-            override fun apps() = listOf("Phone")
-            override fun observe() = dialer
-            override fun contactName(number: String): String? { asks += number; return "Pat" }
-            override fun perform(act: Act, view: ScreenView): Done = Done.Changed(dialer)
-        }
-        AgentExecutor(hands, permit).forRun("run", null).execute("Call Pat", dialer, hands.apps(), Decision(Act.Tap(1), "Calling", Effect.COMMIT, kind = AgentGate.Kind.CALL), listOf("Call Pat"))
-        assertEquals("$asks", 1, asks.size)
     }
 
     @Test fun theDecisionModelGetsTheDialogueAndHasToBeSure() {

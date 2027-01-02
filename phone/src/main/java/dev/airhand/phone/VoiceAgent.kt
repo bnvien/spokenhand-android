@@ -27,20 +27,6 @@ internal interface VoiceAgent : AutoCloseable {
     fun cancelOutcomeRetry() = Unit
     /** The owner tapped stop: end the session, stop playback and close the microphone. */
     override fun close()
-    /** True when this model can speak the pre-action warning in the owner's selected voice. */
-    val speaksWarnings: Boolean get() = false
-    /** Ask the model to say the exact warning [words] now. Never waits for speech. Proof that it
-     *  played comes only from [ModelWarning]; false when the model cannot be asked. */
-    fun requestWarning(words: String): Boolean = false
-    /** Android verified a Stop before dispatch. Pass the fact on without blocking cancellation. */
-    fun confirmStopped(kind: AgentGate.Kind) = Unit
-}
-
-/** A pre-action warning in the voice model's own voice, checked on the phone. */
-internal interface ModelVoiceWarning {
-    /** This phone's recogniser can tie the model's warning to playback. */
-    val verifiable: Boolean
-    fun speak(words: String, ticket: ReadbackWindow.Ticket, valid: () -> Boolean): Boolean
 }
 
 /** What a [VoiceAgent] can ask of Airhand. Implemented by the live session; faked in unit tests. */
@@ -49,8 +35,10 @@ internal interface VoiceAgentHost {
     val shortcutSilence: ShortcutSilence? get() = null
     /** The owner began to speak. With the faster planner on, the screen may go ahead of the words. */
     fun spoken() = Unit
-    /** Only the current local final announcement. Also checked on capture and receive threads. */
-    val readback: ReadbackWindow? get() = null
+    /** The final action on its way, if there is one. Also asked on the receive thread. */
+    val finalGate: FinalGate? get() = null
+    /** The very sound of the microphone, for whoever listens along ([EarlyStart]). On the capture thread. */
+    fun microphone(samples: ShortArray, rate: Int) = Unit
     /**
      * Run one phone task with Airhand's existing agent (planner plus PhoneHands) and call [done] once with a
      * short plain outcome the model can speak, such as "Sent See you soon to Sam." [progress] carries short
@@ -59,8 +47,6 @@ internal interface VoiceAgentHost {
     fun phoneTask(request: String, progress: (String) -> Unit, done: (outcome: VoiceOutcome) -> Unit)
     fun ownerTask(request: String, input: String, progress: (String) -> Unit, done: (VoiceOutcome) -> Unit) =
         phoneTask(request, progress, done)
-    fun continueSpoken(start: Long, end: Long, done: (VoiceOutcome) -> Unit) = Unit
-    fun overlapping(words: String, final: Boolean) = heard(words, final)
     /** Accept new words into the running task and give its result to the latest delegation. */
     fun revisePhoneTask(words: String, done: (VoiceOutcome) -> Unit): Boolean = false
     /** The task's question still owns the next reply after its spoken update. */
@@ -70,7 +56,7 @@ internal interface VoiceAgentHost {
     fun cancelPhoneTask()
     /** The owner said stop or ended the call by voice, whether or not a task runs. What was begun while they spoke is over ([HeadStart.stop]). */
     fun ownerStopped() = Unit
-    /** A voice brake still cancels all work. Only the interrupted announcement can report the outcome. */
+    /** A voice brake cancels all work. */
     fun stopByVoice() = cancelPhoneTask()
     /** The owner's words, for the bubble under the icon and the session record. */
     fun heard(words: String, final: Boolean)

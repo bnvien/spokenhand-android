@@ -66,7 +66,7 @@ internal object OwnPages {
     private const val BOX = "chat_box"
     const val DRAFT = "I typed nothing: the message bar holds an unsent draft, and it stays as it is."
 
-    /** Why [act] is not done on [view], or null. It is said before any warning, so nothing is announced that will not happen. */
+    /** Why [act] is not done on [view], or null. It is said before any question, so nothing is asked that will not happen. */
     fun refusal(view: ScreenView, act: Act): String? {
         if (view.app != APP || view.unreadable) return null
         fun item(ref: Int?) = view.items.filter { it.ref == ref }

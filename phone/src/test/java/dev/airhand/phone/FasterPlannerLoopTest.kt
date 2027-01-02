@@ -71,6 +71,9 @@ class FasterPlannerLoopTest {
 
     private fun run(planner: Brain, lab: Hands, goal: String = "Note the kettle") =
         AgentLoop(planner, lab, AccessWindow.agent({ time }) { true }).start(goal, "run")
+    /** In a call, where they say yes to each final step. */
+    private fun agreed(planner: Brain, lab: Hands, goal: String, asked: (String) -> Unit = {}) =
+        AgentLoop(planner, lab, AccessWindow.agent({ time }) { true }, LiveApproval().apply { voiceExchange = ReviewExchange() }, readAnswer = YES_TO_ALL).withYeses(goal, asked = asked)
 
     @org.junit.Ignore("known and left as it is: the app does something else here")
     @Test fun aNumberDoesNotMoveToAnotherConversationWhenItsRowIsGone() {
@@ -154,8 +157,8 @@ class FasterPlannerLoopTest {
         }
     }
 
-    @Test fun aTransferOnSendKeepsThePlannersPaymentWarning() {
-        val warnings = mutableListOf<String>()
+    @Test fun aTransferOnSendIsAskedAboutWithItsAmount() {
+        val questions = mutableListOf<String>()
         val presses = mutableListOf<Act>()
         val view = ScreenView("example.wallet", "Wallet", listOf(
             item(1, "heading", "Review transfer", 50, tappable = false),
@@ -164,7 +167,7 @@ class FasterPlannerLoopTest {
             item(4, "button", "Send", 810).copy(id = "send_button")
         ), paymentMetadata = true)
         val hands = object : Hands {
-            override val spokenFinal = inertSpeech { words, _ -> warnings += words }
+            override val finalGate = readyGate()
             override fun apps() = listOf("Wallet")
             override fun observe() = view
             override fun perform(act: Act, view: ScreenView): Done {
@@ -174,47 +177,9 @@ class FasterPlannerLoopTest {
         }
         val answer = step("""{"op":"Tap","target":{"ref":4}}""", "COMMIT_BUY").replace("Working", "Paying Mira $25")
         val planner = Planner(answer(answer), answer(finish("Paid", "Paid")))
-        run(planner, hands, "Pay Mira $25")
+        agreed(planner, hands, "Pay Mira $25") { assertTrue(presses.isEmpty()); questions += it }
         assertEquals(listOf(Act.Tap(4)), presses)
-        assertTrue("Before $presses the warning was $warnings", warnings.single().contains("Paying Mira $25"))
-    }
-
-    private fun warning(note: String, vararg items: ScreenItem, payment: Boolean = false, recipient: String = "", message: String = ""): String {
-        val view = ScreenView("example.app", "App", items.toList(), paymentMetadata = payment)
-        val step = Decision(Act.Tap(items.last().ref), note, Effect.COMMIT, kind = AgentGate.Kind.SEND, recipient = recipient, message = message)
-        val facts = checkNotNull(AgentGate.finalAction(view, listOf("App"), step))
-        return SpokenFinal.words(facts, view, step) ?: FinalWarning.words(step, fallback = facts.warning())
-    }
-
-    /** The sentence of 4.16.4 where it names somebody. The planner's words where it would name nobody, or where the note names an amount
-     * and there is nothing but money. */
-    @Test fun thePlannerSaysWhatASendIsOnlyWhereTheSentenceWouldNot() {
-        val mira = item(1, "heading", "Mira", 50, tappable = false)
-        val amount = item(2, "text", "Amount $25", 260, tappable = false)
-        val send = item(4, "button", "Send", 810)
-        val memo = item(3, "field", "For dinner", 400, editable = true, hint = "Add a message")
-        assertEquals("Nobody is named", "Paying Mira.", warning("Paying Mira", amount, send))
-        assertEquals("The memo is read as a short draft is", "Paying Mira. For dinner", warning("Paying Mira", amount, memo, send))
-        val box = item(3, "field", "", 700, editable = true, hint = "Message")
-        assertEquals("The page names somebody", "Sending a message to Mira.", warning("Sending a picture", mira, box, send))
-        assertEquals("Only money", "Paying Mira $25.", warning("Paying Mira $25", mira, amount, box, send))
-        assertEquals("Whom the page names is not lost", "Paying 25 dollars: Mira.", warning("Paying 25 dollars", mira, amount, box, send))
-        assertEquals("A field with a number is no draft", "Paying Mira $25. 25", warning("Paying Mira $25", mira, box.copy(text = "25"), send))
-        assertEquals("A draft", "Sending a message to Mira. For dinner", warning("Sending the $25 reminder", mira, box.copy(text = "For dinner"), send))
-        assertEquals("The planner's message", "Sending a message to Mira.", warning("Sending the $25 reminder", mira, box, send, message = "For dinner"))
-        for (note in listOf("Working", "", " ")) assertEquals("No note", "Sending the message.", warning(note, amount, send, recipient = "Mira"))
-        assertTrue(warning("Paying for the kettle and the cups ".repeat(8), amount, send).length <= 161)
-    }
-
-    @Test fun aMessageInAChatAboutMoneyIsStillAMessage() {
-        val chat = arrayOf(item(1, "heading", "Mira", 50, tappable = false), item(2, "text", "You owe me $25", 260, tappable = false),
-            item(3, "field", "On my way", 700, editable = true, hint = "Text message"), item(4, "button", "Send", 810))
-        for (payment in listOf(true, false)) {
-            assertEquals("Sending a message to Mira. On my way", warning("Working", *chat, payment = payment, recipient = "Mira", message = "On my way"))
-            assertEquals("The planner gave none, the field holds one", "Sending a message to Mira. On my way", warning("Replying", *chat, payment = payment, recipient = "Mira"))
-        }
-        val nameless = chat.map { if (it.editable) it.copy(hint = "") else it }.toTypedArray()
-        assertEquals("A box without a name", "Sending a message to Mira. On my way", warning("Working", *nameless, recipient = "Mira", message = "On my way"))
+        assertEquals(listOf("Paying Mira $25. Shall I do it?"), questions)
     }
 
     @Test fun viewingAnAvatarCannotPressTheSendRowAroundIt() {
@@ -226,11 +191,6 @@ class FasterPlannerLoopTest {
         val list = RawNode("RecyclerView", bounds = full, children = listOf(row))
         val window = RawWindow("app", "example.parcel", "Parcel", list, focused = true, bounds = full)
         fun page() = checkNotNull(ScreenReader.summarize(listOf(window), 1000, 1000, { "Parcel" }).first)
-        val view = page().view
-        val send = view.items.single { it.id == "send_now" }
-        val child = view.items.single { it.id == "avatar" }
-        assertTrue(AgentGate.finalInPlan(view, Act.Tap(send.ref)))
-        assertFalse(AgentGate.finalInPlan(view, Act.Tap(child.ref)))
         val clicks = mutableListOf<String>()
         val hands = object : Hands {
             var opened = false
@@ -544,15 +504,16 @@ class FasterPlannerLoopTest {
         for (beside in listOf(item(2, "row", "Kettles", 200), item(2, "button", "Place order", 200), item(2, "tab", "Cart", 200), item(2, "row", "Book a flight", 200),
             item(2, "text", "Total $41", 200), item(2, "button", "Call", 200)))
             for (view in listOf(page(box, beside), page(box, beside).copy(dialog = true), page(box).copy(beyond = listOf("button|Checkout"))))
-                assertFalse(beside.text, AgentGate.looksFinal(view, enter))
+                assertEquals(beside.text, AgentGate.Check.Allow, AgentGate.classify(view, emptyList(), Decision(enter, "")))
     }
 
-    @Test fun enterAnywhereElseStaysFinal() {
-        fun page(vararg items: ScreenItem) = ScreenView("shop.app", "Shop", items.toList(), window = "w")
+    @Test fun thePlannerChoosesWhetherSubmittingAFieldIsFinal() {
         val enter = Act.Type(1, "kettle", submit = true)
-        for (hint in listOf("Message", "Reply to Sam", "Name", "Email", "Amount", "Add a comment", "", "Search or enter a gift code", "Send a message"))
-            assertTrue(hint, AgentGate.looksFinal(page(item(1, "field", "", 100, true, hint)), enter))
-        assertTrue("A search in a chat, beside its message", AgentGate.looksFinal(page(item(1, "field", "", 100, true, "Message"), item(2, "field", "", 200, true, "Search")), enter))
+        for (hint in listOf("Message", "Gửi tin nhắn", "Search", "Tìm kiếm", "")) {
+            val page = ScreenView("shop.app", "Shop", listOf(item(1, "field", "", 100, true, hint)))
+            assertEquals(hint, AgentGate.Check.Allow, AgentGate.classify(page, emptyList(), Decision(enter, "")))
+            assertTrue(hint, AgentGate.classify(page, emptyList(), Decision(enter, "", Effect.COMMIT)) is AgentGate.Check.Review)
+        }
     }
 
     @Test fun aPictureLostAtTheLastMomentCostsNoDecisionAndLeavesNoTrace() {

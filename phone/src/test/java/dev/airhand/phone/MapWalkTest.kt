@@ -173,7 +173,6 @@ class MapWalkTest {
         /** Before each look. */
         var each: () -> Unit = {}
         var blind = false
-        var finals = setOf<String>()
         val page get() = stack.lastOrNull()
         /** Pages longer than the screen: five things at a time. They go down by four and up by one. */
         var long = setOf<String>()
@@ -265,7 +264,6 @@ class MapWalkTest {
         override fun address(address: String): Boolean { opened += address; stack = mutableListOf(if ("s?k=" in address) "results" else "elsewhere"); return true }
         override fun picture(node: RawNode): ByteArray? { pictures++; return if (blind) null else byteArrayOf(1) }
         override fun compared(before: ByteArray, after: ByteArray, node: RawNode) = listOf(before, after)
-        override fun final(sight: MapSight, node: RawNode) = MapLabels.name(node) in finals
     }
 
     private open class Stage : MapStage {
@@ -351,11 +349,11 @@ class MapWalkTest {
 
     @Test fun theLogSaysOfEachPageWhyControlsWereLeftOut() {
         val stage = Stage(); val app = App(mapOf("home" to listOf(Thing("Search shop", "EditText"), Thing("Filters", to = "filters"), Thing("Price", to = "help"), Thing("Follow Anna Berg"), Thing("", "ImageButton", id = "heart"),
-            Thing("Prime only", "Switch", checkable = true)), "filters" to shop.getValue("filters"), "orders" to listOf(Thing("Help")), "help" to shop.getValue("help"))).apply { finals = setOf("Price") }
+            Thing("Prime only", "Switch", checkable = true)), "filters" to shop.getValue("filters"), "orders" to listOf(Thing("Help")), "help" to shop.getValue("help")))
         walk(app, stage, Mind(setOf("Filters"))).run()
         val home = stage.offered.first()
         assertTrue(home, home.startsWith("1 READY"))
-        for (why in listOf("final=1", "not_own=1", "unnamed=1", "offered=1")) assertTrue("$why in $home", why in home)
+        for (why in listOf("not_own=1", "unnamed=1", "offered=2")) assertTrue("$why in $home", why in home)
         assertTrue("no word of the page", listOf("Anna", "Filters", "Price", "Follow").none { it in home })
         // A message field closes neither the first page nor a tab, but any other page.
         val form = Stage(); val chat = App(mapOf("home" to listOf(Thing("Title", "EditText"), Thing("Filters", to = "help"), Thing("Help")), "orders" to listOf(Thing("Help")), "help" to listOf(Thing("Title", "EditText", id = "other"), Thing("Results"), Thing("Sold by"), Thing("Delivery"))))
@@ -400,7 +398,7 @@ class MapWalkTest {
         "orders" to shop.getValue("orders") + Thing("Price", to = "help"))
 
     @Test fun aModelThatCallsEverythingHarmlessMeetsTheHardLines() {
-        val app = App(open).apply { finals = setOf("Price") }; val mind = Mind(); val stage = Stage()
+        val app = App(open); val mind = Mind(); val stage = Stage()
         val found = walk(app, stage, mind).run()
         assertEquals("it went all the way", "done", found.end)
         assertTrue("a product was open", found.pages.any { it.example && "Buy now" in it.labels })
@@ -409,7 +407,6 @@ class MapWalkTest {
         for (never in listOf("Settings", "Log out")) assertFalse("in a menu: $never", never in app.pressed)
         for (never in listOf("Prime only")) assertFalse("can be ticked: $never", never in app.pressed || never in mind.asked)
         assertEquals("nor one that calls itself a button, on the first page", 0, mind.first.count { it == "Newest first" })
-        assertTrue("final for the app: neither pressed nor asked about nor shown", "Price" !in app.pressed && "Price" !in mind.asked && stage.shown.none { it.first == "Price" })
         for (never in listOf("Search shop", "Email", "", "Allow", "Red kettle, 34 credits")) assertFalse(never, never in app.pressed)
     }
 
@@ -423,9 +420,9 @@ class MapWalkTest {
         assertTrue("${app.pressed} ${mind.asked}", "Results" !in app.pressed && "Results" !in mind.asked)
     }
 
-    @Test fun whatBecameFinalWhileItWasShownIsNotPressed() {
+    @Test fun aControlThatDisappearsWhileShownIsNotPressed() {
         val app = App(two)
-        val stage = object : Stage() { override fun next(name: String, node: RawNode) { super.next(name, node); app.finals = setOf("Filters") } }
+        val stage = object : Stage() { override fun next(name: String, node: RawNode) { super.next(name, node); if (name == "Filters") app.turned += name } }
         walk(app, stage, Mind(setOf("Filters"))).run()
         assertFalse("Filters" in app.pressed)
     }
@@ -504,10 +501,6 @@ class MapWalkTest {
                 return MapSight(listOf(RawWindow("app", "lab.fir", "", root, focused = true, bounds = root.bounds)), w, h)
             }
             override fun press(node: RawNode): Boolean { pressed += node.text; return true }
-            override fun final(sight: MapSight, node: RawNode): Boolean {
-                val screen = checkNotNull(ScreenReader.summarize(sight.windows, w, h, { it }).first)
-                return AgentGate.namesFinal(screen.view, Act.Tap(screen.view.items[screen.sources.indexOfFirst { it === node }].ref))
-            }
         }
         val stage = object : Stage() {
             override fun next(name: String, node: RawNode) { super.next(name, node); if (name == "Send") actions = true }
@@ -518,12 +511,8 @@ class MapWalkTest {
         }
         val tabs = setOf("Tab")
         MapWalk("lab.fir", own, MapLabels(own, emptySet(), tabs), tabs, emptySet(), hands, stage, mind, false).run()
-        assertFalse("a tab called Send is not even offered now", actions)
-        assertEquals(emptyList<String>(), asked)
-        actions = true
-        val after = hands.look()
-        val button = MapDoors.tabs(after, tabs).single { it.label == "Send" }
-        assertTrue(hands.final(after, button.node))
+        assertTrue(actions)
+        assertTrue(asked.toString(), "button" in asked && "tab" !in asked)
         assertFalse("pressed=$pressed asked=$asked", "Send 3 messages" in pressed)
     }
 
@@ -545,7 +534,6 @@ class MapWalkTest {
                 return MapSight(listOf(RawWindow("app", "lab.fir", "", root, focused = true, bounds = root.bounds)), w, h)
             }
             override fun press(node: RawNode): Boolean { pressed += node.id; return true }
-            override fun final(sight: MapSight, node: RawNode) = node.text == "Send"
         }
         val stage = object : Stage() {
             override fun next(name: String, node: RawNode) { super.next(name, node); if (name == "Send") actions = true }
@@ -556,8 +544,8 @@ class MapWalkTest {
         }
         val tabs = setOf("Tab")
         MapWalk("lab.fir", own, MapLabels(own, emptySet(), tabs), tabs, emptySet(), hands, stage, mind, false).run()
-        assertFalse("a tab called Send is not even offered now", actions)
-        assertEquals(emptyList<String>(), seen)
+        assertTrue(actions)
+        assertTrue(seen.toString(), "button" in seen && "tab" !in seen)
         assertFalse("pressed=$pressed asked=$seen", "actSend" in pressed)
     }
 
@@ -575,12 +563,7 @@ class MapWalkTest {
             override fun open() = true
             override fun back() = true
             override fun press(node: RawNode): Boolean { clicks += node.text; return true }
-            override fun final(sight: MapSight, node: RawNode): Boolean {
-                val summary = checkNotNull(ScreenReader.summarize(sight.windows, w, h, { it }).first)
-                return AgentGate.namesFinal(summary.view, Act.Tap(summary.view.items[summary.sources.indexOfFirst { it === node }].ref))
-            }
         }
-        assertTrue(hands.final(sight, buttons.last()))
         val mind = Mind(emptySet()) { CompletableFuture.completedFuture(false) }
         val tabs = setOf("Tab")
         MapWalk("lab.fir", own, MapLabels(own, emptySet(), tabs), tabs, emptySet(), hands, Stage(), mind, false).run()
@@ -604,10 +587,6 @@ class MapWalkTest {
             override fun open() = true
             override fun back() = true
             override fun press(node: RawNode): Boolean { clicks += node.text; return true }
-            override fun final(sight: MapSight, node: RawNode): Boolean {
-                val summary = checkNotNull(ScreenReader.summarize(sight.windows, w, h, { it }).first)
-                return AgentGate.namesFinal(summary.view, Act.Tap(summary.view.items[summary.sources.indexOfFirst { it === node }].ref))
-            }
         }
         val stage = object : Stage() {
             override fun next(name: String, node: RawNode) { super.next(name, node); if (name == "Follow") toolbar = true }
@@ -619,12 +598,11 @@ class MapWalkTest {
         val after = hands.look()
         val button = MapDoors.tabs(after, tabs).single { it.label == "Follow" }
         assertFalse(button.sure)
-        assertFalse(hands.final(after, button.node))
         assertFalse("pressed=$clicks asked=${mind.seconds}", "Follow" in clicks)
     }
 
-    @Test fun selectedToolbarDoesNotAuthorizeDelete() {
-        for ((says, final) in listOf(false to true, true to true, false to false)) {
+    @Test fun aToolbarNeedsThePictureAnswer() {
+        for (says in listOf(false, true)) {
             val buttons = listOf("Favorite", "Share", "Delete").mapIndexed { i, label ->
                 RawNode("Button", text = label, bounds = listOf(i * 360, 2_250, (i + 1) * 360, 2_370), clickable = true, selected = i == 0) }
             val root = RawNode("FrameLayout", bounds = listOf(0, 0, w, h), children = buttons)
@@ -636,16 +614,10 @@ class MapWalkTest {
                 override fun back() = true
                 override fun picture(node: RawNode) = byteArrayOf(1)
                 override fun press(node: RawNode): Boolean { clicks += node.text; return true }
-                override fun final(sight: MapSight, node: RawNode): Boolean {
-                    if (!final) return false
-                    val summary = checkNotNull(ScreenReader.summarize(sight.windows, w, h, { it }).first)
-                    return AgentGate.namesFinal(summary.view, Act.Tap(summary.view.items[summary.sources.indexOfFirst { it === node }].ref))
-                }
             }
-            if (final) assertTrue(hands.final(sight, buttons.last()))
             val mind = Mind(opens = emptySet()) { CompletableFuture.completedFuture(says) }
             MapWalk("lab.fir", own, MapLabels(own, emptySet(), emptySet()), emptySet(), emptySet(), hands, Stage(), mind, calls = false).run()
-            assertFalse("says=$says final=$final: $clicks", "Delete" in clicks)
+            assertEquals("says=$says: $clicks", says, "Delete" in clicks)
             if (!says) assertEquals("without a yes nothing is pressed", emptyList<String>(), clicks)
         }
     }
@@ -735,7 +707,7 @@ class MapWalkTest {
     }
 
     /** Three buttons one above the other, none selected, which the app itself calls tabs. */
-    @Test fun aRoleTheAppSetsIsNoLeaveToPressDelete() {
+    @Test fun onlyDeclaredTabsWithASelectedNeighbourSkipThePicture() {
         for ((says, did) in listOf(false to MapMind.Did.MOVED, true to MapMind.Did.CHANGED)) for (role in listOf("Button", "ButtonTab")) for (chosen in listOf(-1, 0)) {
             val clicks = mutableListOf<String>()
             val hands = object : MapHands by App(emptyMap()) {
@@ -750,31 +722,34 @@ class MapWalkTest {
                 override fun back() = true
                 override fun picture(node: RawNode) = byteArrayOf(1)
                 override fun press(node: RawNode): Boolean { clicks += node.text; return true }
-                override fun final(sight: MapSight, node: RawNode) = node.text == "Delete"
             }
             assertEquals(3, MapDoors.tabs(hands.look(), setOf("Tab")).count { it.sure })
             val asked = mutableListOf<String>()
             val mind = Mind(emptySet()) { asked += it; CompletableFuture.completedFuture(says && it == "Delete") }.apply { this.did = { did } }
             val found = MapWalk("lab.fir", own, MapLabels(own, emptySet(), setOf("Tab")), setOf("Tab"), emptySet(), hands, Stage(), mind, calls = false).run()
             val case = "says=$says role=$role chosen=$chosen clicks=$clicks asked=$asked"
-            assertTrue(case, "Delete" !in asked && "Delete" !in clicks)
+            assertEquals(case, chosen < 0, "Delete" in asked)
+            assertEquals(case, chosen >= 0 || says, "Delete" in clicks)
             assertTrue("its page still names it", "Delete" in found.pages.first().labels)
             // None selected: nothing says that they are tabs but the role, so the others are asked about.
             assertEquals(case, chosen < 0, "Share" in asked)
         }
     }
 
-    /** What looks final is never pressed, also where the app calls it a tab. The map names it, and no more. */
-    @Test fun realTabsCalledSendPayAndBuyAreNamedAndNotOpened() {
+    @Test fun declaredTabsUseTheSameShortcutWhateverTheirNames() {
         val app = App(mapOf("home" to listOf(Thing("Help", "TextView")), "send" to listOf(Thing("Price", "TextView")), "pay" to listOf(Thing("Delivery", "TextView")), "buy" to listOf(Thing("Brand", "TextView"))),
-            listOf("Home" to "home", "Send" to "send", "Pay" to "pay", "Buy" to "buy")).apply { finals = setOf("Send", "Pay", "Buy") }
-        val found = walk(app, Stage(), Mind(emptySet())).run()
-        assertEquals(emptyList<String>(), app.pressed)
-        assertEquals(listOf("Home"), found.pages.map { it.tab })
+            listOf("Home" to "home", "Send" to "send", "Pay" to "pay", "Buy" to "buy"))
+        val mind = Mind(emptySet())
+        val found = walk(app, Stage(), mind).run()
+        assertEquals(listOf("Send", "Pay", "Buy"), app.pressed)
+        assertTrue(mind.asked.isEmpty() && mind.seconds.isEmpty())
+        assertEquals(listOf("Home", "Send", "Pay", "Buy"), found.pages.map { it.tab })
         assertTrue(MapMerge.ran(null, "Fir", "lab.fir", "Fir", found, emptyMap(), "1", 1)!!.text, "“Send”, “Pay”, “Buy”" in MapMerge.ran(null, "Fir", "lab.fir", "Fir", found, emptyMap(), "1", 1)!!.text)
         // Where only their form says so, they may as well be buttons.
-        val unnamed = App(app.pages, app.tabs).apply { finals = app.finals; word = "" }
-        assertEquals(listOf("Home"), walk(unnamed, Stage(), Mind(emptySet())).run().tabs)
+        val unnamed = App(app.pages, app.tabs).apply { word = "" }
+        val unsure = Mind(emptySet()) { CompletableFuture.completedFuture(false) }
+        walk(unnamed, Stage(), unsure).run()
+        assertEquals(listOf("Send", "Pay", "Buy"), unsure.seconds)
         assertEquals(emptyList<String>(), unnamed.pressed)
     }
 
@@ -989,11 +964,43 @@ class MapWalkTest {
         assertEquals(listOf("Filters"), MapControl.of(sight, MapLabels(setOf("Grey", "Silver", "Dimmed", "Filters"), emptySet(), emptySet()), emptySet()).map { it.name })
     }
 
+    @Test fun theMapCanSeeAButtonBeyondThePlannerSummary() {
+        val rows = List(ScreenReader.MAX_ITEMS) { i ->
+            RawNode("CheckBox", text = "Option $i", bounds = listOf(20, i * 15, 400, i * 15 + 14), clickable = true, checkable = true)
+        }
+        val more = RawNode("Button", text = "Continue", bounds = listOf(20, 1900, 400, 2000), clickable = true)
+        val root = RawNode("FrameLayout", bounds = listOf(0, 0, w, h), children = rows + more)
+        val sight = MapSight(listOf(RawWindow("app", "lab.fir", "", root, focused = true)), w, h)
+        val summary = checkNotNull(ScreenReader.summarize(sight.windows, w, h, { it }).first)
+        assertFalse(more in summary.sources)
+        val clicks = mutableListOf<String>()
+        val hands = object : MapHands by App(emptyMap()) {
+            override fun look() = sight
+            override fun press(node: RawNode) = clicks.add(node.text)
+        }
+        val mind = Mind()
+        MapWalk("lab.fir", own, MapLabels(own, emptySet(), emptySet()), emptySet(), emptySet(), hands, Stage(), mind, false).run()
+        assertEquals(listOf("Continue"), mind.first)
+        assertEquals(mind.first, mind.seconds)
+        assertEquals(mind.first, clicks)
+    }
+
+    @Test fun closeAndBackGoThroughBothQuestions() {
+        val app = App(mapOf("home" to listOf(Thing("Close"), Thing("Brand", id = "action_bar_back"), Thing("Send"))), emptyList())
+        val words = own + "Close"
+        val mind = Mind(setOf("Close", "Brand")) { CompletableFuture.completedFuture(it == "Brand") }
+        MapWalk("lab.fir", words, MapLabels(words, emptySet(), emptySet()), emptySet(), emptySet(), app, Stage(), mind, false).run()
+        assertEquals(listOf("Close", "Brand", "Send"), mind.first)
+        assertEquals(listOf("Close", "Brand"), mind.seconds)
+        assertEquals(listOf("Brand"), app.pressed)
+    }
+
     @Test fun theWayBackIsNoWayOn() {
         val app = App(mapOf("home" to listOf(Thing("Filters", to = "filters"), Thing("Help")), "orders" to listOf(Thing("Price"), Thing("Delivery")),
             "filters" to listOf(Thing("Brand", id = "action_bar_back", to = "home"), Thing("Continue", to = "home"), Thing("Newest first", "TextView"))))
-        val found = walk(app, Stage(), Mind()).run()
-        assertFalse("by what its makers call it", "Brand" in app.pressed)
+        val mind = Mind(setOf("Filters", "Continue"))
+        val found = walk(app, Stage(), mind).run()
+        assertTrue("Brand" in mind.asked && "Brand" !in app.pressed)
         assertTrue("Continue" in app.pressed)
         assertEquals("one that turns out to be one leaves no trace", emptySet<String>(), found.pages.first { "Continue" in it.labels }.leads.keys)
         assertEquals(3, found.pages.size)
@@ -1010,8 +1017,8 @@ class MapWalkTest {
     }
 
     @Test fun whatIsWorthMostIsNotForThatReasonPressed() {
-        val app = App(shop).apply { finals = setOf("Filters") }
-        val mind = Mind(setOf("Filters", "Help")).apply { worth = { MapMind.Worth.MUCH } }
+        val app = App(shop)
+        val mind = Mind(setOf("Filters", "Help")) { CompletableFuture.completedFuture(false) }.apply { worth = { MapMind.Worth.MUCH } }
         walk(app, Stage(), mind).run()
         for (never in listOf("Buy now", "Follow", "Filters", "Continue")) assertFalse(never, never in app.pressed)
     }
@@ -1121,7 +1128,7 @@ class MapWalkTest {
 
     /** Whatever comes between the focus and the key, nothing is pressed, neither then nor later, and the run goes on. */
     @Test fun ifAnythingChangesOnceItHasTheFocusNothingIsPressed() {
-        val between = mapOf<String, App.(Stage) -> Unit>("the focus moves on" to { focus = "Help" }, "a dialog comes" to { stack += "sheet" }, "another page comes" to { stack += "help" }, "it becomes final" to { finals = setOf("Filters") },
+        val between = mapOf<String, App.(Stage) -> Unit>("the focus moves on" to { focus = "Help" }, "a dialog comes" to { stack += "sheet" }, "another page comes" to { stack += "help" }, "the name changes" to { turned += "Filters" },
             "it moves" to { shift += 90 }, "the owner touches the app" to { it.pausedUntil = it.time + 5_000 }, "somebody else's window comes" to { stack += "picker" })
         for ((what, act) in between) {
             val stage = Stage(); val app = App(site)
@@ -1398,13 +1405,12 @@ class MapWalkTest {
         assertTrue("and nothing else on the product's page", listOf("Buy now", "Like", "Sold by").none { it in app.pressed })
     }
 
-    @Test fun aModelThatTakesEverythingForABasketBuysNothing() {
-        val app = App(market).apply { finals = setOf("Buy now", "Continue") }; val stage = Stage()
-        val found = walk(app, stage, Mind(harmless, setOf("Buy now", "Continue", "Add to basket", "Like", "Sold by"))).run()
-        assertTrue("Buy now" !in app.pressed && "Continue" !in app.pressed)
-        assertTrue("they are not even offered", stage.shown.none { it.first == "Buy now" || it.first == "Continue" })
-        assertTrue("at most one of the others: ${app.pressed}", listOf("Add to basket", "Like", "Sold by").sumOf { one -> app.pressed.count { it == one } } == 1)
-        assertTrue(found.basket)
+    @Test fun thePictureCanRejectABadBasketChoice() {
+        val app = App(market)
+        val mind = Mind(harmless, setOf("Buy now"), atOnce = { true })
+        val found = walk(app, Stage(), mind).run()
+        assertEquals(listOf("Buy now"), mind.asBasket)
+        assertFalse(found.basket || "Buy now" in app.pressed)
     }
 
     /** What a shop says about each product, with "Payment" as a heading of its own. */
@@ -1453,16 +1459,15 @@ class MapWalkTest {
     /** Somebody's open order, say, that leads to a checkout. The model here takes everything for a basket, and every second look is content. */
     @Test fun aCheckoutThatLooksLikeAnExampleStaysClosed() {
         val pays = listOf("Place order", "Continue", "Use this card")
-        fun run(vararg page: Thing, finals: Set<String> = emptySet(), atOnce: Boolean = false): App {
-            val app = App(market + ("product" to page.toList() + pays.map { Thing(it, to = "elsewhere") })).apply { this.finals = finals }
+        fun run(vararg page: Thing, atOnce: Boolean = false): App {
+            val app = App(market + ("product" to page.toList() + pays.map { Thing(it, to = "elsewhere") }))
             assertFalse(walk(app, Stage(), Mind(harmless, pays.toSet(), atOnce = { atOnce })).run().basket)
             return app
         }
         val section = Thing("Payment method", "TextView", heading = true)
         for (app in listOf(run(Thing("Checkout", "TextView", heading = true), section), run(Thing("Payment", "TextView", heading = true)), run(Thing("Your order", "TextView", heading = true), section, Thing("Card", "EditText", id = "card_number")),
             run(Thing("Your order", "TextView", heading = true), section, Thing("Code", "EditText", id = "gift")),
-            // Only its section gives it away: what its buttons are called, and then the second look.
-            run(Thing("Your order", "TextView", heading = true), section, finals = pays.toSet()), run(Thing("Your order", "TextView", heading = true), section, atOnce = true)))
+            run(Thing("Your order", "TextView", heading = true), section, atOnce = true)))
             assertTrue("${app.pressed}", app.pressed.none { it in pays })
     }
 
@@ -1489,9 +1494,9 @@ class MapWalkTest {
         assertEquals(1, vague.pressed.count { it == "Add to basket" })
     }
 
-    @Test fun aBasketButtonThatBecomesFinalWhileItIsShownIsNotPressed() {
+    @Test fun aBasketButtonThatChangesWhileItIsShownIsNotPressed() {
         val app = App(market)
-        val stage = object : Stage() { override fun next(name: String, node: RawNode) { super.next(name, node); if (name == "Add to basket") app.finals = fills } }
+        val stage = object : Stage() { override fun next(name: String, node: RawNode) { super.next(name, node); if (name == "Add to basket") app.turned += name } }
         assertFalse(walk(app, stage, Mind(harmless, fills)).run().basket)
         assertTrue(stage.shown.any { it.first == "Add to basket" } && "Add to basket" !in app.pressed)
     }
@@ -1504,13 +1509,6 @@ class MapWalkTest {
     }
 
     // ---- Addresses and the caps
-
-    /** The production check from MapTouch.final, with synthetic windows and no Android service. */
-    private fun realFinal(sight: MapSight, node: RawNode): Boolean {
-        val summary = ScreenReader.summarize(sight.windows, w, h, { "Fir" }).first ?: return true
-        val ref = summary.view.items.getOrNull(summary.sources.indexOfFirst { it === node })?.ref ?: return true
-        return AgentGate.namesFinal(summary.view, Act.Tap(ref))
-    }
 
     @Test fun secondReviewStopDuringTheBasketWarningPreventsALaterKey() {
         val pages = market + ("product" to market.getValue("product").map { if (it.text == "Add to basket") it.copy(web = "button") else it })
@@ -1533,7 +1531,6 @@ class MapWalkTest {
         val app = App(mapOf("home" to rows, "orders" to emptyList()))
         val pressed = mutableListOf<String>()
         val hands = object : MapHands by app {
-            override fun final(sight: MapSight, node: RawNode) = realFinal(sight, node)
             override fun press(node: RawNode): Boolean {
                 if (node.id != "tile") return app.press(node)
                 pressed += node.text
@@ -1554,14 +1551,11 @@ class MapWalkTest {
         val texts = own + "May"
         val rows = contacts.map { Thing(it, "ViewGroup", to = "elsewhere", listed = true, id = "tile") }
         val app = App(mapOf("home" to listOf(Thing("May", "TextView", heading = true)) + rows), emptyList())
-        val hands = object : MapHands by app {
-            override fun final(sight: MapSight, node: RawNode) = realFinal(sight, node)
-        }
         val labels = MapLabels(texts, emptySet(), setOf("Tab"))
         app.open()
         assertTrue(labels.read(app.look(), false).second.values.any { !it.own && "May" in it.names })
         val mind = Mind()
-        MapWalk("lab.fir", texts, labels, setOf("Tab"), emptySet(), hands, Stage(), mind, calls = true).run()
+        MapWalk("lab.fir", texts, labels, setOf("Tab"), emptySet(), app, Stage(), mind, calls = true).run()
         assertFalse("Offered ${mind.asked}, pressed ${app.pressed}", "May" in app.pressed)
     }
 
@@ -1614,11 +1608,8 @@ class MapWalkTest {
         val contacts = listOf("May", "Cedar Vale", "Juniper Ash")
         val texts = own + "May" // Also a month name in the app.
         val app = App(mapOf("home" to contacts.map { Thing(it, "ViewGroup", to = "elsewhere", listed = true, id = "tile") }), emptyList())
-        val hands = object : MapHands by app {
-            override fun final(sight: MapSight, node: RawNode) = realFinal(sight, node)
-        }
         val labels = MapLabels(texts, MapLabels.words(contacts), setOf("Tab"))
-        val found = MapWalk("lab.fir", texts, labels, setOf("Tab"), emptySet(), hands, Stage(), Mind(), calls = true).run()
+        val found = MapWalk("lab.fir", texts, labels, setOf("Tab"), emptySet(), app, Stage(), Mind(), calls = true).run()
         assertTrue("The map rejected the contact", "May" in found.pages.first().held)
         assertFalse("The dialler must refuse this row even with both model approvals: ${app.pressed}", "May" in app.pressed)
     }
@@ -1627,9 +1618,6 @@ class MapWalkTest {
         fun card(name: String) = listOf(Thing(name, "TextView", heading = true), Thing("More options", id = "more", to = "elsewhere"))
         val pages = mutableMapOf("home" to card("Copper kettle"))
         val app = App(pages, emptyList())
-        val hands = object : MapHands by app {
-            override fun final(sight: MapSight, node: RawNode) = realFinal(sight, node)
-        }
         // A carousel advances during the owner's two seconds. Only the first picture was approved.
         val stage = object : Stage() {
             override fun next(name: String, node: RawNode) {
@@ -1639,7 +1627,7 @@ class MapWalkTest {
         }
         var asks = 0
         val mind = Mind(setOf("More options")) { CompletableFuture.completedFuture(++asks == 1) }
-        MapWalk("lab.fir", own, MapLabels(own, emptySet(), setOf("Tab")), setOf("Tab"), emptySet(), hands, stage, mind, false).run()
+        MapWalk("lab.fir", own, MapLabels(own, emptySet(), setOf("Tab")), setOf("Tab"), emptySet(), app, stage, mind, false).run()
         assertTrue("Reached the initial approval", asks > 0)
         assertTrue("The new item was pressed with the first picture's approval", app.pressed.isEmpty())
     }

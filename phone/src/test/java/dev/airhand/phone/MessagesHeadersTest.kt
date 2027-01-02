@@ -27,7 +27,7 @@ class MessagesHeadersTest(private val name: String, private val recipient: Strin
         }
     })
     private val send = Decision(Act.Tap(filled.items.single { it.id == "Compose:Draft:Send" }.ref), "Send", Effect.COMMIT, kind = AgentGate.Kind.SEND)
-    @Test fun onlyTheActiveTitleReachesTheAnnouncement() {
+    @Test fun onlyTheActiveTitleReachesTheQuestion() {
         val facts = (AgentGate.classify(filled, emptyList(), send) as AgentGate.Check.Review).action
         assertEquals(AgentGate.Kind.SEND, facts.kind)
         assertEquals(listOf(recipient), facts.recipientOrItem)
@@ -37,7 +37,7 @@ class MessagesHeadersTest(private val name: String, private val recipient: Strin
         assertTrue(facts.warning().contains(recipient))
         val who = if (group || name.startsWith("contact")) recipient else
             "the number ending in " + recipient.filter(Char::isDigit).takeLast(4).toList().joinToString(" ")
-        assertEquals("Sending a message to $who. hi", SpokenFinal.words(facts, filled, send))
+        assertEquals("Shall I send this to $who: “hi”?", HeldStep.of(send, facts, filled, FinalAction.recipient(facts, filled, send), "").question)
     }
 
     @Test fun aKnownTitleIdIsNotAnActionEvenWhenItsNameSoundsLikeOne() {

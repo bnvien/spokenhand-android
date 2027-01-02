@@ -65,5 +65,5 @@ internal class ChatHands(private val item: ChatItem, override val systemLocales:
     override fun requestRefusal(request: Act.Request) = ChatScreen.REFUSED
     override fun perform(act: Act, view: ScreenView) = Done.Refused(ChatScreen.NOT_DONE, untouched = true)
     override fun performPersonalType(act: Act.Type, view: ScreenView, current: (ScreenView) -> Boolean) = perform(act, view)
-    override fun performFinal(act: Act, view: ScreenView, announcement: AnnouncedAction?, current: () -> Boolean) = perform(act, view)
+    override fun performFinal(act: Act, view: ScreenView, target: FinalAction?, current: () -> Boolean) = perform(act, view)
 }

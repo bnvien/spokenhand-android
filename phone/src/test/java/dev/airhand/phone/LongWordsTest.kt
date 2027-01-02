@@ -77,7 +77,7 @@ class LongWordsTest {
         for (text in texts) {
             Reflexes.quick(text); Reflexes.scrollOnly(text); Reflexes.settledMediaPause(text); Reflexes.incompletePlayback(text); Reflexes.appShortcut(text)
             Reflexes.settled(text, page, listOf("Shop")); ShortcutIntent.classify(text); MemoryConversation.command(text); MemoryConversation.english(text)
-            SpokenStop.alone(text); Goodbye.closes(text); Goodbye.mentioned(text); SpokenResume.command(text); Notices.hide(text); AgentGate.check(text)
+            SpokenStop.alone(text); Goodbye.closes(text); Goodbye.mentioned(text); Notices.hide(text); AgentGate.check(text)
             memory.handles(text); memory.turn(text)
         }
         val ms = (System.nanoTime() - began) / 1_000_000

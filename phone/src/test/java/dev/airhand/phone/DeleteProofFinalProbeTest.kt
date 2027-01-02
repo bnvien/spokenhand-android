@@ -26,7 +26,7 @@ class DeleteProofFinalProbeTest {
         }
         var clicks = 0
         val device = object : Hands {
-            override val spokenFinal = inertSpeech()
+            override val finalGate = readyGate()
             override fun apps() = emptyList<String>()
             override fun observe() = before
             override fun perform(act: Act, view: ScreenView): Done {
@@ -36,8 +36,8 @@ class DeleteProofFinalProbeTest {
         }
         val session = SessionActions()
         prior?.let(session::observeNotices)
-        val ex = AgentExecutor(device, AccessWindow.agent({ 0L }) { true }, actions = session).forRun("trial", null)
-        ex.execute(words, before, emptyList(), Decision(Act.Tap(6), "Delete", Effect.COMMIT), listOf(words))
+        val ex = AgentExecutor(device, AccessWindow.agent({ 0L }) { true }, actions = session).inACall("trial")
+        ex.withAYes(before, Decision(Act.Tap(6), "Delete", Effect.COMMIT), listOf(words))
         assertEquals("Probe must reach dispatch", 1, clicks)
         assertEquals("Receipt in the session", expected, session.confirmed("trial")?.receipt)
         assertEquals("Executor verification", expected, ex.verified)

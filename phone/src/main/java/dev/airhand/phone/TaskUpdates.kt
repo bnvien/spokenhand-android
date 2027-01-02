@@ -21,7 +21,7 @@ internal sealed interface TaskStep {
     data class Doing(val words: String?) : TaskStep
     /** The step is over. Until the next one begins the planner thinks about what it brought. */
     data object Ended : TaskStep
-    /** A result, a question or a final action's warning comes next, so nothing is said before it. */
+    /** A result or a question comes next, so nothing is said before it. */
     data object Ending : TaskStep
     /** The owner's answer to a question was read. [plain]: as far as it is known only a yes or a no to a final step, so what comes of it is all there is to say. */
     data class Answered(val plain: Boolean) : TaskStep
@@ -183,7 +183,7 @@ internal class TaskUpdates(
     private val later: (Long, () -> Unit) -> Unit,
     /** The task that is running, or null. */
     private val current: () -> String?,
-    /** Someone else has the voice: the owner, a question, a warning, a result or a reply. With true also when the owner may be about to speak. */
+    /** Someone else has the voice: the owner, a question, a result or a reply. With true also when the owner may be about to speak. */
     private val busy: (Boolean) -> Boolean,
     /** The step asked for last ended before it was heard: keep it from being heard. Null where the voice cannot. */
     private val drop: (() -> Unit)? = null,
@@ -217,7 +217,7 @@ internal class TaskUpdates(
     private var missed = false
     /** The first step is what the voice said, or chose not to say, as it handed the request over. */
     private var introduced = false
-    /** The voice could announce the task itself. When it chose silence, no step is named in the usual time of a phone call, whose warning says it. */
+    /** The voice could announce the task itself. When it chose silence, no step is named in the usual time of a phone call, whose question says it. */
     private var left = false
     /** The assistant's last words were an update. */
     var speaking = false
@@ -328,7 +328,7 @@ internal class TaskUpdates(
         else maxOf(quietSince + BETWEEN_MS, occupied, asked?.plus(ANSWER_MS) ?: Long.MIN_VALUE, if (left && saidAt == null) taskAt + UNSAID_MS else Long.MIN_VALUE)
 
     private fun silence(ms: Long) = maxOf(quietSince, saidAt ?: Long.MIN_VALUE) + ms
-    /** A result, a question or a warning is next: only after a long silence, and then only that the task goes on. */
+    /** A result or a question is next: only after a long silence, and then only that the task goes on. */
     private fun lineDue() = maxOf(silence(if (phase == Phase.ENDING) STILL_MS else QUIET_MS), occupied)
 
     private fun arm(atLeast: Long = 1) {
@@ -381,7 +381,7 @@ internal class TaskUpdates(
         const val QUIET_MS = 10_000L
         /** The pause after anyone's last word, longer than one between two words. */
         const val BETWEEN_MS = 800L
-        /** After a hand-over without a word: longer than a phone call usually takes from there to its warning (3 to 4 s). */
+        /** After a hand-over without a word: longer than a phone call usually takes from there to its question (3 to 4 s). */
         const val UNSAID_MS = 5_000L
         /** Chatty: how long an update that was asked for may take to be heard before the next one is asked for. */
         const val ANSWER_MS = 4_000L

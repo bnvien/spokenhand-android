@@ -24,8 +24,6 @@ internal interface PlaybackPosition {
     fun playedAt(index: Long): Long? = null
     /** Playback runs at zero volume (Spoken answers are off in Setup › Calls). */
     val zeroVolume: Boolean get() = false
-    /** How often the voice went over to a new track. What the old one had taken may not have been heard to its end. */
-    val moves: Int get() = 0
     /** Whether anything that is still to be played can be heard: GPT Live's silence keeps [pendingSamples] above 0 long after its last word. */
     val sounding: Boolean get() = !zeroVolume && pendingSamples > 0
 }
@@ -64,7 +62,7 @@ internal class AndroidVoiceAudio(private val failed: (String) -> Unit,
     private val level: (Float) -> Unit = {},
     /** Where the voice should play: the loudspeaker unless a headset is connected. Null leaves it to Android. */
     private val output: () -> android.media.AudioDeviceInfo? = { null },
-    private val readback: ReadbackWindow? = null,
+    private val finalGate: FinalGate? = null,
     /** Setup › Calls can turn spoken answers off. Playback runs at zero volume, so every timing stays. */
     private val muted: () -> Boolean = { false },
     /** Null: the voice always plays as the sound of a call. */
@@ -88,8 +86,6 @@ internal class AndroidVoiceAudio(private val failed: (String) -> Unit,
     private val unplayed = Unplayed()
     /** The track plays at the media volume, as Bluetooth earbuds do. */
     private var asMedia = false
-    @Volatile override var moves = 0
-        private set
     private var writer: Thread? = null
 
     private fun format(mask: Int) = AudioFormat.Builder().setSampleRate(rateHz)
@@ -105,7 +101,7 @@ internal class AndroidVoiceAudio(private val failed: (String) -> Unit,
                 record(generation, samples)
             } catch (_: Exception) {
                 if (generation == capture) {
-                    readback?.interrupt()
+                    finalGate?.interrupt()
                     failed("Microphone unavailable. Check $APP_NAME’s microphone permission.")
                 }
             }
@@ -136,8 +132,6 @@ internal class AndroidVoiceAudio(private val failed: (String) -> Unit,
                 if (generation != capture) return
                 check(n > 0)
                 testSound?.invoke(n)?.copyInto(data)
-                if (readback?.active == true && input.activeRecordingConfiguration?.isClientSilenced != false)
-                    readback.captureUnavailable()
                 if (++frames % 2 == 0L) {
                     var sum = 0.0
                     for (i in 0 until n) sum += data[i].toDouble() * data[i]
@@ -179,7 +173,6 @@ internal class AndroidVoiceAudio(private val failed: (String) -> Unit,
         // A track keeps its usage for life. The new one is ready before the old one pauses, and goes on at the same sample.
         val next = if (media == asMedia) null else runCatching { newSpeaker(media) }.getOrNull()
         if (next == null) { old.setPreferredDevice(output()); return }
-        moves++
         old.pause()
         val left = unplayed.last(pendingSamples)
         val given = queued
@@ -278,14 +271,9 @@ internal class AndroidVoiceAudio(private val failed: (String) -> Unit,
 
     @Synchronized override fun play(samples: ShortArray) {
         if (samples.isEmpty()) return
-        // Only the local speech path's warning holds the model's audio (as in 1.6.0). A pending
-        // Stop ticket is otherwise no reason to drop ordinary conversation.
-        if (closed || readback?.holdsModelAudio == true)
-            return playback("drop", if (closed) "closed" else "readback", samples.size)
+        if (closed) return playback("drop", "closed", samples.size)
         checkUnderruns()
         check(pendingSamples + samples.size <= 60 * rateHz)
-        // The warning's recogniser hears exactly what is accepted here, with its playback index.
-        readback?.output(samples, accepted)
         accepted += samples.size
         enqueue(samples)
         if (writer == null) writer = thread(name = "Airhand playback", isDaemon = true) {
@@ -304,7 +292,6 @@ internal class AndroidVoiceAudio(private val failed: (String) -> Unit,
             // A flush and a write cannot cross. Never hold the lock waiting for buffer space.
             val n = synchronized(this) {
                 if (closed || epoch != chunk.epoch) return
-                if (readback?.holdsModelAudio == true) { flushPlayback(); return }
                 val track = speaker ?: newSpeaker(volume?.media() == true).also {
                     speaker = it; silenced = false; asMedia = it.audioAttributes.usage == AudioAttributes.USAGE_MEDIA
                 }
@@ -326,11 +313,7 @@ internal class AndroidVoiceAudio(private val failed: (String) -> Unit,
     @Synchronized override fun flushPlayback() {
         speaker?.pause()
         checkUnderruns()
-        playback("flush", when {
-            closed -> "close"
-            readback?.active == true -> "readback"
-            else -> "agent"
-        }, pendingSamples)
+        playback("flush", if (closed) "close" else "agent", pendingSamples)
         epoch++
         // Samples accepted in this epoch that had not played are dropped.
         val head = speaker?.playbackHeadPosition?.toLong()?.and(0xffffffffL) ?: epochFrame

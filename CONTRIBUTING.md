@@ -21,4 +21,4 @@ python3 tools/check_private.py hooks
 
 It accepts only no-reply addresses, because a commit shows its address to everyone. GitHub gives you one under Settings › Emails; put it into `git config user.email`. For names of your own that it should stop, write them into `.local/private-words.txt`, one a line. That file stays on your computer.
 
-**Changes.** One subject for each pull request, with the reason and the tests you ran. Do not add rules for single apps, phrases or situations where the planner can decide; say it in its instructions instead. What keeps the user safe, such as the spoken warning, Stop and the password fields, needs a test with every change.
+**Changes.** One subject for each pull request, with the reason and the tests you ran. Do not add rules for single apps, phrases or situations where the planner can decide; say it in its instructions instead. What keeps the user safe, such as the question before a final step, Stop and the password fields, needs a test with every change.

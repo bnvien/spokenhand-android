@@ -79,7 +79,7 @@ internal object FieldSwap {
      * One Type once its field was focused: into the chosen [place] or the field the focus moved to ([resolve] finds it on
      * the screen), then read back, then Enter once when [submit] and only after the text was seen in that same field.
      * [turned]: why the field, as it is now, may not take the text or Enter: the same one can have become another, such as a search box that
-     * is a message box once it has the focus. Asked before each of the two, for a step nobody announced.
+     * is a message box once it has the focus. Asked before each of the two, for a step nobody was asked about.
      */
     fun <P> type(place: P, landed: Target, resolve: (Field) -> Found<P>, submit: Boolean, final: Boolean,
                  turned: (P) -> String?, write: (P) -> Boolean, seen: (P) -> Boolean, enter: (P) -> Unit): Outcome {

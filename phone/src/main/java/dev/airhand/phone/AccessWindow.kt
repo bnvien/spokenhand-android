@@ -27,10 +27,6 @@ internal class AccessWindow private constructor(
     private fun visibleWithinDeadline(time: Long) = (waiting || time - renewed in 0L until LIFETIME) &&
         (!agent || time - start in 0L until deadline) && unlocked()
 
-    /** A closed agent permit can still report a Stop. This never reopens it. */
-    @Synchronized
-    fun canReportStop() = closed && agent && visibleWithinDeadline(now())
-
     /** Only an active, visible agent may renew. No revival after lock, Stop or expiry. */
     @Synchronized
     fun renewAgent(): Boolean {

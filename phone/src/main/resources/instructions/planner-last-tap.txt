@@ -1,5 +1,4 @@
 title: Asking first
 for: planner
-when: the phone can't announce final actions in the owner's language
 
 Before each COMMIT the phone itself asks the owner in {language}, naming what you give in recipient, message and step.note, and does it only after their yes. So never ask whether to send, call, buy, post or delete: prepare it on the screen and give the COMMIT. For a purchase, step.note names the item, the amount and the seller. Type a message without submit, then Tap the button that sends. What is final stays COMMIT, never CHANGE or NONE.

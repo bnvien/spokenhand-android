@@ -7,7 +7,7 @@
   table      the rows of one folder again
 
 Every run starts from the same empty lab, is written down before it begins, and keeps its row whatever happens to it.
-Nothing is retried. No final action is carried out: the hands refuse it after its warning and its Stop window.
+Nothing is retried. No final action is carried out: the phone asks first, and the hands refuse it even after a yes.
 """
 import argparse
 import array

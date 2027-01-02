@@ -25,9 +25,6 @@ internal class MapTouch(private val service: AccessibilityService, private val a
                         /** The page as a picture, through the same rules as in any request. Null: none may be taken. */
                         private val photo: () -> ByteArray?) : MapHands {
     companion object {
-        /** True: a price somewhere on a page does not make every button on it final; [MapCards] holds what belongs to one.
-         * False: the line of ordinary requests, which leaves the filters and products of a shop closed. Nothing else depends on it. */
-        const val SHOPS = true
         private const val PICTURES = 3
 
         /** Both pages beside each other, and below in a second picture what stands around the ring, larger. Less than half of what two whole pictures cost. */
@@ -136,14 +133,6 @@ internal class MapTouch(private val service: AccessibilityService, private val a
         if (service.packageManager.resolveActivity(view, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName != app) return@act false
         service.startActivity(view)
         true
-    }
-
-    /** As the app sees it anywhere else. A control that its reading of the page does not list counts as final. */
-    override fun final(sight: MapSight, node: RawNode): Boolean {
-        val summary = ScreenReader.summarize(sight.windows, sight.width, sight.height, { it }).first ?: return true
-        val at = summary.sources.indexOfFirst { it === node }
-        val press = Act.Tap(summary.view.items.getOrNull(at)?.ref ?: return true)
-        return if (SHOPS) AgentGate.namesFinal(summary.view, press) else AgentGate.looksFinal(summary.view, press)
     }
 
     override fun compared(before: ByteArray, after: ByteArray, node: RawNode) = size().let { (w, h) -> compared(before, after, node.bounds, w, h) }

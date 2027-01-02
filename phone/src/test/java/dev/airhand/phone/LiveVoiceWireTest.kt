@@ -31,8 +31,6 @@ class LiveVoiceWireTest {
         assertTrue(instructions.contains("Only two things stay as written, never translated, shortened or skipped: " +
             "words the backend tells you to say exactly, and 'Bye for now.'"))
         assertTrue(instructions.contains("or similar, reply with exactly 'Bye for now.'"))
-        // The warning is sent in the words that this exception names.
-        assertTrue(ModelWarning.SAY_EXACTLY.contains("exact words"))
     }
 
     @Test fun upgradeUsesLivePathAndLeavesTheFirstFrameUnread() {

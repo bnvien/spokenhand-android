@@ -11,16 +11,9 @@ class AgentExecutorTest {
         listOf(ScreenItem(1, "button", label, tappable = true)) + rest)
     private val compose = view("Send", heading(2, "Sam"), field("Going home"))
     private val tap = Decision(Act.Tap(1), "Acting model wants to send to Pat")
-    private fun executor(hands: Hands, show: (String) -> Boolean) =
-        AgentExecutor(hands, permit).forRun("run", null)
 
     private class Fake(var screen: ScreenView, val receipt: String?) : Hands {
-        val announcements = mutableListOf<String>()
-        var cancel = false
-        override val spokenFinal = inertSpeech { text, ticket ->
-            announcements += text
-            if (cancel) ticket.interrupted = true
-        }
+        override val finalGate = readyGate()
         var lastAct: Act? = null
         var attempts = 0
         var quickReads = 0
@@ -58,14 +51,12 @@ class AgentExecutorTest {
         fun changed(title: String) = view("Send", header.copy(text = title,
             rowInfo = RowInfo(title, "", header.id, false)), field("Going home"))
         val device = Fake(changed("Sam · typing…"), "Sent")
-        val runner = executor(device) { true }
-        val current = device.screen
-        assertTrue(runner.execute(goal, current, emptyList(), tap.copy(effect = Effect.COMMIT, kind = AgentGate.Kind.SEND), listOf(goal)) is Done.Changed)
-        assertEquals(listOf("Sending a message to Sam. Going home"), device.announcements)
+        val send = tap.copy(effect = Effect.COMMIT, kind = AgentGate.Kind.SEND)
+        fun yes(page: ScreenView) = AgentExecutor(device, permit).inACall().withAYes(page, send, listOf(goal), between = { assertEquals("Shall I send this to Sam: “Going home”?", it.question) })
+        assertTrue(yes(device.screen) is Done.Changed)
         assertEquals(1, device.attempts)
-        // A live presence change is unrelated. The screen is no longer compared after the announcement.
-        assertTrue(executor(device) { true }.execute(goal, original, emptyList(), tap.copy(effect = Effect.COMMIT, kind = AgentGate.Kind.SEND),
-            listOf(goal)) is Done.Changed)
+        // A live presence change is unrelated: they were asked on a page without it.
+        assertTrue(yes(original) is Done.Changed)
         assertEquals(2, device.attempts)
         assertNotEquals(AgentGate.stableItems(original), AgentGate.stableItems(changed("Sam · Pat")))
     }
@@ -78,6 +69,5 @@ class AgentExecutorTest {
             assertTrue(runner.execute("Next", device.screen, device.apps(), tap, listOf("Next")) is Done.Changed)
         }
         assertEquals(2, device.attempts)
-        assertTrue(device.announcements.isEmpty())
     }
 }

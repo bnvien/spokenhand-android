@@ -586,4 +586,18 @@ class HeadStartTest {
         assertEquals("x", opening("x")["done_while_they_spoke"])
         assertFalse("done_while_they_spoke" in opening(""))
     }
+
+    /** The sound of the call as Android's recognizer takes it, also when it comes in short pieces. */
+    @Test fun partialFramesPreserveRateSignAndByteOrderWithoutChangingCapture() {
+        val input = ShortArray(480) { (it * 100 - 24000).toShort() }
+        val pcm = EarPcm()
+        val whole = pcm.convert(input)
+        assertEquals(640, whole.size)
+        val split = EarPcm()
+        assertArrayEquals(whole, split.convert(input.copyOfRange(0, 7)) + split.convert(input.copyOfRange(7, 480)))
+        assertArrayEquals(byteArrayOf(0xff.toByte(), 0x7f, 0xff.toByte(), 0x7f),
+            pcm.convert(ShortArray(3) { Short.MAX_VALUE }))
+        assertArrayEquals(byteArrayOf(0, 0x80.toByte(), 0, 0x80.toByte()),
+            pcm.convert(ShortArray(3) { Short.MIN_VALUE }))
+    }
 }

@@ -107,7 +107,6 @@ internal class CallRouteProbe(private val test: Instrumentation, private val rep
                 voice.release()
             }
             rows += "sentence: " + sentence()
-            rows += warnings()
         } finally { VoiceVolume.testEarbuds = null }
         report.putString("rows", rows.joinToString("\n"))
     }
@@ -150,37 +149,6 @@ internal class CallRouteProbe(private val test: Instrumentation, private val rep
     }
 
     private fun usages() = manager.activePlaybackConfigurations.joinToString(",", "usages=") { it.audioAttributes.usage.toString() }
-
-    /** The phone's own voice in a call: played or refused, and why. */
-    private fun warnings(): List<String> {
-        val app = test.targetContext.applicationContext as PhoneApp
-        val notifications = app.getSystemService(android.app.NotificationManager::class.java)!!
-        val old = manager.getStreamVolume(AudioManager.STREAM_MUSIC)
-        fun say(name: String, call: Boolean = true): String {
-            val ticket = ReadbackWindow.Ticket()
-            var usage = "none"
-            var done = false
-            val watch = Thread { while (!done) { if (ticket.playing) usages().takeIf { it != "usages=" }?.let { usage = it }; SystemClock.sleep(50) } }.apply { start() }
-            val ok = AndroidReadback(app, call, java.util.concurrent.atomic.AtomicReference(null)).play("Calling the lab market now.", ticket) { true }
-            done = true; watch.join()
-            return "warning $name: played=$ok ${if (ok) "" else "cause=" + ticket.failure} $usage filter=${notifications.currentInterruptionFilter}"
-        }
-        val out = mutableListOf<String>()
-        try {
-            for (earbuds in listOf(false, true)) {
-                VoiceVolume.testEarbuds = earbuds
-                for (level in listOf(5, 0)) {
-                    manager.setStreamVolume(AudioManager.STREAM_MUSIC, level, 0)
-                    SystemClock.sleep(500)
-                    out += say("earbuds=$earbuds media=$level")
-                    if (!earbuds) out += say("outside a call media=$level", call = false)
-                }
-            }
-        } finally {
-            manager.setStreamVolume(AudioManager.STREAM_MUSIC, maxOf(old, 5), 0)
-        }
-        return out
-    }
 
     private fun measure(): String {
         val voice = track(AudioAttributes.USAGE_VOICE_COMMUNICATION, VoiceRoute.speaker(manager))

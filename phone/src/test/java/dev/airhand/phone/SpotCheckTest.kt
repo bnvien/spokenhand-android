@@ -73,7 +73,7 @@ class SpotCheckTest {
             assertFalse("a panel came over it", ScreenReader.sameUnder(before, before.copy(panels = listOf(listOf(450, 450, 550, 550))), 500, 500, pictured))
         }
         // Without two pictures the hands ask for the whole page, and an announced final action always does.
-        AppSource.once("pictured = announced == null)) return moved")
+        AppSource.once("pictured = finalAction == null)) return moved")
         AppSource.once("if (changed == null && !ScreenReader.sameUnder(view, fresh, act.x, act.y)) return moved")
     }
 

@@ -252,7 +252,7 @@ internal class UnderIconProbe(private val host: Instrumentation, private val ui:
             scene("double tap", "button", "double Under") { v -> v.ref("Under")?.let { Act.Tap(it, double = true) } }
             scene("hold", "button", "hold Under") { v -> v.ref("Under")?.let { Act.LongPress(it) } }
             scene("swipe", "button", "down") { Act.Swipe(s, DropSpot(s.x + 180, s.y + 60)) }
-            // Not a final one: it is made without a warning.
+            // Not a final one: it is made without a question.
             for ((from, to) in listOf(at to far, far to at)) Tally("drag ${if (from === at) "from" else "to a place"} $name").run {
                 page("Lamp:item" to from, "Basket:place" to to)
                 repeat(times) {
@@ -418,100 +418,81 @@ internal class UnderIconProbe(private val host: Instrumentation, private val ui:
 
     private fun finals(only: Set<String>?) {
         val far = Rect(900, 1200, 1300, 1340)
-        fun execute(view: ScreenView, act: Act): Done = AgentExecutor(hands, AccessWindow.agent(SystemClock::uptimeMillis) { true }).forRun("lab", null)
-            .execute("Order the lamp", view, emptyList(), Decision(act, "Ordering the lamp", Effect.COMMIT, kind = AgentGate.Kind.BUY), listOf("Order the lamp"))
+        /** Asked and agreed to at once: what counts here is the way from the yes to the tap. */
+        fun execute(view: ScreenView, act: Act): Done {
+            val executor = AgentExecutor(hands, AccessWindow.agent(SystemClock::uptimeMillis) { true }).forRun("lab", LiveApproval().apply { voiceExchange = ReviewExchange() })
+            val step = Decision(act, "Ordering the lamp", Effect.COMMIT, kind = AgentGate.Kind.BUY)
+            val first = executor.execute("Order the lamp", view, emptyList(), step, listOf("Order the lamp"))
+            return executor.execute("Order the lamp", view, emptyList(), step, listOf("Order the lamp"), agreed = executor.asks ?: return first)
+        }
         open()
         val s = spot(icon); val t = spot(words)
-        // Over the spot during the whole warning, as the warning's own words are.
+        // Over the spot until the tap, as the words of the question are.
         fun cover() { live.on(LiveEvent.Said("Ordering the lamp for you now.", model = true)) }
-        fun act(kind: String, view: ScreenView, at: DropSpot) = if (kind == "drag") Act.DragDrop(checkNotNull(view.ref("Pay")) { "nothing to drag" }, view.ref("Basket")) else Act.TapAt(at.x, at.y)
-        // A final drag is never made, wherever it is ([Hands.NO_DRAG]). What it did before that, and Stop in it, is in the history of this file.
-        for (kind in listOf("tap", "drag")) {
-            val sign = if (kind == "tap") "tap Pay" else "dropped"
-            val spots = { at: Rect -> arrayOf("Pay:${if (kind == "tap") "button" else "item"}" to at, "Basket:place" to far) }
-            // Stop is there, so nothing may be announced or pressed.
-            if (only == null || "$kind-icon" in only) for (end in if (kind == "drag") listOf("from", "to", "far from") else listOf("at")) {
-                var told = 0; var warned = 0; var touched = 0
-                repeat(times) {
-                    open()
-                    page(*if (end == "to") arrayOf("Pay:item" to far, "Basket:place" to icon) else spots(if (end == "at" || end == "from") icon else Rect(200, 700, 600, 840)))
-                    val view = look()
-                    val watch = thread { if (until(3_000, 5) { live.readback.active }) warned++ }
-                    val done = execute(view, act(kind, view, s))
-                    if (done is Done.Refused && done.untouched && done.reason == (if (kind == "drag") Hands.NO_DRAG else Hands.UNDER)) told++ else say("    ${told(done)}")
-                    watch.join(); if (got.any { it.down } || ended != 0L) touched++
-                }
-                say("final $kind $end the icon: asked $times, refused with the reason $told, announced $warned, touched anything $touched")
-            }
-            if (kind == "drag") continue
-            if (only == null || "$kind-words" in only) Tally("final $kind under the words").run {
-                repeat(times) {
-                    open(); page(*spots(words))
-                    val view = look()
-                    var warned = 0L
-                    val watch = thread { if (until(12_000, 5) { live.readback.active }) { warned = SystemClock.uptimeMillis(); while (live.readback.active && count("down") == 0) { cover(); Thread.sleep(400) } } }
-                    var over = false
-                    one(words, sign) { execute(view, act(kind, view, t)).also { over = area("live_caption")?.let(Rect(words)::intersect) == true } }
-                    watch.join()
-                    if (!over) say("FAULT: the words were not over it")
-                    val out = got.firstOrNull { it.down }?.time
-                    if (warned == 0L || out != null && out < warned + 1_500) say("FAULT: final $kind went out without its warning")
-                    if (count(sign) > 1) say("FAULT: final $kind went out ${count(sign)} times")
-                }
-                tell()
-            }
-            // The same with nothing of SpokenHand's near it.
-            if (only == null || "$kind-free" in only) Tally("final $kind with nothing over it").run {
-                val clear = Rect(200, 1000, 600, 1140)
-                repeat(times) { open(); page(*spots(clear)); val view = look(); one(clear, sign) { execute(view, act(kind, view, spot(clear))) } }
-                tell()
-            }
-            // The owner's finger anywhere else ends it as well, before the press and during a hold.
-            if (only == null || "$kind-veto" in only) Stops("by a touch elsewhere on the page, in a final $kind").run {
-                repeat(times) { n ->
-                    open(); page(*spots(words), "Else:button" to Rect(200, 1500, 600, 1640)); val view = look()
-                    val step = thread { runCatching { execute(view, act(kind, view, t)) } }
-                    check(until(8_000, 5) { live.readback.active }) { "no warning" }
-                    if (n % 2 == 0) Thread.sleep(200 + n * 1_600L / times) else until(8_000, 1) { got.any { it.down } }
-                    made++; owner(400, 1570); step.join()
-                    if (count(sign) == 0) stopped++ else more += if (n % 2 == 0) "touched in the warning, and it was done" else "touched after the press, it was done already"
-                    close()
-                }
-                tell()
-            }
-            // Over the whole of it: the warning, the moment of the press and, for a drag, the hold and the way.
-            for (part in listOf("warning", "press")) if (only?.contains("$kind-stop-press") == true && part == "press" || only == null || "$kind-stop" in only) Stops("in a final $kind under the words, " + if (part == "warning") "during its warning" else "around its press").run {
-                val length = if (kind == "drag") 1_600L else 260L
-                repeat(times) { n ->
-                    open(); page(*spots(words)); val view = look()
-                    val (done, step) = AtomicReference<Done?>().let { out -> out to thread { out.set(runCatching { execute(view, act(kind, view, t)) }.getOrNull()) } }
-                    check(until(8_000, 5) { live.readback.active }) { "no warning" }
-                    cover()
-                    if (part == "warning") { Thread.sleep(100 + n * 2_000L / times); press() }
-                    else {
-                        val pressed = AtomicReference<Thread>()
-                        asking({ pressed.set(thread { Thread.sleep(n * length / times); press() }) }) { step.join() }
-                        pressed.get()?.join() ?: run { more += "never pressed: ${told(done.get())}" }
-                    }
-                    step.join()
-                    if (part == "warning" && got.any { it.down }) more += "and it went out"
-                    if (part == "press") more += got.firstOrNull { it.what.startsWith(sign) }?.let { done -> if (done.at <= pressedAt) "it was done already" else "done ${(done.at - pressedAt) / 50 * 50} ms after Stop went down" } ?: "not done"
-                    close()
-                }
-                tell()
-            }
-        }
-        if (only == null || "enter" in only) Tally("message sent with Enter as its final step").run {
-            val at = Rect(300, 900, 1500, 1040)
+        // A final drag is never made, wherever it is ([Hands.NO_DRAG]).
+        val sign = "tap Pay"
+        val spots = { at: Rect -> arrayOf("Pay:button" to at, "Basket:place" to far) }
+        fun act(view: ScreenView, at: DropSpot) = Act.TapAt(at.x, at.y).also { checkNotNull(view.ref("Pay")) { "nothing to press" } }
+        // Stop is there, so nothing may be pressed.
+        if (only == null || "tap-icon" in only) {
+            var told = 0; var began = 0; var touched = 0
             repeat(times) {
-                open(); page("Message:field" to at)
-                // Whoever writes a message has the field in use.
-                owner(at.centerX(), at.centerY()); Thread.sleep(900); hands.pause.release()
+                open(); page(*spots(icon))
                 val view = look()
-                var warned = false
-                val watch = thread { warned = until(12_000, 5) { live.readback.active } }
-                one(at, "sent Message Lab words", fingers = false) { execute(view, Act.Type(checkNotNull(view.ref("Message")), "Lab words", submit = true)) }
-                watch.join(); if (!warned) say("FAULT: sent without its warning"); if (count("sent") > 1) say("FAULT: sent ${count("sent")} times")
+                val watch = thread { if (until(3_000, 5) { live.finalGate.active }) began++ }
+                val done = execute(view, act(view, s))
+                if (done is Done.Refused && done.untouched && done.reason == Hands.UNDER) told++ else say("    ${told(done)}")
+                watch.join(); if (got.any { it.down } || ended != 0L) touched++
+            }
+            say("final tap under the icon: asked $times, refused with the reason $told, set out $began, touched anything $touched")
+        }
+        if (only == null || "tap-words" in only) Tally("final tap under the words").run {
+            repeat(times) {
+                open(); page(*spots(words))
+                val view = look()
+                var began = false
+                val watch = thread { if (until(12_000, 1) { live.finalGate.active }) { began = true; while (live.finalGate.active && count("down") == 0) { cover(); Thread.sleep(400) } } }
+                var over = false
+                one(words, sign) { execute(view, act(view, t)).also { over = area("live_caption")?.let(Rect(words)::intersect) == true } }
+                watch.join()
+                if (!over) say("FAULT: the words were not over it")
+                if (!began) say("FAULT: final tap went out without its lock")
+                if (count(sign) > 1) say("FAULT: final tap went out ${count(sign)} times")
+            }
+            tell()
+        }
+        // The same with nothing of SpokenHand's near it.
+        if (only == null || "tap-free" in only) Tally("final tap with nothing over it").run {
+            val clear = Rect(200, 1000, 600, 1140)
+            repeat(times) { open(); page(*spots(clear)); val view = look(); one(clear, sign) { execute(view, act(view, spot(clear))) } }
+            tell()
+        }
+        // The owner's finger anywhere else ends it as well, before the press and during a hold.
+        if (only == null || "tap-veto" in only) Stops("by a touch elsewhere on the page, in a final tap").run {
+            repeat(times) { n ->
+                open(); page(*spots(words), "Else:button" to Rect(200, 1500, 600, 1640)); val view = look()
+                val step = thread { runCatching { execute(view, act(view, t)) } }
+                check(until(8_000, 1) { live.finalGate.active }) { "no final tap" }
+                if (n % 2 != 0) until(8_000, 1) { got.any { it.down } }
+                made++; owner(400, 1570); step.join()
+                if (count(sign) == 0) stopped++ else more += if (n % 2 == 0) "touched as it set out, it was done already" else "touched after the press, it was done already"
+                close()
+            }
+            tell()
+        }
+        // Over the whole of it: from the moment it sets out to the moment of the press.
+        if (only == null || "tap-stop" in only) Stops("in a final tap under the words, around its press").run {
+            repeat(times) { n ->
+                open(); page(*spots(words)); val view = look()
+                val (done, step) = AtomicReference<Done?>().let { out -> out to thread { out.set(runCatching { execute(view, act(view, t)) }.getOrNull()) } }
+                check(until(8_000, 1) { live.finalGate.active }) { "no final tap" }
+                cover()
+                val pressed = AtomicReference<Thread>()
+                asking({ pressed.set(thread { Thread.sleep(n * 260L / times); press() }) }) { step.join() }
+                pressed.get()?.join() ?: run { more += "never pressed: ${told(done.get())}" }
+                step.join()
+                more += got.firstOrNull { it.what.startsWith(sign) }?.let { done -> if (done.at <= pressedAt) "it was done already" else "done ${(done.at - pressedAt) / 50 * 50} ms after Stop went down" } ?: "not done"
+                close()
             }
             tell()
         }

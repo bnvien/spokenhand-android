@@ -35,10 +35,7 @@ class DragDropTest {
     private inner class Run(val stop: Boolean = false) : Hands {
         var now = page
         val log = mutableListOf<String>()
-        override val spokenFinal = inertSpeech { words, ticket ->
-            log += "warning: $words"
-            if (stop) ticket.interrupted = true
-        }
+        override val finalGate = readyGate { if (stop) it.interrupted = true }
         override fun apps() = emptyList<String>()
         override fun observe() = now
         override fun perform(act: Act, view: ScreenView): Done {
@@ -47,7 +44,7 @@ class DragDropTest {
             return Done.Changed(view)
         }
         fun execute(decision: Decision = step): Done = AgentExecutor(this, AccessWindow.agent({ 0L }) { true })
-            .forRun("test", null).execute(words, page, emptyList(), decision, listOf(words))
+            .inACall().withAYes(page, decision, listOf(words), between = { log += "question: " + it.question })
     }
 
     @Test fun earlyCallbackCannotSkipTheLongPressOrDoubleTheWait() {
@@ -89,25 +86,25 @@ class DragDropTest {
     }
 
 
-    @Test fun aDragIsAnnouncedOnlyWhenThePlannerMarksItFinal() {
+    @Test fun aDragIsAskedAboutOnlyWhenThePlannerMarksItFinal() {
         val ordinary = Run()
         assertTrue(ordinary.execute() is Done.Changed)
         assertEquals(listOf("drag"), ordinary.log)
         val final = step.copy(effect = Effect.COMMIT)
         val run = Run()
         assertTrue(run.execute(final) is Done.Changed)
-        assertEquals(listOf("warning: Organizing.", "drag"), run.log)
+        assertEquals(listOf("question: Organizing. Shall I do it?", "drag"), run.log)
         val stopped = Run(stop = true)
         val result = stopped.execute(final)
         assertTrue("$result", result is Done.Refused && result.untouched)
-        assertEquals(listOf("warning: Organizing."), stopped.log)
+        assertEquals(listOf("question: Organizing. Shall I do it?"), stopped.log)
     }
 
-    @Test fun anOrdinaryDragNeedsNoWarning() {
+    @Test fun anOrdinaryDragNeedsNoYes() {
         val events = mutableListOf<String>()
         val driver = object : Hands, Brain {
             override val info = EngineInfo(Part.BRAIN, "fake", "Fake", Runs.PHONE)
-            override val spokenFinal = inertSpeech { _, _ -> events += "warning" }
+            override val finalGate = readyGate { events += "final" }
             override fun apps() = emptyList<String>()
             override fun observe() = if ("drag" in events) page.copy(items = listOf(folder)) else page
             override fun perform(act: Act, view: ScreenView): Done {

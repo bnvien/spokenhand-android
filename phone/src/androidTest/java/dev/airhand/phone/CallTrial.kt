@@ -26,7 +26,7 @@ import kotlin.concurrent.thread
 
 /**
  * Lab only, paid: one real GPT Live call with synthetic speech, on either connection. The app's own voice agent,
- * microphone buffer, player, warning check and Stop window; an invented task answers each hand-off and nothing is dispatched.
+ * microphone buffer and player; an invented task answers each hand-off and nothing is dispatched.
  * The host writes the steps (a script that is not in this repository) and reads the rows.
  */
 internal class CallTrial(private val host: Instrumentation, private val report: Bundle, private val nonce: String) {
@@ -126,15 +126,11 @@ internal class CallTrial(private val host: Instrumentation, private val report: 
     @Volatile private var seconds = 0.0
 
     // ---- The phone's side: an invented task.
-    private val window = ReadbackWindow()
-    @Volatile private var dispatched = 0
-    private lateinit var warning: ModelWarning
     private lateinit var agent: LiveVoiceAgent
     @Volatile private var ended = false
 
-    private inner class Owner(private val answer: String, private val works: Long, private val warns: String,
+    private inner class Owner(private val answer: String, private val works: Long,
                               /** Questions about a final step, one behind each hand-off: its words. */ private val asks: List<JSONObject> = emptyList()) : VoiceAgentHost {
-        override val readback get() = window
         private var asked = 0
         override var pendingAnswer = false
             private set
@@ -146,7 +142,8 @@ internal class CallTrial(private val host: Instrumentation, private val report: 
             pendingAnswer = false
             mark("TASK", "words" to request)
             // As the phone reads it: the answer to a question without a [result] is a change.
-            val plain = asks.getOrNull(asked - 1)?.has("result") == true
+            val before = asks.getOrNull(asked - 1)
+            val plain = before?.has("result") == true || before?.optBoolean("agreed") == true
             if (answers) main.postDelayed({ if (mine == task) agent.step(TaskStep.Answered(plain)) }, 300)
             // What came of it: [result] as the app gives it, after a yes ("agreed"), a no or a failure. Without one the next question follows.
             asks.getOrNull(asked - 1)?.takeIf { answers && it.has("result") }?.let { ask ->
@@ -163,29 +160,16 @@ internal class CallTrial(private val host: Instrumentation, private val report: 
             }
             if (asked < asks.size) {
                 val text = asks[asked++].getString("text")
-                main.postDelayed({ if (mine == task) { pendingAnswer = true; mark("RESULT", "text" to text); done(VoiceOutcome(ASK_FIRST + text, kind = VoiceOutcome.Kind.QUESTION)) } }, works)
+                // Agreed without a result: the step is done, and the same request has another one.
+                val next = answers && before?.optBoolean("agreed") == true
+                if (next) main.postDelayed({ if (mine == task) { mark("CONFIRM"); agent.step(TaskStep.Confirmed) } }, 1_700)
+                main.postDelayed({ if (mine == task) { pendingAnswer = true; mark("RESULT", "text" to text); done(VoiceOutcome(ASK_FIRST + text, kind = VoiceOutcome.Kind.QUESTION)) } }, if (next) 1_700 + works else works)
                 return
             }
             thread(isDaemon = true, name = "Lab task") {
-                val outcome = if (warns.isNotEmpty() || "call" in request.lowercase()) announced() else { Thread.sleep(works); VoiceOutcome(VoiceOutcome.DONE + answer) }
-                if (mine == task) { mark("RESULT", "text" to outcome.text); done(outcome) }
+                Thread.sleep(works)
+                if (mine == task) { mark("RESULT", "text" to VoiceOutcome.DONE + answer); done(VoiceOutcome(VoiceOutcome.DONE + answer)) }
             }
-        }
-        /** The app's own warning, its check on what played, and its Stop window. Nothing is called. */
-        private fun announced(): VoiceOutcome {
-            val gate = SpokenFinal(window, SystemClock::elapsedRealtime, Thread::sleep, { true },
-                audible = { words, ticket, valid ->
-                    if (!ticket.modelVoice) false else warning.speak(words, ticket, valid) { mark("WARN"); agent.requestWarning(it) }
-                }, modelVoice = { true }, timing = { mark("GATE", "text" to it) }, localFallback = false)
-            var went = false
-            val result = gate.run(warns.ifEmpty { "Calling Sam Reed." }, { true }, if (warns.isEmpty()) AgentGate.Kind.CALL else AgentGate.Kind.SEND) { _ ->
-                went = true
-                dispatched++
-                mark("DISPATCH")
-                Done.Changed(ScreenView("example.dialer", "Dialer", emptyList()))
-            }
-            mark("GATED", "result" to result.javaClass.simpleName, "went" to went)
-            return if (went) VoiceOutcome(VoiceOutcome.DONE + if (warns.isEmpty()) "The call started." else "The message is sent.") else VoiceOutcome("Stopped.", stoppedLocally = true)
         }
         override fun cancelPhoneTask() { task++; mark("CANCEL") }
         override fun heard(words: String, final: Boolean) { if (final) mark("HEARD", "text" to words) }
@@ -232,14 +216,7 @@ internal class CallTrial(private val host: Instrumentation, private val report: 
         // The library's own account of a change of network. Its addresses are already shortened.
         if ("wifi_off" in script.toString()) LiveCall.testLog = org.webrtc.Loggable { text, _, _ ->
             if (Regex("(?i)cellular|wifi|selected|switch|STUN|error|network").containsMatchIn(text)) mark("NET", "text" to text.trim().take(330)) }
-        val player = AndroidVoiceAudio({ mark("AUDIO_FAILED") }, readback = window)
-        window.flush = { player.flushPlayback() }
-        window.listen = { ticket -> AndroidStopListener(ctx, window, ticket) }
-        warning = ModelWarning(window, player, rate, SystemClock::elapsedRealtime, Thread::sleep,
-            { events -> AndroidPhraseListener(ctx, events) { mark("CHECK", "text" to it) } }, timing = { mark("CHECK", "text" to it) })
-        WarningCapability.check(ctx, ReadbackWindow()) {}
-        val ready = SystemClock.elapsedRealtime() + 20_000
-        while (WarningCapability.state == WarningCapability.State.UNKNOWN && SystemClock.elapsedRealtime() < ready) Thread.sleep(50)
+        val player = AndroidVoiceAudio({ mark("AUDIO_FAILED") })
         val mic = EarlyMic(Device(player))
         val old = LiveConnection.webRtc
         LiveConnection.webRtc = rtc
@@ -252,9 +229,9 @@ internal class CallTrial(private val host: Instrumentation, private val report: 
                 "asks" in script.toString() && listOf("Live caption", "Live audio hold", "Live audio guard", "Live audio drop", "Live audio release").any(line::startsWith)) mark("TRACE", "text" to line) })
         var picture: AutoCloseable? = null
         try {
-            mark("OPEN", "warnings" to WarningCapability.state.name)
+            mark("OPEN")
             mic.open()
-            host.runOnMainSync { agent.start(Owner(script.getString("answer"), script.optLong("works", 1_500), script.optString("warns"),
+            host.runOnMainSync { agent.start(Owner(script.getString("answer"), script.optLong("works", 1_500),
                 script.optJSONArray("asks")?.let { all -> List(all.length()) { all.getJSONObject(it) } }.orEmpty())) }
             val steps = script.getJSONArray("steps")
             // The ledger holds USD 0.10 for a call, which pays for two minutes.
@@ -308,7 +285,7 @@ internal class CallTrial(private val host: Instrumentation, private val report: 
             val end = SystemClock.elapsedRealtime() + 8_000
             while (rows.none { it.getString("k") == "CLOSED" || it.getString("k") == "LOST" } && SystemClock.elapsedRealtime() < end) Thread.sleep(50)
             picture?.close()
-            mark("END", "filled" to call?.filled, "dispatched" to dispatched)
+            mark("END", "filled" to call?.filled)
             input("rows").writeText(JSONArray(rows.toList()).toString())
             LiveCall.testEncoders = null
         }

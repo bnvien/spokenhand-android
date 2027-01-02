@@ -35,7 +35,7 @@ internal class AgentLoop(
     private val work: WorkLog? = null,
     /** The phone's default browser by name, empty when none is set. Read once a request, off the main thread. */
     private val defaultBrowser: () -> String = { "" },
-    /** Each step as it may be spoken ([SpokenStep]), or that a result, a question or a warning comes next. */
+    /** Each step as it may be spoken ([SpokenStep]), or that a result or a question comes next. */
     private val onSay: (TaskStep) -> Unit = {},
     /** What a small online model was asked about this request when it was made. Null: as without it. */
     quick: QuickChoice.Asked? = null,
@@ -533,13 +533,7 @@ internal class AgentLoop(
      * A correction may arrive while an answer or question is in the main queue. */
     fun forDelivery(result: AgentResult): AgentResult {
         val unchanged = request.version == version && request.incoming.isEmpty()
-        if (unchanged && cancellation == Cancellation.STOP && result.run == run &&
-            result.state == AgentState.STOPPED && result.interruptedFinal != null) {
-            interrupted = null // The stopped outcome may survive cancellation. Retry authority cannot.
-            return result
-        }
         if (unchanged && cancellation == null) return result
-        interrupted = null
         web?.invalidateAnswer()
         permit.close()
         val summary = if (cancellation == Cancellation.STOP) "Stopped." else REPEAT
@@ -550,10 +544,7 @@ internal class AgentLoop(
     fun start(goal: String, run: String, ownerWords: List<String> = listOf(goal)) =
         start(Request(goal, ownerWords), run)
 
-    var interrupted: SpokenResume.Interrupted? = null
-        private set
-
-    fun start(initial: Request, run: String, retry: SpokenResume.Retry? = null): AgentResult {
+    fun start(initial: Request, run: String): AgentResult {
         check(this.run.isEmpty() && run.isNotBlank() && permit.agent)
         this.run = run
         version = initial.version
@@ -565,51 +556,8 @@ internal class AgentLoop(
         if (goal.isBlank() || long(goal) || request.owner.isEmpty() || request.owner.any(::long))
             return end(AgentState.FAILED, "Give one short request.")
         quickAsked?.arrived = ::quickCame
-        return drive(retry)
+        return drive()
     }
-
-    private fun interruptedFinal(result: Done.Refused, active: Request): AgentResult {
-        if (cancellation == null && !executor.attempted && active.version == 0) interrupted = executor.interrupted
-        return end(AgentState.STOPPED, result.reason, FeedbackKind.STOPPED).copy(interruptedFinal = result.interruptedFinal)
-    }
-
-    /** An owner continuation can recheck one tap. Never replay navigation, typing, a plan,
-     * or a new control suggested by a model. */
-    private fun retryFinal(retry: SpokenResume.Retry): AgentResult {
-        val active = request
-        fun current() = retry.current() && request === active && permit.active()
-        fun refuse(why: String) = end(AgentState.FAILED, why, FeedbackKind.AGENT_FAILED)
-        if (!permit.renewAgent() || active.owner != listOf(retry.owner) || !current() || approval == null)
-            return refuse(SpokenResume.STOPPED)
-        val apps = hands.apps()
-        val view = look(quick = true) ?: return unavailable()
-        if (PrivateScreens.notice(view) != null) return refuse(Hands.CHANGED)
-        val step = retry.target.resolve(view, apps) ?: return refuse(Hands.MISSING)
-        if (!current()) return refuse(Hands.CHANGED)
-        // The executor checks both the live permit and retry on every action gate.
-        // Keep request identity separate so a spoken Stop can still report an untouched tap.
-        executor.resumed = retry
-        actions.moves.starting()
-        if (!touches(active, step.act)) return refuse(Hands.CHANGED)
-        val result = executor.execute(retry.owner, view, apps, step, active.owner, exact = true) { request === active }
-        if (result is Done.Refused) {
-            if (executor.attempted || !result.untouched) return end(AgentState.UNVERIFIED, SessionActions.UNCERTAIN)
-            if (result.interruptedFinal != null) return interruptedFinal(result, active)
-            return refuse(result.reason)
-        }
-        consequential = true
-        SessionThread.step(step.act, view)?.let(onAct)
-        val facts = retry.target.action
-        val name = facts.recipientOrItem.filter { it.isNotBlank() }.joinToString(", ")
-        val claim = when {
-            facts.kind == AgentGate.Kind.CALL -> if (name.isEmpty()) "Placed the call." else "Called $name."
-            facts.kind != AgentGate.Kind.SEND -> "Took the final step."
-            name.isEmpty() -> "Sent the message."
-            else -> "Sent the message to $name."
-        }
-        return finish(active, view, Act.Finish(claim, "")) ?: unverified()
-    }
-
 
     /** Whether the open question's run can take [words]: an answer, a correction or something else, which the planner
      *  tells apart. Words it cannot take start a request of their own, so none are lost. Main thread. */
@@ -619,7 +567,7 @@ internal class AgentLoop(
         return permit.active() && answer.length in 1..room && !MemoryConversation.command(answer)
     }
 
-    // ---- A final step that waits for the owner's yes, where the phone can't announce one ([HeldStep]).
+    // ---- A final step that waits for the owner's yes ([HeldStep]).
     private var waiting: HeldStep? = null
     /** The open question is about a final step. */
     val asksFirst get() = waiting != null
@@ -644,7 +592,7 @@ internal class AgentLoop(
 
     /** Asks the owner about a final step and keeps it until they answer. */
     private fun ask(held: HeldStep): AgentResult {
-        if (unclear > 1 || decisions >= MAX_DECISIONS) return end(AgentState.COMMIT, SpokenFinal.LAST_TAP, FeedbackKind.AGENT_HANDOVER)
+        if (unclear > 1 || decisions >= MAX_DECISIONS) return end(AgentState.COMMIT, FinalGate.LAST_TAP, FeedbackKind.AGENT_HANDOVER)
         synchronized(this) { waiting = held }
         answered = null
         askedAt = permit.elapsedMs
@@ -666,7 +614,6 @@ internal class AgentLoop(
         question = null
         val held = synchronized(this) { waiting.also { waiting = null } }?.takeIf { permit.elapsedMs - askedAt <= HeldStep.LASTS_MS && !Goodbye.closes(words) }
         unclear = if (held == null || said != null) 0 else unclear + 1
-        executor.answers = request.answers
         // Only a sure answer to the phone's own "Who is your <relation>?" may be saved, and only for exactly one contact.
         val taught = (pending.act as? Act.Ask)?.takeIf { ask -> sure && ask.relation != null &&
             ask.question == MemoryConversation.question(ask.relation) }
@@ -712,8 +659,8 @@ internal class AgentLoop(
 
     private fun stopped() = end(AgentState.STOPPED, "Stopped. $progress", FeedbackKind.STOPPED)
 
-    private fun drive(retry: SpokenResume.Retry? = null): AgentResult = try {
-        if (retry != null) retryFinal(retry) else loop()
+    private fun drive(): AgentResult = try {
+        loop()
     } catch (problem: Blocked) {
         if (!permit.active()) stopped()
         else end(AgentState.FAILED, "${problem.explanation} $progress", problem.kind)
@@ -1277,7 +1224,7 @@ internal class AgentLoop(
                 agreed = yes.held.on(view, apps)
                 if (agreed == null) {
                     answered = null
-                    history += Turn(yes.held.step, "The owner said yes, but the page is no longer the one they were asked about. Nothing was done. Look how it stands now.")
+                    history += Turn(yes.held.step, "The owner said yes, but the page is no longer the one they were asked about. Nothing was done. Look how it stands now. If the page keeps changing, use a button instead of a spot or a swipe.")
                     view = look() ?: return unavailable()
                     continue
                 }
@@ -1338,7 +1285,7 @@ internal class AgentLoop(
             val notice = PrivateScreens.notice(view)
             if (notice != toldPrivate) {
                 toldPrivate = notice
-                // Before the next step is planned, so the warning is up first.
+                // Before the next step is planned, so the question is up first.
                 if (notice != null) progress = notice.words
                 val told = onPrivate
                 if (told != null) told(notice) else if (notice != null) executor.progress(notice.words)
@@ -1896,7 +1843,7 @@ internal class AgentLoop(
                 (navigation?.act == act || appChoice?.selected == act.name ||
                     active.owner == listOf(active.goal) && Reflexes.launch(LocalMoves.said(active.goal), apps)?.act == act)
             val saved = early == null && savedDetail(view, act, active)
-            // The last step of a plan, a direct command and a final action are followed by their result or warning at once.
+            // The last step of a plan, a direct command and a final action are followed by their result or question at once.
             if (decision.effect == Effect.COMMIT || oneScroll || openOnly || navigation != null || again != null || planned.singleOrNull()?.act is Act.Finish)
                 onSay(TaskStep.Ending)
             else if (!saved && early == null) onSay(TaskStep.Doing(spoken(decision, view, active)))
@@ -1905,13 +1852,11 @@ internal class AgentLoop(
             // When the request has changed by now, the executor refuses the step.
             if (early == null && !saved) touches(active, act)
             val stands = early == null && !saved && stands(active, act, view)
-            executor.agreed = yes?.held
             answered = null
             val result = early ?: if (saved) Done.Refused(SAVED, untouched = true) else if (stands) Done.Changed(view) else executor.execute(active.goal, view, apps, decision, active.owner,
-                more = light, openOnly = openOnly) {
+                more = light, openOnly = openOnly, agreed = yes?.held) {
                 request === active && (decision.effect != Effect.COMMIT || speech == speechStarts())
             }
-            executor.agreed = null
             onSay(TaskStep.Ended)
             // The page took it. Whether it arrives is another matter. A reply to a notification has no page, and says itself whether it went out.
             val heard = yes != null && executor.attempted && (result is Done.Changed || act is Act.ReplyNotice && result is Done.Unchanged)
@@ -1944,11 +1889,6 @@ internal class AgentLoop(
                 val typed = Act.Type(act.ref, "")
                 if (AgentGate.messageField(view, typed) && result !is Done.Refused) wroteDraft = true
             }
-            // A spoken Stop can close the permit before the worker returns its untouched result.
-            // Preserve that fact for delivery. It never authorizes another loop iteration.
-            if (result is Done.Refused && result.untouched && result.interruptedFinal != null &&
-                request === active && (permit.active() || cancellation == Cancellation.STOP))
-                return interruptedFinal(result, active)
             if (!permit.active()) return stopped()
             if (request !== active) {
                 history += interrupted(decision, result).let { if (heard) it.copy(result = it.result + HEARD) else it }
@@ -1956,10 +1896,10 @@ internal class AgentLoop(
             }
             if ((result as? Done.Refused)?.untouched != true) loose = interrupted(decision, result)
             if (result is Done.Refused && result.untouched) executor.asks?.let { return ask(it) }
-            if (result is Done.Refused && result.untouched && result.reason.endsWith(SpokenFinal.LAST_TAP))
+            if (result is Done.Refused && result.untouched && result.reason.endsWith(FinalGate.LAST_TAP))
                 return end(AgentState.COMMIT, result.reason, FeedbackKind.AGENT_HANDOVER)
             if (result is Done.Refused && decision.effect == Effect.COMMIT && result.untouched) {
-                // A Stop, failed announcement or changed screen ends this request. A control that was gone by the
+                // A Stop, a voice that is gone or a changed screen ends this request. A control that was gone by the
                 // tap can still prompt a different, corrected target.
                 // The phone's own refusal of a direct operation is the planner's to work around; the same request
                 // again still ends it below.

@@ -148,15 +148,6 @@ class PhoneProbe : Instrumentation() {
                 "call-loop" -> CallProbe(this, report).run(options.getString("seconds")?.toInt() ?: 20)
                 "head-start" -> HeadStartProbe(this, report, options).follow()
                 "head-start-call" -> HeadStartProbe(this, report, options).call()
-                "word-timing" -> WordTimingProbe(this, report).run()
-                "model-warning" -> ModelWarningProbe(this, report).run()
-                "model-warning-earbuds" -> ModelWarningProbe(this, report).earbuds()
-                "warning-match" -> WarningMatchProbe(this, report, options.getString("only")).run()
-                "model-warning-recorded" -> ModelWarningProbe(this, report, options.getString("early") != "0",
-                    options.getString("replay")?.toDouble() ?: AndroidStopListener.REPLAY_SPEED,
-                    options.getString("stopwords") ?: "Stop, stop.", options.getString("micnoise")?.toInt() ?: 0).recorded(checkNotNull(options.getString("picks")).split(","))
-                "stop-bench" -> StopBench(this, report, options.getString("both") == "1").run(options.getString("from")?.toInt() ?: 0, options.getString("to")?.toInt() ?: Int.MAX_VALUE)
-                "stop-cost" -> StopBench(this, report, true).cost()
                 "partial-count" -> PartialCount(report, ::shell, options.getString("open")).run()
                 "event-timing" -> EventTimingProbe(this, ui, report, ::shell, options.getString("only")).run()
                 "system-windows" -> SystemWindowsProbe(this, ::shell, report, options.getString("only")?.split(",")?.toSet(),
@@ -172,7 +163,6 @@ class PhoneProbe : Instrumentation() {
                     .run(checkNotNull(options.getString("part")), options.getString("only")?.split(",")?.toSet())
                 "sideways" -> SidewaysProbe(this, ui, ::shell, report).run()
                 "gallery" -> GalleryProbe(this, ui, ::shell, report).run(options.getString("only")?.split(","), options.getString("times")?.toInt() ?: 5)
-                "spoken-words" -> SpokenWordsProbe(this, report).run(checkNotNull(options.getString("only")))
                 "direct-resolve" -> DirectResolveProbe(targetContext, report).run()
                 "agent-config" -> report.putString("configs", android.util.Base64.encodeToString(
                     configurations().toByteArray(), android.util.Base64.NO_WRAP or android.util.Base64.URL_SAFE))

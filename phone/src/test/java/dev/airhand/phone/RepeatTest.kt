@@ -13,8 +13,7 @@ class RepeatTest {
         ScreenItem(3, "field", body, "Message", editable = true, area = listOf(0, 750, 950, 880))))
 
     private inner class Device : Hands {
-        val spoken = mutableListOf<String>()
-        override val spokenFinal = inertSpeech { line, _ -> spoken += line }
+        override val finalGate = readyGate()
         var screen = chat("Sam", "Running late")
         var sent = 0
         override fun apps() = listOf("Chat")
@@ -36,15 +35,16 @@ class RepeatTest {
         }
     }
 
-    @Test fun twoRequestedMessagesAreEachAnnouncedAndSent() {
+    @Test fun twoRequestedMessagesAreEachAskedAboutAndSent() {
         val phone = Device()
         val words = listOf("Text Sam 'Running late' and Pat 'Start without me'")
-        val executor = AgentExecutor(phone, permit()).forRun("one", null)
+        val executor = AgentExecutor(phone, permit()).inACall()
+        val questions = mutableListOf<String>()
         for (page in listOf(phone.screen, chat("Pat", "Start without me"))) {
             phone.screen = page
-            assertTrue(executor.execute(words.single(), page, phone.apps(), send, words) is Done.Changed)
+            assertTrue(executor.withAYes(page, send, words, phone.apps(), between = { questions += it.question }) is Done.Changed)
         }
         assertEquals(2, phone.sent)
-        assertEquals(listOf("Sending a message to Sam. Running late", "Sending a message to Pat. Start without me"), phone.spoken)
+        assertEquals(listOf("Shall I send this to Sam: “Running late”?", "Shall I send this to Pat: “Start without me”?"), questions)
     }
 }

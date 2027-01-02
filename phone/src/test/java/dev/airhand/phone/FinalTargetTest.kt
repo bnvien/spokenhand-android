@@ -3,9 +3,9 @@ package dev.airhand.phone
 import org.junit.Assert.*
 import org.junit.Test
 
-/** Synthetic tree, through the same summary as Android. The check that the screen did not change between the
- * announcement and the tap was removed: the tap finds its control like any other tap. */
-class AnnouncedListTest {
+/** Synthetic tree, through the same summary as Android. What changes on the page between the yes and the tap doesn't matter as long as the control
+ * is still there: the tap finds it like any other tap. */
+class FinalTargetTest {
     private val name = "Alex Example"
     private val number = "202-555-0111"
     private val box = listOf(0, 0, 1000, 1000)
@@ -50,36 +50,26 @@ class AnnouncedListTest {
         return ScreenReader.summarize(windows, 1000, 1000, { "Example" }).first!!.view
     }
 
+    /** [after]: the page as the tap finds it. They were asked on [before], and it was still the same when they said yes. */
     private inner class Phone(val before: ScreenView, val after: ScreenView) : Hands {
-        var clock = 0L
-        var spokenAt = -1L
         var screen = before
         val calls = mutableListOf<Act>()
-        val words = mutableListOf<String>()
+        val questions = mutableListOf<String>()
         val marks = mutableListOf<String>()
-        override val spokenFinal = SpokenFinal(ReadbackWindow(), { clock }, { clock += it }, { true }, { text, _, valid ->
-            words += text
-            screen = after
-            clock += 900
-            spokenAt = clock
-            valid()
-        }, timing = { marks += it })
+        override val finalGate = readyGate(timing = { marks += it }) { screen = after }
         override fun apps() = listOf(before.appName)
         override fun observe() = screen
         override fun perform(act: Act, view: ScreenView): Done {
             assertSame(after, view)
-            assertTrue(clock - spokenAt >= 1500)
             calls += act
             return Done.Changed(view)
         }
-        val executor = AgentExecutor(this, AccessWindow.agent({ 0L }) { true })
-        fun call(): Done {
-            val goal = "Call $name"
-            return executor.execute(goal, before, apps(), step, listOf(goal))
-        }
+        val executor = AgentExecutor(this, AccessWindow.agent({ 0L }) { true }).inACall()
+        fun yes(step: Decision) = executor.withAYes(before, step, listOf("Do it"), apps(), between = { questions += it.question })
+        fun call() = yes(step)
     }
 
-    @Test fun everyChangeTheOldCheckLookedAtStillGetsOneTapAfterTheWindow() {
+    @Test fun whateverChangesAroundTheControlItGetsOneTap() {
         val view = list()
         assertEquals(11, view.items.size)
         assertEquals(4, view.items.single { it.ref == 6 }.within)
@@ -107,7 +97,7 @@ class AnnouncedListTest {
             assertTrue("$change $marks $result", result is Done.Changed)
             assertEquals(change, listOf(Act.Tap(fresh.items.first { it.text == "Call, Button" && it.within != null &&
                 fresh.items.single { row -> row.ref == it.within }.text.startsWith(name) }.ref)), calls)
-            assertEquals(listOf("Calling $name."), words)
+            assertEquals(listOf("Shall I call $name?"), questions)
             assertEquals("outcome=acted", marks.last())
         }
     }
@@ -150,15 +140,55 @@ class AnnouncedListTest {
             assertTrue(result.untouched)
             assertTrue(calls.isEmpty())
             assertEquals("outcome=target_missing", marks.last())
-            // The loop keeps it as declined: the planner decides, and the same tap on the same screen is not announced again.
+            // The loop keeps it as declined: the planner decides, and the same tap on the same screen is not asked about again.
             assertTrue(executor.declined)
             assertFalse(executor.attempted)
         }
     }
 
-    @Test fun theAnnouncementNamesTheSelectedRowNotThePlannerField() {
+    @Test fun theQuestionNamesTheSelectedRowAndNotThePlannersWords() {
         val view = list()
-        assertEquals("Calling $name.", SpokenFinal.words(AgentGate.finalAction(view, emptyList(), step)!!,
-            view, step.copy(recipient = "Someone else")))
+        with(Phone(view, view)) {
+            yes(step.copy(recipient = "Someone else"))
+            assertEquals(listOf("Shall I call $name?"), questions)
+        }
+    }
+
+    private val spot = listOf(810, 750, 985, 870)
+    private val send = Decision(Act.Tap(1), "Sending", Effect.COMMIT, kind = AgentGate.Kind.SEND)
+    private val chat = ScreenView("example.chat", "Chat", listOf(ScreenItem(1, "button", "Send", tappable = true, area = spot),
+        ScreenItem(2, "heading", name, area = listOf(20, 30, 930, 100)), ScreenItem(3, "field", "See you at six", "Message", editable = true, area = listOf(20, 750, 800, 870)),
+        ScreenItem(4, "text", "12:00", area = listOf(20, 400, 240, 440))), window = "app#9")
+
+    @Test fun aFreshControlSurvivesLoadingRowsNewNumbersAndMovement() {
+        val added = ScreenItem(5, "row", "More information", area = listOf(20, 500, 900, 600))
+        for (next in listOf(chat.copy(items = chat.items + added, cut = setOf(5), beyond = listOf("Unrelated preview")),
+            chat.copy(items = chat.items.map { if (it.ref == 4) it.copy(text = "12:01") else it }), chat.copy(keyboard = true),
+            chat.copy(items = listOf(added.copy(ref = 1)) + chat.items.map { it.copy(ref = it.ref + 1, area = if (it.ref == 1) listOf(810, 710, 985, 830) else it.area) })))
+            with(Phone(chat, next)) {
+                assertTrue(yes(send) is Done.Changed)
+                assertEquals(listOf(Act.Tap(next.items.single { it.role == "button" }.ref)), calls)
+            }
+    }
+
+    @Test fun aWindowInFrontIsNoTargetAndHidesNone() {
+        val button = RawNode("Button", text = "Call", clickable = true, bounds = spot)
+        val card = RawWindow("app", "example", "Phone", RawNode("View", bounds = box,
+            children = listOf(RawNode("TextView", text = name, heading = true, bounds = listOf(20, 100, 800, 160)), button)), focused = true, bounds = box, id = 9)
+        fun look(vararg windows: RawWindow) = ScreenReader.summarize(windows.toList() + card, 1000, 1000, { "Phone" }).first!!.view
+        val plain = look()
+        val covered = look(RawWindow("overlay", "own", "", RawNode("TextView", text = "Calling", bounds = box), bounds = box, id = 11))
+        for ((first, second) in listOf(plain to covered, covered to plain, plain to look(RawWindow("dialog", "example", "Phone", button, bounds = box, id = 12)))) with(Phone(first, second)) {
+            assertTrue(yes(step.copy(act = Act.Tap(first.items.single { it.text == "Call" }.ref))) is Done.Changed)
+            assertEquals(1, calls.size)
+        }
+    }
+
+    @Test fun aSpotNeedsTheSameControlUnderIt() {
+        val moved = chat.copy(items = chat.items.map { if (it.ref == 1) it.copy(area = listOf(810, 670, 985, 790)) else it })
+        with(Phone(chat, moved)) {
+            assertEquals(Done.Refused(Hands.MISSING, untouched = true), yes(send.copy(act = Act.TapAt(900, 800))))
+            assertTrue(calls.isEmpty())
+        }
     }
 }

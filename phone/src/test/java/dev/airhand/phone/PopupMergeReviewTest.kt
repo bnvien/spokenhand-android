@@ -19,7 +19,7 @@ class PopupMergeReviewTest {
         checkNotNull(it.first) { "No view: " + it.second }.view }
 
     private inner class Phone(val screens: List<ScreenView>) : Hands {
-        override val spokenFinal = inertSpeech()
+        override val finalGate = readyGate()
         val sent = mutableListOf<Act>()
         var looks = 0
         override fun apps() = listOf("Messages", "Lab")
@@ -32,8 +32,7 @@ class PopupMergeReviewTest {
     private fun run(goal: String, ref: Int, vararg pages: ScreenView): List<Act> {
         val phone = Phone(pages.toList())
         AgentExecutor(phone, AccessWindow.agent({ 0L }) { true })
-            .forRun("run", null)
-            .execute(goal, pages.first(), emptyList(), Decision(Act.Tap(ref), "Send", Effect.COMMIT), listOf(goal))
+            .inACall().withAYes(pages.first(), Decision(Act.Tap(ref), "Send", Effect.COMMIT), listOf(goal))
         return phone.sent
     }
 

@@ -31,7 +31,7 @@ class PostDeleteTest {
 
     private class Device(var screen: ScreenView, var next: ScreenView) : Hands {
         var taps = 0
-        override val spokenFinal = inertSpeech()
+        override val finalGate = readyGate()
         override fun observe() = screen
         override fun apps() = emptyList<String>()
         override fun perform(act: Act, view: ScreenView): Done {
@@ -42,7 +42,7 @@ class PostDeleteTest {
     }
     private fun executor(device: Device) =
         AgentExecutor(device, AccessWindow.agent({ 0 }) { true })
-            .forRun("run", null)
+            .inACall()
 
     private val note = ScreenView("notes", "Notes", listOf(heading("Packing"),
         line(3, "Hat and water"), button(6, "Delete")))
@@ -56,7 +56,7 @@ class PostDeleteTest {
         val phone = Device(summarized(note), summarized(empty))
         val ex = executor(phone)
         val tap = step.copy(act = Act.Tap(phone.screen.items.single { it.text == "Delete" }.ref))
-        ex.execute(named, phone.screen, phone.apps(), tap, listOf(named))
+        ex.withAYes(phone.screen, tap, listOf(named))
         assertEquals(1, phone.taps)
         assertNull(ex.verified) // Opened directly outside the Lab.
     }
@@ -78,7 +78,7 @@ class PostDeleteTest {
                 Triple(post, listOf(menu, feed(), posted), 7))) {
             val taps = mutableListOf<Int>()
             val phone = object : Hands {
-                override val spokenFinal = inertSpeech()
+                override val finalGate = readyGate()
                 override fun apps() = emptyList<String>()
                 override fun observe() = pages[taps.size]
                 override fun perform(act: Act, view: ScreenView): Done {
@@ -96,8 +96,8 @@ class PostDeleteTest {
                     else -> Decision(Act.Finish(receipt, receipt), "Checking")
                 }
             }
-            val loop = AgentLoop(brain, phone, AccessWindow.agent({ 0L }) { true })
-            assertEquals(AgentState.FINISH, loop.start(request, "run").state)
+            val loop = AgentLoop(brain, phone, AccessWindow.agent({ 0L }) { true }, LiveApproval().apply { voiceExchange = ReviewExchange() }, readAnswer = YES_TO_ALL)
+            assertEquals(AgentState.FINISH, loop.withYeses(request).state)
             assertEquals(listOf(first, 6), taps)
         }
     }

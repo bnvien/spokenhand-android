@@ -6,7 +6,7 @@ import android.os.SystemClock
 
 /**
  * Notifications on the lab: reads the lab app's synthetic notifications through the real listener, replies to the
- * conversation through AgentExecutor's guard (real 1.5 s Stop window, the warning recorded instead of played),
+ * conversation through AgentExecutor's guard (the yes is given at once),
  * marks it read, tries a late reply to the gone notification, and dismisses one. Reports codes and counts only.
  */
 internal class NoticeProbe(private val host: Instrumentation, private val report: Bundle) {
@@ -26,20 +26,22 @@ internal class NoticeProbe(private val host: Instrumentation, private val report
         return ok()
     }
 
-    private class Voice(val heard: MutableList<String>) : Hands {
-        override val spokenFinal = SpokenFinal(ReadbackWindow(), SystemClock::elapsedRealtime, SystemClock::sleep, { true },
-            { words, _, valid -> heard += words; valid() })
+    private class Voice : Hands {
+        override val finalGate: FinalGate = FinalGate(SystemClock::elapsedRealtime, ::drawn)
+        private fun drawn(ticket: FinalGate.Ticket) = true.also { finalGate.stopFrame(ticket, true, SystemClock.elapsedRealtime()) }
         override fun apps() = emptyList<String>()
         override fun observe(): ScreenView? = null
         override fun perform(act: Act, view: ScreenView): Done = error("no screen action")
     }
 
     private fun send(desk: NoticeDesk, notice: Notices.Notice, text: String, heard: MutableList<String>): Pair<NoticeDesk.Reply, Long> {
-        val executor = AgentExecutor(Voice(heard), AccessWindow.agent(SystemClock::elapsedRealtime) { true })
+        val executor = AgentExecutor(Voice(), AccessWindow.agent(SystemClock::elapsedRealtime) { true })
             .forRun("notice-probe-" + SystemClock.elapsedRealtime(), null)
         val reply = desk.reply(notice, text)
         val started = SystemClock.elapsedRealtime()
-        executor.commitDirect(reply.final, listOf("Tell Ari I'm on my way"))
+        val held = HeldStep.of(Decision(Act.ReplyNotice(notice.id, "", "", text), "Replying", Effect.COMMIT), reply.final.facts, ScreenView("lab", "Lab", emptyList()), notice.audience, "")
+        heard += held.question
+        executor.commitDirect(reply.final, listOf("Tell Ari I'm on my way"), held) { held }
         return reply to SystemClock.elapsedRealtime() - started
     }
 
@@ -78,8 +80,7 @@ internal class NoticeProbe(private val host: Instrumentation, private val report
         val (reply, ms) = send(desk, chat, "On my way", heard)
         report.putString("reply_outcome", reply.outcome?.code ?: "none")
         report.putLong("reply_ms", ms)
-        check("warning_named_recipient_and_words", heard == listOf("Sending a message to Ari Lane. On my way"))
-        check("stop_window_waited", ms >= 1_500)
+        check("question_named_recipient_and_words", heard == listOf("Shall I send this to Ari Lane: “On my way”?"))
         check("reply_shown_by_app", reply.outcome == Notices.Sent.SHOWN)
         val updated = desk.read(lab).notices.single { it.id == chat.id }
         check("update_keeps_id", updated.messages.lastOrNull()?.let { it.self && it.text == "On my way" } == true)

@@ -20,7 +20,7 @@ class RecipientGeneralReviewTest {
         val words = listOf(opening) + later
         var page = first
         val hands = object : Hands {
-            override val spokenFinal = inertSpeech()
+            override val finalGate = readyGate()
             override fun apps() = listOf("Lab Chat", "Lab Mail")
             override fun observe() = page
             override fun perform(act: Act, view: ScreenView): Done {
@@ -37,10 +37,10 @@ class RecipientGeneralReviewTest {
                 return Done.Changed(page)
             }
         }
-        val executor = AgentExecutor(hands, AccessWindow.agent({ 0L }) { true }).forRun("run", trial.approval)
+        val executor = AgentExecutor(hands, AccessWindow.agent({ 0L }) { true }).forRun("run", trial.approval.apply { voiceExchange = ReviewExchange() })
         val field = first.items.first { it.editable }.ref
         for (step in listOf(Decision(Act.Type(field, body), "Type"), Decision(Act.Tap(1), "Send", Effect.COMMIT))) {
-            val done = executor.execute(opening, page, hands.apps(), step, words)
+            val done = executor.withAYes(page, step, words, hands.apps())
             if (done is Done.Refused) return events + done.reason
         }
         return events

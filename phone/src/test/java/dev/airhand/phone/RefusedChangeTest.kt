@@ -14,7 +14,7 @@ class RefusedChangeTest {
 
     private fun run(vararg steps: Decision): AgentResult {
         val hands = object : Hands {
-            override val spokenFinal = inertSpeech()
+            override val finalGate = readyGate()
             override fun apps() = listOf("Lights")
             override fun observe() = page
             override fun perform(act: Act, view: ScreenView): Done = if (act == Act.Tap(3)) Done.Changed(page.copy(items = page.items + ScreenItem(9, "row", "Hall")))
@@ -25,7 +25,7 @@ class RefusedChangeTest {
             override val info = EngineInfo(Part.BRAIN, "fake", "Fake", runs = Runs.PHONE)
             override fun next(goal: String, view: ScreenView, history: List<Turn>, apps: List<String>, permit: AccessWindow, run: String) = left.removeFirst()
         }
-        return AgentLoop(brain, hands, AccessWindow.agent({ 0L }) { true }).start("Switch the porch light on", "one")
+        return AgentLoop(brain, hands, AccessWindow.agent({ 0L }) { true }, LiveApproval().apply { voiceExchange = ReviewExchange() }, readAnswer = YES_TO_ALL).withYeses("Switch the porch light on")
     }
 
     @Test fun thePlannersOwnWordsAreTold() {

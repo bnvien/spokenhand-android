@@ -21,11 +21,10 @@ class LanguageTest {
         for ((code, file) in files) {
             assertEquals("$code.json has other lines than en.json", lines, file.keys)
             for (key in listOf("name", "english", "speech", "sign_off")) assertTrue("$code.json: $key is empty", (file[key] as? String)?.isNotBlank() == true)
-            for (key in listOf("stop", "stop_not", "goodbye", "goodbye_with", "secrets")) {
+            for (key in listOf("stop", "stop_not", "goodbye", "goodbye_with", "secrets", "password_managers")) {
                 val words = file[key] as? List<*>
                 assertTrue("$code.json: $key needs words", !words.isNullOrEmpty() && words.all { it is String && it.split('|').all(String::isNotBlank) })
             }
-            assertTrue("$code.json: announcements is true or false", file["announcements"] is Boolean)
             assertEquals("$code.json: phrases is the place for those of the built-in shortcuts, which nothing reads yet", emptyMap<String, Any>(), file["phrases"])
             assertEquals("$code.json: speech is a code such as vi-VN", code, java.util.Locale.forLanguageTag(file["speech"] as String).language)
         }
@@ -33,14 +32,18 @@ class LanguageTest {
         assertEquals("English", Languages.all.first().name)
     }
 
+    @Test fun theLanguagesOfPrivateFieldsAreIndependentOfTheOneSpoken() = each { spoken ->
+        for ((code, file) in files) for (entry in file.getValue("secrets") as List<*>)
+            for (word in (entry as String).split('|')) assertTrue("$spoken, $code, $word", PrivateScreens.named(word))
+    }
+
     @Test fun everyWordDoesWhatSetupSaysOfIt() = each { language ->
         val file = files.getValue(language.code)
         fun words(key: String) = (file.getValue(key) as List<*>).flatMap { (it as String).split('|') }
         for (word in words("stop")) {
             assertTrue("$language: $word", SpokenStop.alone("$word.") && LiveVoiceTurns.brake(word.uppercase()))
-            assertTrue("$language: $word", SpokenStop.heard("Oh $word", "Sending a message to Mira."))
             assertFalse("$language: $word", Goodbye.closes(word))
-            for (not in words("stop_not")) assertFalse("$language: $not $word", SpokenStop.alone("$not $word") || SpokenStop.heard("$not $word", "Sending a message to Mira."))
+            for (not in words("stop_not")) assertFalse("$language: $not $word", SpokenStop.alone("$not $word"))
         }
         for (bye in words("goodbye")) {
             assertTrue("$language: $bye", Goodbye.closes("$bye.") && !SpokenStop.alone(bye))
@@ -53,7 +56,7 @@ class LanguageTest {
     @Test fun theEnglishWordsStayGoodEverywhere() = each {
         for (word in listOf("Stop", "stop.", "Cancel", "SpokenHand, stop")) assertTrue("$it: $word", SpokenStop.alone(word))
         for (word in listOf("Bye", "Goodbye.", "Okay, thanks, bye", "Hang up", "Stop. Bye.")) assertTrue("$it: $word", Goodbye.closes(word))
-        assertFalse(SpokenStop.heard("don't stop", "Sending a message to Mira."))
+        assertFalse(SpokenStop.alone("don't stop"))
     }
 
     @Test fun theSignOffEndsTheCallInEachLanguage() = each { language ->
@@ -73,7 +76,7 @@ class LanguageTest {
         for (said in listOf("Stop, please.", "  Café ", "Tạm biệt")) assertSame(said, english.plain(said))
         val rules = Instructions.start(Instruction.Reader.VOICE)
         assertSame(rules, english.told(rules))
-        assertEquals("", english.line)
+        assertEquals("No rule about another language", listOf("planner-last-tap"), Instructions.all.filter { english.uses(it) && it.name.startsWith("planner-") }.map { it.name })
         assertEquals("bye for now", LiveVoiceWire.SIGN_OFF)
         assertEquals("en-US", english.speech)
         assertSame(english, Languages.stored(null))
@@ -83,7 +86,7 @@ class LanguageTest {
     @Test fun thePlannerKnowsTheLanguageAndWhoHasTheLastTap() = each { language ->
         val rules = LineWire.instructions(Skills.now())
         assertEquals(!language.isEnglish, "The owner speaks ${language.english}." in rules)
-        assertEquals(!language.announces, "does it only after their yes" in rules)
+        assertTrue("does it only after their yes" in rules)
         assertFalse("{language}" in rules)
     }
 
@@ -119,40 +122,35 @@ class LanguageTest {
 
     private class Phone(val screen: ScreenView) : Hands {
         val events = mutableListOf<String>()
-        override val spokenFinal = inertSpeech { words, _ -> events += "said: $words" }
+        override val finalGate = readyGate()
         override fun apps() = listOf("Chat")
         override fun observe() = screen
         override fun perform(act: Act, view: ScreenView): Done { events += "did"; return Done.Changed(screen) }
-        fun step(step: Decision) = AgentExecutor(this, AccessWindow.agent({ 0L }) { true }).forRun("run", null).let { it to it.execute("Write to Mira", screen, apps(), step, listOf("Write to Mira")) }
+        fun step(step: Decision) = AgentExecutor(this, AccessWindow.agent({ 0L }) { true }).forRun("run", null).execute("Write to Mira", screen, apps(), step, listOf("Write to Mira"))
     }
     private val chat = ScreenView("chat", "Chat", listOf(ScreenItem(1, "button", "Send", tappable = true), ScreenItem(2, "heading", "Mira", area = listOf(0, 20, 900, 90)),
         ScreenItem(3, "field", "See you at six", "Message", editable = true, area = listOf(0, 750, 950, 880)))).pictured()
 
-    /** No announcement, so no final action of any kind. It is the one guard they all pass. */
-    @Test fun withoutAnnouncementsTheLastTapIsTheOwners() = each { language ->
-        val send = Phone(chat)
-        val (_, tapped) = send.step(Decision(Act.Tap(1), "Sending", Effect.COMMIT, kind = AgentGate.Kind.SEND))
-        assertEquals("$language", if (language.announces) listOf("said: Sending a message to Mira. See you at six", "did") else emptyList<String>(), send.events)
-        if (!language.announces) assertEquals(Done.Refused(SpokenFinal.LAST_TAP, untouched = true), tapped)
-        val call = Phone(chat)
-        val (_, called) = call.step(Decision(Act.Request("android.intent.action.CALL", "tel:5550142", "", "", emptyList(), true), "Calling", Effect.COMMIT, kind = AgentGate.Kind.CALL))
-        assertEquals("$language", language.announces, "did" in call.events)
-        // Outside a call nobody can be asked ([AskFirstTest]).
-        if (!language.announces) assertEquals(Done.Refused(SpokenFinal.LAST_TAP, untouched = true), called)
+    /** Outside a call nobody can be asked ([AskFirstTest]), so there is no final action of any kind. It is the one guard they all pass. */
+    @Test fun outsideACallTheLastTapIsTheOwners() = each { language ->
+        for (step in listOf(Decision(Act.Tap(1), "Sending", Effect.COMMIT, kind = AgentGate.Kind.SEND),
+            Decision(Act.Request("android.intent.action.CALL", "tel:5550142", "", "", emptyList(), true), "Calling", Effect.COMMIT, kind = AgentGate.Kind.CALL))) {
+            val phone = Phone(chat)
+            assertEquals("$language", Done.Refused(FinalGate.LAST_TAP, untouched = true), phone.step(step))
+            assertTrue("$language", phone.events.isEmpty())
+        }
     }
 
-    @Test fun aRequestEndsWithTheLastTapLeftAndSaysSo() = other { language ->
-        if (language.announces) return@other
+    @Test fun aRequestEndsWithTheLastTapLeftAndSaysSo() = each {
         val phone = Phone(chat)
         val brain = object : Brain {
             override val info = EngineInfo(Part.BRAIN, "fake", "Fake", Runs.PHONE)
             override fun next(goal: String, view: ScreenView, history: List<Turn>, apps: List<String>, permit: AccessWindow, run: String) = Decision(Act.Tap(1), "Sending", Effect.COMMIT, kind = AgentGate.Kind.SEND)
         }
-        val result = AgentLoop(brain, phone, permit).start("Write to Mira", "test")
-        assertEquals(AgentState.COMMIT to SpokenFinal.LAST_TAP, result.state to result.summary)
+        val result = AgentLoop(brain, phone, AccessWindow.agent({ 0L }) { true }).start("Write to Mira", "test")
+        assertEquals(AgentState.COMMIT to FinalGate.LAST_TAP, result.state to result.summary)
         assertTrue("${phone.events}", phone.events.isEmpty())
     }
-    private val permit = AccessWindow.agent({ 0L }) { true }
 
     private fun asked(vararg steps: Decision): Pair<AgentResult, Phone> {
         val phone = Phone(chat)
@@ -169,8 +167,7 @@ class LanguageTest {
     private val told = mutableListOf<String>()
 
     /** It is ready only once the words stand there. Until then the planner hears what to do, and the owner never does. */
-    @Test fun wordsThatEnterWouldSendAreWrittenFirst() = other { language ->
-        if (language.announces) return@other
+    @Test fun wordsThatEnterWouldSendAreWrittenFirst() = each {
         val enter = Decision(Act.Type(3, "See you at seven", submit = true), "Sending", Effect.COMMIT, kind = AgentGate.Kind.SEND)
         val ready = Decision(Act.Finish("The message is ready. Tap Send.", ""), "Answering")
         for (effect in listOf(Effect.COMMIT)) {
@@ -197,7 +194,7 @@ class LanguageTest {
     @Test fun setupShowsTheRulesThatAreInUse() = each { language ->
         val shown = Instructions.of(Instruction.Reader.PLANNER).filter(language::uses)
         assertEquals("$language", !language.isEnglish, shown.any { it.name == "planner-language" })
-        assertEquals("$language", !language.announces, shown.any { it.name == "planner-last-tap" })
+        assertTrue("$language", shown.any { it.name == "planner-last-tap" })
         assertEquals("$language", Instructions.of(Instruction.Reader.PLANNER).size - 2 + language.line.count { it == '\n' }, shown.size)
         for (one in shown.filter { it.name.startsWith("planner-") }) assertTrue("$language $one", language.english in language.read(one) && language.read(one) in language.line)
         assertTrue(Instructions.all.filter(language::uses).none { "{language}" in language.read(it) })
@@ -250,13 +247,13 @@ class LanguageTest {
     /** A made-up language that is written without spaces and with its own full stop: nothing of it is in the code. */
     @Test fun aLanguageIsOnlyItsFile() {
         Languages.now = Language("zz", mapOf("name" to "Zz", "english" to "Zzish", "speech" to "zz-ZZ", "sign_off" to "再会了。", "stop" to listOf("停下|停止"), "stop_not" to listOf("别"),
-            "goodbye" to listOf("再见"), "goodbye_with" to listOf("谢谢"), "secrets" to listOf("密码"), "announcements" to true))
+            "goodbye" to listOf("再见"), "goodbye_with" to listOf("谢谢"), "password_managers" to listOf("密码管理器"), "secrets" to listOf("密码")))
         assertTrue(SpokenStop.alone("停止。") && SpokenStop.alone("停下！"))
         assertTrue(Goodbye.closes("谢谢，再见。"))
         assertFalse(Goodbye.closes("跟她说再见"))
         assertTrue(LiveVoiceWire.isSignOff("再会了。"))
         assertTrue(Languages.now.namesSecret("我的密码是1234") && !Languages.now.namesSecret("我住在河边"))
-        assertFalse("It can announce", "their yes" in Languages.now.line)
+        assertTrue("asks the owner in Zzish" in Languages.now.line)
     }
 
     @Test fun theSpeechPackIsFoundByItsCode() {

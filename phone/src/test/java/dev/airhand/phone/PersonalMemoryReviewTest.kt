@@ -47,14 +47,14 @@ class PersonalMemoryReviewTest {
     }
 
     private inner class Trial(var view: ScreenView, val use: MemoryTurn.Use = use()) : Hands {
-        override val spokenFinal = inertSpeech { words, _ -> warning = words; log += "announcement" }
+        override val finalGate = readyGate()
         val log = mutableListOf<String>()
-        val approval = LiveApproval().apply { input(use.words, false, false); personal = use }
+        val approval = LiveApproval().apply { input(use.words, false, false); personal = use; voiceExchange = ReviewExchange() }
         var atNotice: () -> Unit = {}
         var atPointer: () -> Unit = {}
         var pointerReached = false
         var atField: () -> Unit = {}
-        var warning = ""
+        var question = ""
         val executor = AgentExecutor(this, AccessWindow.agent({ 0L }) { true }).forRun("private", approval)
 
         var launch: PersonalChat? = null
@@ -76,10 +76,10 @@ class PersonalMemoryReviewTest {
             atField()
             return super<Hands>.performPersonalType(act, view, current)
         }
-        override fun performFinal(act: Act, view: ScreenView, announcement: AnnouncedAction?, current: () -> Boolean): Done {
+        override fun performFinal(act: Act, view: ScreenView, target: FinalAction?, current: () -> Boolean): Done {
             pointerReached = true
             atPointer()
-            return super<Hands>.performFinal(act, view, announcement, current)
+            return super<Hands>.performFinal(act, view, target, current)
         }
         override fun perform(act: Act, view: ScreenView): Done {
             log += if (act is Act.Type) "type" else "tap"
@@ -88,8 +88,9 @@ class PersonalMemoryReviewTest {
             return Done.Changed(this.view)
         }
 
-        fun send() = executor.execute(use.words, view, apps(),
-            Decision(Act.Tap(view.items.single { it.text == "Send" }.ref), "Send", Effect.COMMIT, kind = AgentGate.Kind.SEND, cite = Cite("f1", true)), listOf(use.words))
+        fun asked(words: String) { question = words; log += "question" }
+        fun send() = executor.withAYes(view,
+            Decision(Act.Tap(view.items.single { it.text == "Send" }.ref), "Send", Effect.COMMIT, kind = AgentGate.Kind.SEND, cite = Cite("f1", true)), listOf(use.words), apps(), between = { asked(it.question) })
         fun type() = executor.execute(use.words, view, apps(),
             Decision(Act.Type(view.items.single { it.editable }.ref, "hello"), "Write", cite = Cite("f1", true)), listOf(use.words))
         fun blocked() {
@@ -112,7 +113,7 @@ class PersonalMemoryReviewTest {
                               permit: AccessWindow, run: String): Decision {
                 assertFalse(lan.number in goal)
                 // The planner reads the owner's words unchanged with the saved fact, and cites the person by their row.
-                assertTrue(goal.startsWith(t.use.words + "\n\n" + MemoryTurn.Use.PLANNER_HEADER + "\n- f1: wife = Lan Nguyen (contact)\n"))
+                if ("tap" !in t.log) assertTrue(goal.startsWith(t.use.words + "\n\n" + MemoryTurn.Use.PLANNER_HEADER + "\n- f1: wife = Lan Nguyen (contact)\n"))
                 if (view.items.any { it.role == "row" }) return Decision(Act.Tap(2), "Open Lan Nguyen", cite = Cite("f1", true))
                 if ("tap" in t.log) return Decision(Act.Finish("Sent", "Message"), "Done")
                 assertEquals("intent", t.log.first())
@@ -121,11 +122,11 @@ class PersonalMemoryReviewTest {
                 else Decision(Act.Tap(view.items.single { it.text == "Send" }.ref), "Send", Effect.COMMIT, kind = AgentGate.Kind.SEND, cite = Cite("f1", true))
             }
         }
-        val loop = AgentLoop(MemoryBrain(brain, t.use), t, AccessWindow.agent({ 0L }) { true }, t.approval).useExecutor(t.executor)
-        val result = loop.start(t.use.words, "private")
+        val loop = AgentLoop(MemoryBrain(brain, t.use), t, AccessWindow.agent({ 0L }) { true }, t.approval, readAnswer = YES_TO_ALL).useExecutor(t.executor)
+        val result = loop.withYeses(t.use.words, "private", asked = t::asked)
         assertNotEquals(AgentState.ASK, result.state)
-        assertEquals(listOf("intent", "type", "announcement", "tap"), t.log)
-        assertTrue(t.warning.startsWith("Sending a message to Lan Nguyen."))
+        assertEquals(listOf("intent", "type", "question", "tap"), t.log)
+        assertEquals("Shall I send this to Lan Nguyen: “hello”?", t.question)
     }
 
     @Test fun bareStatementsAndQuestionsNeverWrite() {

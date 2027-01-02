@@ -19,9 +19,9 @@ class ActingReviewTest {
     private fun button(text: String, y: Int, id: String = "action") = line(text, y, "Button", id, 800, 980)
 
     private class Recorder(var screen: ScreenView, val after: ScreenView = screen) : Hands {
-        val warnings = mutableListOf<String>()
+        val questions = mutableListOf<String>()
         val issued = mutableListOf<Act>()
-        override val spokenFinal = inertSpeech { speech, _ -> warnings += speech; screen = after }
+        override val finalGate = readyGate { screen = after }
         override fun observe() = screen
         override fun apps() = listOf(screen.appName)
         override fun perform(act: Act, view: ScreenView): Done {
@@ -31,8 +31,7 @@ class ActingReviewTest {
         }
 
         fun performStep(step: Decision, goal: String) {
-            AgentExecutor(this, AccessWindow.agent({ 0L }) { true }).forRun("review", null)
-                .execute(goal, screen, apps(), step, listOf(goal))
+            AgentExecutor(this, AccessWindow.agent({ 0L }) { true }).inACall().withAYes(screen, step, listOf(goal), apps(), between = { questions += it.question })
         }
     }
 
@@ -41,7 +40,6 @@ class ActingReviewTest {
         val menu = RawNode("View", text = "Menu", longClickable = true, bounds = listOf(10, 300, 990, 600), children = listOf(send))
         val screen = page(menu).copy(frame = FrameStamp(1, intArrayOf(1)))
         val child = screen.items.single { it.id == "send" }
-        assertTrue(AgentGate.finalInPlan(screen, Act.Tap(child.ref)))
         val step = Reflexes.settled("Okay, tap Menu", screen, emptyList()) ?: return
         val tap = step.act as Act.Tap
         val control = screen.items.single { it.ref == tap.ref }
@@ -59,9 +57,6 @@ class ActingReviewTest {
         val search = ScreenItem(1, "field", hint = "Search", editable = true)
         val composer = search.copy(hint = "Message")
         val typing = Act.Type(1, "kite", submit = true)
-        fun final(field: ScreenItem) = AgentGate.finalInPlan(ScreenView("example.app", "Example", listOf(field)), typing)
-        assertFalse(final(search))
-        assertTrue(final(composer))
         // The same node, still empty. On focus only its hint and the meaning of Enter change.
         var field = search
         val node = object : FieldSwap.Field {
@@ -107,7 +102,7 @@ class ActingReviewTest {
         line("Birch", 100), line("$first min", 180), button("Delete", 180),
         line("Cedar", 400), line("$second min", 480), button("Delete", 480))
 
-    @Test fun aTimeLabelMustNotMoveAnAnnouncedDeleteToAnotherCard() {
+    @Test fun aTimeLabelMustNotMoveADeleteToAnotherCard() {
         val before = cards(1, 2)
         val after = cards(2, 3)
         val cedar = Act.Tap(6)
@@ -115,8 +110,8 @@ class ActingReviewTest {
         assertEquals(before.items[5], after.items[5])
         val phone = Recorder(before, after)
         phone.performStep(Decision(cedar, "Deleting Cedar", Effect.COMMIT, kind = AgentGate.Kind.DELETE), "Delete Cedar")
-        assertEquals(listOf("Deleting Cedar."), phone.warnings)
-        assertTrue("Delete for Cedar issued ${phone.issued}", phone.issued.all { it == cedar })
+        // Two buttons alike, and no row tells them apart: the last tap is the owner's.
+        assertTrue("${phone.questions} ${phone.issued}", phone.questions.isEmpty() && phone.issued.isEmpty())
     }
 
     @Ignore("known and left as it is: the app does something else here")
@@ -127,7 +122,7 @@ class ActingReviewTest {
         assertEquals(point, Hands.locateFinal(point, before, before))
         val phone = Recorder(before, after)
         phone.performStep(Decision(point, "Deleting Birch", Effect.COMMIT, kind = AgentGate.Kind.DELETE), "Delete Birch")
-        assertEquals(listOf("Deleting Birch."), phone.warnings)
+        assertEquals(listOf("Deleting Birch. Shall I do it?"), phone.questions)
         assertTrue("Only Cedar remains, issued ${phone.issued}", phone.issued.isEmpty())
     }
 
@@ -144,18 +139,17 @@ class ActingReviewTest {
         assertEquals(Act.Tap(3), step.act)
         val later = (step.following.single().act as Act.Later).step
         assertTrue(DescribedTargets.resolve(before.copy(), later) is DescribedTargets.Result.Found)
-        assertFalse(AgentGate.finalInPlan(after, Act.Tap(4)))
         val result = DescribedTargets.resolve(after, later)
         assertTrue("Only Cedar remains, got $result", result is DescribedTargets.Result.Miss)
     }
 
-    private fun warn(view: ScreenView, note: String, recipient: String = "", message: String = ""): String {
+    private fun question(view: ScreenView, note: String, recipient: String = "", message: String = "", kind: AgentGate.Kind = AgentGate.Kind.SEND): String {
         val tap = Act.Tap(view.items.last().ref)
-        val step = Decision(tap, note, Effect.COMMIT, kind = AgentGate.Kind.SEND, recipient = recipient, message = message)
+        val step = Decision(tap, note, Effect.COMMIT, kind = kind, recipient = recipient, message = message)
         val phone = Recorder(view)
         phone.performStep(step, note)
         assertEquals(listOf(tap), phone.issued)
-        return phone.warnings.single()
+        return phone.questions.single()
     }
 
     @Test fun aTransferWithAnOptionalMessageKeepsTheAmountWhenCurrencyIsSeparate() {
@@ -163,15 +157,15 @@ class ActingReviewTest {
             RawNode("EditText", hint = "Add a message", editable = true, bounds = listOf(20, 300, 900, 400)),
             button("Send", 800), title = "Review transfer")
         assertTrue(view.paymentMetadata)
-        val warning = warn(view, "Paying Mira $25")
-        assertTrue(warning, warning.contains("Paying Mira $25"))
+        val question = question(view, "Paying Mira $25", kind = AgentGate.Kind.BUY)
+        assertTrue(question, question.contains("Paying Mira $25"))
     }
 
     @Test fun sharingAPictureBesideAPaymentShortcutIsNotSendingMoney() {
         val view = page(line("Mira", 30), line("Picture preview", 150), button("Pay", 600, "payment_shortcut"), button("Send", 800))
         assertTrue(view.paymentMetadata)
-        val warning = warn(view, "Sending a picture to Mira", "Mira")
-        assertFalse(warning, warning.contains("sends money"))
+        val question = question(view, "Sending a picture to Mira", "Mira")
+        assertFalse(question, question.contains("sends money"))
     }
 
     @Test fun aChatWithAPaymentShortcutDoesNotReadAnOldPriceInsteadOfTheDraft() {
@@ -180,24 +174,24 @@ class ActingReviewTest {
             RawNode("EditText", text = "On my way", hint = "Message", editable = true, bounds = listOf(20, 800, 700, 860)),
             button("Send", 800))
         assertTrue(view.paymentMetadata)
-        val warning = warn(view, "Sending the reply", "Mira", "On my way")
-        assertEquals("Sending a message to Mira. On my way", warning)
+        val question = question(view, "Sending the reply", "Mira", "On my way")
+        assertEquals("Shall I send this to Mira: “On my way”?", question)
     }
 
     /** The page is not searched for amounts any more: the planner says what it does. Nothing of the page may
      * then stand beside its words as if the phone had checked them. */
     @Test fun thePlannersAmountIsSaidWithoutAnythingFromThePage() {
         val view = page(line("Order 17 · Total $250", 120, id = "amount"), button("Send", 800), title = "Review transfer")
-        val warning = warn(view, "Paying $25 for order 17")
-        assertEquals("Paying $25 for order 17.", warning)
+        val question = question(view, "Paying $25 for order 17", kind = AgentGate.Kind.BUY)
+        assertEquals("Paying $25 for order 17. Shall I do it?", question)
     }
 
-    @Test fun aPaymentWarningFitsTheSpokenLimit() {
+    @Test fun aPaymentQuestionStaysShort() {
         val view = page(line("Subtotal for delivery today $24.00", 140), line("Shipping and handling $5.00", 260),
             line("Total with tax and delivery $31.50", 380), button("Send", 800), title = "Review payment")
         val note = "Paying for the blue kettle and the two matching cups from the corner shop with delivery today"
-        val warning = warn(view, note)
-        assertTrue("${warning.length} characters, $warning", warning.length <= 160)
+        val question = question(view, note, kind = AgentGate.Kind.BUY)
+        assertTrue("${question.length} characters, $question", question.length <= 320)
     }
 
     @Test fun sharingALinkInAnExtraGetsTheSameCardCheckAsOpeningIt() {
@@ -225,7 +219,7 @@ class ActingReviewTest {
     }
 
     /** The heading is at the top of each photo. Its Delete is at the foot, nearest the next heading. */
-    @Test fun sortingOtherPhotosCannotRedirectAWarnedDelete() {
+    @Test fun sortingOtherPhotosCannotRedirectADelete() {
         fun feed(second: String, third: String) = page(line("Birch", 40), button("Delete", 215),
             line(second, 325), button("Delete", 505), line(third, 615), button("Delete", 795))
         val before = feed("Cedar", "Elm")
@@ -236,8 +230,8 @@ class ActingReviewTest {
         assertTrue(before.items.all { it.within == null })
         val phone = Recorder(before, after)
         phone.performStep(Decision(birch, "Deleting Birch", Effect.COMMIT, kind = AgentGate.Kind.DELETE), "Delete Birch")
-        assertEquals(listOf("Deleting Birch."), phone.warnings)
-        assertTrue("Birch is still first but issued ${phone.issued}", phone.issued.all { it == birch })
+        // Three buttons alike, and no row tells them apart: the last tap is the owner's.
+        assertTrue("${phone.questions} ${phone.issued}", phone.questions.isEmpty() && phone.issued.isEmpty())
     }
 
     @Test fun aSendChildFillingTheMenuCannotReceiveTheFallbackTouch() {
@@ -246,7 +240,6 @@ class ActingReviewTest {
             RawNode("Button", id = "send", text = "Send", clickable = true, bounds = area)))
         val screen = page(menu).copy(frame = FrameStamp(1, intArrayOf(1)))
         val child = screen.items.single { it.id == "send" }
-        assertTrue(AgentGate.finalInPlan(screen, Act.Tap(child.ref)))
         val step = Reflexes.settled("Okay, tap Menu", screen, emptyList()) ?: return
         val tap = step.act as Act.Tap
         val control = screen.items.single { it.ref == tap.ref }
@@ -256,7 +249,7 @@ class ActingReviewTest {
         var touched = false
         TapDispatch.run(tap, screen, control, false, menu.clickable, click = { false },
             touch = { touched = true; true }, observe = { Done.Changed(screen) }, recheck = { screen }, log = {})
-        assertFalse("A touch over Send without a warning", touched)
+        assertFalse("A touch over Send without a question", touched)
     }
 
     private fun chat(body: String, hint: String) = page(
@@ -266,13 +259,13 @@ class ActingReviewTest {
 
     @Test fun aShortMessageAboutMoneyIsStillReadBack() {
         val body = "Bring $25 in cash by six"
-        val warning = warn(chat(body, "Message"), "Sending the $25 reminder to Mira", "Mira", body)
-        assertEquals("Sending a message to Mira. $body", warning)
+        val question = question(chat(body, "Message"), "Sending the $25 reminder to Mira", "Mira", body)
+        assertEquals("Shall I send this to Mira: “$body”?", question)
     }
 
     @Test fun aShortReplyWithAGenericHintStillNamesTheHeaderAndDraft() {
-        val warning = warn(chat("On my way", "Type here"), "Sending the reply")
-        assertEquals("Sending a message to Mira. On my way", warning)
+        val question = question(chat("On my way", "Type here"), "Sending the reply")
+        assertEquals("Shall I send this to Mira: “On my way”?", question)
     }
 
     @Test fun aTransferWithAWrittenAmountAndMemoIsNotAMessage() {
@@ -281,8 +274,8 @@ class ActingReviewTest {
             button("Send", 800), title = "Review transfer")
         assertTrue(view.paymentMetadata)
         val note = "Paying Mira twenty five dollars"
-        val warning = warn(view, note)
-        assertTrue(warning, warning.contains(note))
+        val question = question(view, note, kind = AgentGate.Kind.BUY)
+        assertTrue(question, question.contains(note))
     }
 
     @Test fun aSharedLinkWithTwoSpacesGetsTheSameCheckAsOpeningIt() {
@@ -296,8 +289,8 @@ class ActingReviewTest {
 
     @Test fun aMoneyReminderCannotNameSomeoneOutsideTheChat() {
         val body = "Bring $25 in cash by six"
-        val warning = warn(chat(body, "Message"), "Sending the $25 reminder to Cedar", "Cedar", body)
-        assertEquals("Sending a message to Mira. $body", warning)
+        val question = question(chat(body, "Message"), "Sending the $25 reminder to Cedar", "Cedar", body)
+        assertEquals("Shall I send this to Mira: “$body”?", question)
     }
 
     @Ignore("known and left as it is: the app does something else here")
@@ -309,7 +302,7 @@ class ActingReviewTest {
         assertEquals(point, Hands.locateFinal(point, before, before))
         val phone = Recorder(before, after)
         phone.performStep(Decision(point, "Deleting Birch", Effect.COMMIT, kind = AgentGate.Kind.DELETE), "Delete Birch")
-        assertEquals(listOf("Deleting Birch."), phone.warnings)
+        assertEquals(listOf("Deleting Birch. Shall I do it?"), phone.questions)
         assertTrue("Birch is gone but issued ${phone.issued}", phone.issued.isEmpty())
     }
 
