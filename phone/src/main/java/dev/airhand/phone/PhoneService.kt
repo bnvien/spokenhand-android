@@ -739,6 +739,8 @@ class PhoneService : AccessibilityService() {
             },
             onDropped = { ms -> recording?.questionDropped(ms) },
             liveRouter = if (testBrain != null) testRouter else LiveFollowUp.create(phone.model),
+            readAnswer = if (testBrain != null) testAnswer else if (context.privateRequest || !phone.providerReady(phone.quickModel.slot)) null else phone.quickModel.let { model ->
+                { held, answer, window -> FinalAnswer.read(phone.model.choose(FinalAnswer.body(held, answer, model), window), model) } },
             web = context.web(phone::findPictures),
             thread = context::text, onAct = { thread?.step(it) }, work = now ?: thread,
             onPrivate = { notice -> privatePage(live, notice) },
@@ -781,7 +783,7 @@ class PhoneService : AccessibilityService() {
     }
 
     /** Continues the same run with the person's answer to its question. */
-    internal fun answerAgent(answer: String): Boolean {
+    internal fun answerAgent(answer: String, clear: Boolean = false): Boolean {
         val run = agentRun ?: return false
         if (run.question == null) return false
         if (MemoryConversation.command(answer)) {
@@ -796,7 +798,7 @@ class PhoneService : AccessibilityService() {
         // A voice session never learns a fact from an answer by itself: only the planner's Remember saves there.
         val sure = session !is VoiceSession
         agentThread.execute {
-            val result = runCatching { run.loop.resume(answer, sure) }.getOrElse {
+            val result = runCatching { run.loop.resume(answer, sure, clear) }.getOrElse {
                 AgentResult(AgentState.FAILED, "I couldn’t continue.", 0, "", FeedbackKind.AGENT_UNVERIFIED, run.permit.elapsedMs)
             }
             handler.post { agentEnded(run, result) }
@@ -924,7 +926,7 @@ class PhoneService : AccessibilityService() {
             run.question = result.summary
             if (open != null) {
                 memory.thread.asked(result.summary)
-                if (open is VoiceSession) return open.question(result.summary, run.loop.exchange)
+                if (open is VoiceSession) return open.question(result.summary, run.loop.exchange, result.asked)
                 return open.question(result.summary)
             }
             phone.say(result.feedback)
@@ -1276,7 +1278,7 @@ class PhoneService : AccessibilityService() {
 
         override fun answer(words: String): Boolean {
             val private = agentRun?.context?.privateRequest == true
-            return answerAgent(words).also {
+            return answerAgent(words, (session as? VoiceSession)?.understood() == true).also {
                 if (!it) return@also
                 memory.thread.answer(words, private)
                 if (private) phone.recorder.privateReply()
@@ -1458,6 +1460,9 @@ class PhoneService : AccessibilityService() {
             get() = if (BuildConfig.DEBUG) field else null
         /** Lab tests only: what stands in for the check of new words next to [testBrain]. */
         @Volatile internal var testRouter: LiveFollowUp? = null
+            get() = if (BuildConfig.DEBUG) field else null
+        /** Lab tests only: what stands in for the decision model's view of an answer next to [testBrain]. */
+        @Volatile internal var testAnswer: ((HeldStep, String, AccessWindow) -> FinalAnswer.Said?)? = null
             get() = if (BuildConfig.DEBUG) field else null
         /** Lab tests only: what stands in for the quick choices next to [testBrain]. */
         @Volatile internal var testQuick: QuickChoice? = null

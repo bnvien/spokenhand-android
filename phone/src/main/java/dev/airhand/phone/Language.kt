@@ -23,7 +23,7 @@ internal class Language(val code: String, file: Map<String, Any?>) {
     val speech = text("speech")
     /** The voice's fixed last words. Hearing them from it ends the call. */
     val signOff = text("sign_off")
-    /** Whether the phone can say a final action first and hear a stop. If not, it leaves the last tap to the owner. */
+    /** Whether the phone can say a final action first and hear a stop. If not, it asks the owner first ([HeldStep]). */
     val announces = texts.getValue("announcements") as Boolean
 
     val isEnglish = code == ENGLISH

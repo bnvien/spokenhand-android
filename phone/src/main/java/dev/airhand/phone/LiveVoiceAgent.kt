@@ -107,14 +107,19 @@ internal class LiveVoiceAgent(
     // ---- An open planner question. Live can hand off again with no owner words while it waits: it can
     // do so right after speaking the question. Such a hand-off must not be answered with
     // "repeat the request", and a late caption must still be able to answer the question.
-    private class OpenQuestion(val text: String, val spokenFrom: Long) { var reasked = false }
+    private class OpenQuestion(val text: String, val spokenFrom: Long, val aloud: AskedAloud?) { var reasked = false }
     private var openQuestion: OpenQuestion? = null
 
     private fun questionAsked(outcome: VoiceOutcome) {
-        openQuestion = if (outcome.kind == VoiceOutcome.Kind.QUESTION) OpenQuestion(outcome.text, sentMs) else null
+        openQuestion = if (outcome.kind == VoiceOutcome.Kind.QUESTION) OpenQuestion(outcome.text, sentMs, outcome.asked?.let(::AskedAloud)) else null
     }
 
-    private fun retireQuestion() { openQuestion = null }
+    private fun retireQuestion() {
+        openQuestion?.aloud?.let { understood = it.understood(submitted.audibleEnd?.let { end -> sentMs - (clockMs() - end) } ?: -1L, sentMs) }
+        openQuestion = null
+    }
+    private var understood = false
+    override fun understood() = understood.also { understood = false }
 
     /** Live hands off again with no new words. With the planner's question open, Live still needs an answer. */
     private fun duplicateHandoff(id: String) {
@@ -1249,6 +1254,7 @@ internal class LiveVoiceAgent(
                         }
                     } else partingWords(event)
                 }
+                openQuestion?.aloud?.words(event)
                 turns.words(event, task != null)
                 if (event.owner && !turns.stopping && !stopped) letParting()
             }

@@ -389,7 +389,7 @@ class SettingsActivity : Screen() {
             words { goodbye }
             if (!now.announces) {
                 divider()
-                label("Messages, calls and purchases: $APP_NAME gets everything ready, and the last tap is yours.", 14, quiet)
+                label("Messages, calls and purchases: $APP_NAME asks first, and only your yes does it.", 14, quiet)
             }
         }, -1, -2)
     }

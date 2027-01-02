@@ -344,8 +344,10 @@ class LiveSessionTest {
         }, { false }, "test", background = {})
         val live = VoiceSession(agent, host, recorder, "planner", { awake }, { true }, {}, {},
             pace = null, uptime = { 10_000L })
-        live.ownerTask("tool description", "Call my grandmother", {}) {}
-        live.question("How is she saved?", checkNotNull(approval.voiceExchange))
+        val asked = mutableListOf<VoiceOutcome>()
+        live.ownerTask("tool description", "Call my grandmother", {}) { asked += it }
+        live.question("How is she saved?", checkNotNull(approval.voiceExchange), listOf("Abuela"))
+        assertEquals("The voice has to know what must be heard", listOf("Abuela"), asked.single().asked)
         live.ownerTask("tool with history", "Abuela", {}) {}
         val extended = checkNotNull(approval.voiceExchange).owner("Search for it too")
         live.question("Which line?", extended)

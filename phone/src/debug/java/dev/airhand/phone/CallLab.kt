@@ -107,7 +107,7 @@ class CallLab : BroadcastReceiver() {
             "off" -> {
                 phone.shareScreen = false
                 phone.hideOrbAfterCall = true
-                LiveConnection.testLine = null; PhoneService.testBrain = null; PhoneService.testRouter = null; PhoneService.testSearch = null; PhoneService.testSummary = null; PhoneService.testDial = null; HeadLab.run(phone, "head-off", ""); ChatDesk.testFollowUp = null }
+                LiveConnection.testLine = null; PhoneService.testBrain = null; PhoneService.testRouter = null; PhoneService.testSearch = null; PhoneService.testSummary = null; PhoneService.testAnswer = null; PhoneService.testDial = null; HeadLab.run(phone, "head-off", ""); ChatDesk.testFollowUp = null }
         }
     }
 
@@ -119,6 +119,11 @@ class CallLab : BroadcastReceiver() {
         LiveConnection.testLine = { LabLine(phone).also { line = it } }
         PhoneService.testBrain = { goal -> LabBrain(goal) }
         PhoneService.testDial = ChatLab.web
+        // The decision model's view of an answer, by its first word. Null is unsure, and then the planner has to say.
+        PhoneService.testAnswer = { held, words, _ ->
+            log("answer about ${held.about} whom=${held.whom}")
+            when (words.trim().substringBefore(' ').trim('.', ',').lowercase()) { "yes" -> if ("fifteen" in words) FinalAnswer.Said.ELSE else FinalAnswer.Said.YES; "no" -> FinalAnswer.Said.NO; "fine" -> null; else -> FinalAnswer.Said.ELSE }
+        }
         ChatDesk.testFollowUp = ChatLab.words
         PhoneService.testSearch = ChatLab.pictures
         PhoneService.active?.floating?.start()
@@ -284,6 +289,9 @@ internal class LabBrain(private val asked: String) : Brain {
         if (history.lastOrNull()?.result?.startsWith(CallScreen.NOT_DONE) == true && view.dark)
             return step(Act.Finish("I can’t do that while the phone is locked. Ask me again after unlocking.", ""), "Answering")
         ChatLab.plan(asked, n, view, history, photo, sight)?.let { return it }
+        // The owner was asked about the final step instead, and has answered.
+        if (history.lastOrNull()?.result?.endsWith(AgentLoop.AGREES) == true) sent = false
+        val text = if ("fifteen" in goal) "Fifteen minutes late" else "Running late"
         return when (asked.substringBefore(' ').lowercase()) {
             "open" -> if (view.appName == "Clock") step(Act.Finish("Clock is open.", "", announce = true, endCall = Goodbye.mentioned(asked)), "Done") else step(Act.OpenApp("Clock"), "Opening Clock")
             // Goes on until somebody stops it.
@@ -311,9 +319,9 @@ internal class LabBrain(private val asked: String) : Brain {
                 sent -> if (view.items.any { it.text == "Sent" }) step(Act.Finish("The message is sent.", ""), "Answering") else step(Act.GiveUp("The message is not sent."), "Answering")
                 view.appName != "Lab Chat" -> step(Act.OpenApp("Lab Chat"), "Opening Lab Chat")
                 view.items.none { it.editable } -> step(Act.Tap(view.item("Ari Lane")), "Opening the chat")
-                view.items.first { it.editable }.text.isEmpty() -> step(Act.Type(view.items.first { it.editable }.ref, "Running late"), "Typing")
-                // "by mistake": the planner takes the last tap for a harmless one.
-                else -> Decision(Act.Tap(view.item("Send")), "Sending", if ("by mistake" in asked) Effect.NONE else Effect.COMMIT, recipient = "", message = "Running late").also { sent = true }
+                "ask me" in goal.substringAfterLast("Owner said: ") -> step(Act.Finish("It is still not sent.", ""), "Answering")
+                view.items.first { it.editable }.text.let { it.isEmpty() || it != text && "fifteen" in goal } -> step(Act.Type(view.items.first { it.editable }.ref, text), "Typing")
+                else -> Decision(Act.Tap(view.item("Send")), "Sending", Effect.COMMIT, recipient = "", message = text).also { sent = true }
             }
             else -> step(Act.Finish("Paris.", ""), "Answering")
         }

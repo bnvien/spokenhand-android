@@ -980,6 +980,27 @@ internal class LiveVoiceAgentTest : VoiceAudio, PlaybackPosition, VoiceAgentHost
         assertEquals(1, commentary().size)
     }
 
+    /** A yes counts only behind the name, as the owner heard it. Everything else is no yes, also when nobody checked. */
+    @Test fun whetherAQuestionAboutAFinalStepWasHeardBeforeItsAnswer() {
+        fun answered(asked: List<String>?, said: String, answerAt: Int) = LiveVoiceAgentTest().run {
+            oneStepTask()
+            done(VoiceOutcome("Shall I send it to Mira?", kind = VoiceOutcome.Kind.QUESTION, asked = asked))
+            if (answerAt < 115_800) words("Yes", answerAt)
+            audioChunks(8, 3)
+            words(said, 115_800, "output")
+            advanceTo(119_000)
+            if (answerAt >= 115_800) words("Yes", answerAt)
+            incoming("""{"type":"session.delegation.created","offset_ms":119000,"delegation":{"id":"answer","target":"client"}}""")
+            advanceTo(121_000)
+            assertEquals("$trace", 2, requests.size)
+            agent.understood().also { assertFalse("Good for one answer", agent.understood()) }
+        }
+        assertTrue(answered(listOf("Mira"), "Shall I send it to Mira?", 118_500))
+        assertFalse("Before the question", answered(listOf("Mira"), "Shall I send it to Mira?", 115_400))
+        assertFalse("Somebody else was named", answered(listOf("Ben"), "Shall I send it to Mira?", 118_500))
+        assertFalse("An ordinary question", answered(null, "Shall I send it to Mira?", 118_500))
+    }
+
     @Test fun aQuestionTakesBackAGoodbyeSaidDuringTheWork() {
         // The goodbye has settled long before, or Live's answer to it only comes with the question.
         for (settled in listOf(false, true)) LiveVoiceAgentTest().apply {

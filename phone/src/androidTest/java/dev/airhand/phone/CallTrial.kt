@@ -132,12 +132,23 @@ internal class CallTrial(private val host: Instrumentation, private val report: 
     private lateinit var agent: LiveVoiceAgent
     @Volatile private var ended = false
 
-    private inner class Owner(private val answer: String, private val works: Long, private val warns: String) : VoiceAgentHost {
+    private inner class Owner(private val answer: String, private val works: Long, private val warns: String,
+                              /** Questions about a final step, one behind each hand-off: its words, and what has to be heard in it. */ private val asks: List<Pair<String, List<String>>> = emptyList()) : VoiceAgentHost {
         override val readback get() = window
+        private var asked = 0
+        override var pendingAnswer = false
+            private set
         @Volatile private var task = 0
         override fun phoneTask(request: String, progress: (String) -> Unit, done: (VoiceOutcome) -> Unit) {
             val mine = ++task
+            if (pendingAnswer) mark("ANSWER", "words" to request, "to" to asks[asked - 1].first, "understood" to agent.understood())
+            pendingAnswer = false
             mark("TASK", "words" to request)
+            if (asked < asks.size) {
+                val (text, names) = asks[asked++]
+                main.postDelayed({ if (mine == task) { pendingAnswer = true; mark("RESULT", "text" to text); done(VoiceOutcome(ASK_FIRST + text, kind = VoiceOutcome.Kind.QUESTION, asked = names)) } }, works)
+                return
+            }
             thread(isDaemon = true, name = "Lab task") {
                 val outcome = if (warns.isNotEmpty() || "call" in request.lowercase()) announced() else { Thread.sleep(works); VoiceOutcome(VoiceOutcome.DONE + answer) }
                 if (mine == task) { mark("RESULT", "text" to outcome.text); done(outcome) }
@@ -214,12 +225,14 @@ internal class CallTrial(private val host: Instrumentation, private val report: 
         LiveConnection.webRtc = old
         val call = (transport as? LiveVoiceRtc)?.call
         agent = LiveVoiceAgent(mic, Logged(transport), "marin", { delay, job -> main.postDelayed(job, delay) }, trace = { line ->
-            if (line.startsWith("Live reply start") || line.startsWith("Live audio gap") || line.startsWith("Live onset") || "goodbye" in line || "end of request" in line) mark("TRACE", "text" to line) })
+            if (line.startsWith("Live reply start") || line.startsWith("Live audio gap") || line.startsWith("Live onset") || "goodbye" in line || "end of request" in line ||
+                "asks" in script.toString() && listOf("Live caption", "Live audio hold", "Live audio guard", "Live audio drop", "Live audio release").any(line::startsWith)) mark("TRACE", "text" to line) })
         var picture: AutoCloseable? = null
         try {
             mark("OPEN", "warnings" to WarningCapability.state.name)
             mic.open()
-            host.runOnMainSync { agent.start(Owner(script.getString("answer"), script.optLong("works", 1_500), script.optString("warns"))) }
+            host.runOnMainSync { agent.start(Owner(script.getString("answer"), script.optLong("works", 1_500), script.optString("warns"),
+                script.optJSONArray("asks")?.let { all -> List(all.length()) { all.getJSONObject(it).let { one -> one.getString("text") to List(one.getJSONArray("names").length(), one.getJSONArray("names")::getString) } } }.orEmpty())) }
             val steps = script.getJSONArray("steps")
             // The ledger holds USD 0.10 for a call, which pays for two minutes.
             val last = SystemClock.elapsedRealtime() + MOST_MS

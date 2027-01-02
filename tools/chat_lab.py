@@ -3700,7 +3700,7 @@ def language_scenes():
 
     def stands(code):
         now = words_on()
-        tap = [w for w in now if "the last tap is yours" in w]
+        tap = [w for w in now if "asks first, and only your yes does it" in w]
         return all(w in now for w in (texts[code]["name"], "Stop it with", line(code, "stop"), "End a call with", line(code, "goodbye"))) and bool(tap) != texts[code]["announcements"], now
 
     def looks_of(code):
@@ -3732,7 +3732,7 @@ def language_scenes():
         looks_of(code)
         back()
         press("Instructions")
-        extra = {"Another language": True, "The last tap": not texts[code]["announcements"]}
+        extra = {"Another language": True, "Asking first": not texts[code]["announcements"]}
         check(f"language {code}: Instructions has the rules in use", all((name in words_on()) == there for name, there in extra.items()), words_on())
         press("Another language")
         check(f"language {code}: with its name in them", any(f"The owner speaks {texts[code]['english']}." in w for w in words_on()), words_on())
@@ -3889,9 +3889,27 @@ def goodbye_scenes(only=None):
             scene(f"language {code}: {word} ends the work and not the call", lambda: (shell(send("say", "errand that works")), upon("planner #2", .3, send("word", f"{word}.|500"))), False, lambda text: "planner #4" not in text)
         scene(f"language {code}: the voice's goodbye behind a stop ends nothing", lambda: shell(send("bye", f"{halt}.")), False, lambda text: "goodbye refused by=reply reason=stop" in text)
         if not own["announcements"]:
-            for how in ("", " by mistake"):
-                scene(f"language {code}: a message is written and not sent{how}", lambda: shell(send("say", "send Ari that I am running late" + how)), False,
-                      lambda text: sent() == 0 and "Type -> Changed" in text and "outcome=last_tap" in text and "announcement_start" not in text, ["make the last tap yourself"])
+            # SpokenHand asks, and the stand-in's voice says the question with the name in it. Then the owner answers.
+            question = ["Shall I send this to Ari Lane: “Running late”?"]
+            silent = lambda text: "Type -> Changed" in text and "outcome=asked" in text and "announcement_start" not in text
+            def answers(*then):
+                return lambda: (shell(send("say", "send Ari that I am running late")), upon("spoken_final outcome=asked", 3.5, *then))
+            def message(name, run, ends, times, done=lambda text: True, told=question, untold=()):
+                scene(f"language {code}: {name}", run, ends, lambda text: sent() == times and silent(text) and done(text), told, untold)
+            message("a message is asked about, and silence sends nothing", answers(), False, 0)
+            message("a yes sends it", answers(send("say", "yes")), False, 1, lambda text: "final_answer=YES by=decision first=true" in text, question + ["is sent"])
+            message("a yes that only the planner is sure of sends it", answers(send("say", "fine")), False, 1, lambda text: "final_answer by=planner first=true" in text, question + ["is sent"])
+            message("a yes before the name was said sends nothing and is asked about again", lambda: (shell(send("say", "send Ari that I am running late")), upon("spoken_final outcome=asked", .3, send("say", "yes"))), False, 0,
+                    lambda text: text.count("commentary.append Nothing is done yet") == 2)
+            message("a no sends nothing", answers(send("say", "no")), False, 0, lambda text: "final_answer=NO by=decision first=true" in text, question + ["haven’t done it"])
+            message("a change is asked about again, and then a yes", answers(send("say", "yes but fifteen minutes"), "sleep 7", send("say", "yes")), False, 1,
+                    told=question + ["Shall I send this to Ari Lane: “Fifteen minutes late”?", "is sent"])
+            message("a question back sends nothing", answers(send("say", "what will you ask me")), False, 0)
+            for word in (halt, "Stop"):
+                message(f"{word} ends the question, and a yes behind it finds nothing", answers(send("word", f"{word}.|500"), "sleep 3", send("word", "yes|300")), False, 0)
+            message("a goodbye is no yes", answers(send("say", f"{leave}.")), False, 0, lambda text: "answer about " not in text)
+            message("another page is not what the yes was for", answers("input keyevent HOME", "sleep 1", send("say", "yes")), False, 0)
+            message("the screen off makes it void", answers("input keyevent SLEEP", "sleep 2", "input keyevent WAKEUP", "wm dismiss-keyguard", "sleep 2", send("say", "yes")), False, 0, lambda text: "answer about " not in text)
         lab("language", "en")
 
 
