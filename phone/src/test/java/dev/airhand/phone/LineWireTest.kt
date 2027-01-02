@@ -33,7 +33,7 @@ class LineWireTest {
     @Test fun theRulesAreTheOnesThatWereMeasured() {
         val measured = LineWire.instructions
         val hash = MessageDigest.getInstance("SHA-256").digest(measured.toByteArray()).joinToString("") { "%02x".format(it) }
-        assertEquals("63602a99213886af8e2209fcb7779e8849348c7c024291896bb7fc0f44aa9b35", hash)
+        assertEquals("34544752517cbde5cba96ade401e7c877ae707e7c2d3fdfb47efafc44d2c3747", hash)
     }
 
     @Test fun aQuestionCarriesTheShippedFormOfTheScreenAndIsNeverStored() {
@@ -297,6 +297,25 @@ class LineWireTest {
         val secret = ScreenView("a", "App", listOf(item(1, "field", "", 100, true, "PIN").copy(secret = true)))
         assertTrue(act(answer(step("""{"op":"Type","target":{"label":"PIN","role":"field","x":-1,"y":-1},"text":"1234","submit":false}""")), secret).act is Act.Later)
         assertTrue(act(answer(tap("Blue kettle", "row")), shop.copy(secret = true)).act is Act.Later)
+    }
+
+    /** Each kind is a final step like any other and differs in what it is called. A final step without one is the general one. */
+    @Test fun aFinalStepSaysItsKindInItsEffect() {
+        val kinds = mapOf("COMMIT_SEND" to AgentGate.Kind.SEND, "COMMIT_CALL" to AgentGate.Kind.CALL, "COMMIT_BUY" to AgentGate.Kind.BUY,
+            "COMMIT_POST" to AgentGate.Kind.POST, "COMMIT_DELETE" to AgentGate.Kind.DELETE, "COMMIT" to AgentGate.Kind.OTHER)
+        val offered = ((((LineWire.schema["properties"] as Map<*, *>)["steps"] as Map<*, *>)["items"] as Map<*, *>)["properties"] as Map<*, *>)["effect"] as Map<*, *>
+        assertEquals(setOf("NONE", "CHANGE") + kinds.keys, (offered["enum"] as List<*>).toSet())
+        for ((said, kind) in kinds) {
+            val here = act(answer(tap("Blue kettle", "row", effect = said)), shop)
+            assertEquals(said, Effect.COMMIT to kind, here.effect to here.kind)
+            assertEquals(said, AgentWire.effect(here))
+            assertTrue(said, LineWire.decode(answer(open("Lab Shop"), tap("Buy", effect = said)), shop).following.isEmpty())
+            val plain = AgentWire.parse(mapOf("note" to "Going on", "effect" to said, "act" to mapOf("op" to "Tap", "ref" to 1)))
+            assertEquals(said, Effect.COMMIT to kind, plain.effect to plain.kind)
+            val later = act(answer(tap("Sell", effect = said)), shop).act as Act.Later
+            assertEquals(said, Effect.COMMIT to kind, later.step.plainDecision().let { it.effect to it.kind })
+        }
+        for (bad in listOf("COMMIT_REPLACE", "COMMIT_", "CHANGE_SEND")) assertEquals(bad, LineWire.Reason.FORM, why(answer(tap("Buy", effect = bad))))
     }
 
     @Test fun aFinalActionComesAloneAlsoWhenThePhoneMakesItFinal() {

@@ -155,7 +155,7 @@ class FasterPlannerLoopTest {
                 return Done.Changed(view.copy(items = listOf(item(1, "text", "Paid", 50, tappable = false))))
             }
         }
-        val answer = step("""{"op":"Tap","target":{"ref":4}}""", "COMMIT").replace("Working", "Paying Mira $25")
+        val answer = step("""{"op":"Tap","target":{"ref":4}}""", "COMMIT_BUY").replace("Working", "Paying Mira $25")
         val planner = Planner(answer(answer), answer(finish("Paid", "Paid")))
         run(planner, hands, "Pay Mira $25")
         assertEquals(listOf(Act.Tap(4)), presses)
@@ -164,7 +164,7 @@ class FasterPlannerLoopTest {
 
     private fun warning(note: String, vararg items: ScreenItem, payment: Boolean = false, recipient: String = "", message: String = ""): String {
         val view = ScreenView("example.app", "App", items.toList(), paymentMetadata = payment)
-        val step = Decision(Act.Tap(items.last().ref), note, Effect.COMMIT, recipient = recipient, message = message)
+        val step = Decision(Act.Tap(items.last().ref), note, Effect.COMMIT, kind = AgentGate.Kind.SEND, recipient = recipient, message = message)
         val facts = checkNotNull(AgentGate.finalAction(view, listOf("App"), step))
         return SpokenFinal.words(facts, view, step) ?: FinalWarning.words(step, fallback = facts.warning())
     }
@@ -437,7 +437,7 @@ class FasterPlannerLoopTest {
             // The shop opens by itself after the question was asked.
             override fun observe() = lab.observe().also { lab.screen = "Lab Shop" }
         }
-        val planner = Planner(answer(tap("Buy", effect = "COMMIT")), answer(finish("Nothing", "x")))
+        val planner = Planner(answer(tap("Buy", effect = "COMMIT_BUY")), answer(finish("Nothing", "x")))
         run(planner, moving, "Buy the kettle")
         assertTrue(lab.acts.isEmpty())
         assertEquals(2, planner.asked.size)

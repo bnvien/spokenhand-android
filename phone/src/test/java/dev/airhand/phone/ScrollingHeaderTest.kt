@@ -38,7 +38,7 @@ class ScrollingHeaderTest {
         return checkNotNull(ScreenReader.summarize(listOf(window), 1000, 1000, { "Chat" }).first).view
     }
 
-    private fun send(view: ScreenView) = Decision(Act.Tap(view.items.last().ref), "Send", Effect.COMMIT)
+    private fun send(view: ScreenView) = Decision(Act.Tap(view.items.last().ref), "Send", Effect.COMMIT, kind = AgentGate.Kind.SEND)
     private fun facts(view: ScreenView) = (AgentGate.classify(view, emptyList(), send(view)) as AgentGate.Check.Review).action
 
     @Test fun bubblesBehindTheTitleAreNeverSpokenAsNames() {

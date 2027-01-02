@@ -114,7 +114,7 @@ class ActingReviewTest {
         assertEquals(cedar, Hands.locateFinal(cedar, before, before))
         assertEquals(before.items[5], after.items[5])
         val phone = Recorder(before, after)
-        phone.performStep(Decision(cedar, "Deleting Cedar", Effect.COMMIT), "Delete Cedar")
+        phone.performStep(Decision(cedar, "Deleting Cedar", Effect.COMMIT, kind = AgentGate.Kind.DELETE), "Delete Cedar")
         assertEquals(listOf("Deleting Cedar."), phone.warnings)
         assertTrue("Delete for Cedar issued ${phone.issued}", phone.issued.all { it == cedar })
     }
@@ -126,7 +126,7 @@ class ActingReviewTest {
         val point = Act.TapAt(890, 130)
         assertEquals(point, Hands.locateFinal(point, before, before))
         val phone = Recorder(before, after)
-        phone.performStep(Decision(point, "Deleting Birch", Effect.COMMIT), "Delete Birch")
+        phone.performStep(Decision(point, "Deleting Birch", Effect.COMMIT, kind = AgentGate.Kind.DELETE), "Delete Birch")
         assertEquals(listOf("Deleting Birch."), phone.warnings)
         assertTrue("Only Cedar remains, issued ${phone.issued}", phone.issued.isEmpty())
     }
@@ -151,7 +151,7 @@ class ActingReviewTest {
 
     private fun warn(view: ScreenView, note: String, recipient: String = "", message: String = ""): String {
         val tap = Act.Tap(view.items.last().ref)
-        val step = Decision(tap, note, Effect.COMMIT, recipient = recipient, message = message)
+        val step = Decision(tap, note, Effect.COMMIT, kind = AgentGate.Kind.SEND, recipient = recipient, message = message)
         val phone = Recorder(view)
         phone.performStep(step, note)
         assertEquals(listOf(tap), phone.issued)
@@ -235,7 +235,7 @@ class ActingReviewTest {
         assertEquals(before.items.take(2), after.items.take(2))
         assertTrue(before.items.all { it.within == null })
         val phone = Recorder(before, after)
-        phone.performStep(Decision(birch, "Deleting Birch", Effect.COMMIT), "Delete Birch")
+        phone.performStep(Decision(birch, "Deleting Birch", Effect.COMMIT, kind = AgentGate.Kind.DELETE), "Delete Birch")
         assertEquals(listOf("Deleting Birch."), phone.warnings)
         assertTrue("Birch is still first but issued ${phone.issued}", phone.issued.all { it == birch })
     }
@@ -308,7 +308,7 @@ class ActingReviewTest {
         val point = Act.TapAt(890, 245)
         assertEquals(point, Hands.locateFinal(point, before, before))
         val phone = Recorder(before, after)
-        phone.performStep(Decision(point, "Deleting Birch", Effect.COMMIT), "Delete Birch")
+        phone.performStep(Decision(point, "Deleting Birch", Effect.COMMIT, kind = AgentGate.Kind.DELETE), "Delete Birch")
         assertEquals(listOf("Deleting Birch."), phone.warnings)
         assertTrue("Birch is gone but issued ${phone.issued}", phone.issued.isEmpty())
     }

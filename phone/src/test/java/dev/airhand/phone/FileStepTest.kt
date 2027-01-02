@@ -191,10 +191,10 @@ class FileStepTest {
         val talk = "Ünïcödé words. ".repeat(2_400)
         val view = ChatScreen.view(typed("x")).copy(thread = ThreadText(listOf("[]"), 0, SessionTranscript.Block(talk, 0, 0, 1, 0, listOf(talk))))
         val link = Link()
-        ask(line(ClaudeProfile.SONNET, link).Request(), FileSight("BEGIN " + "text with \"quotes\"\n".repeat(3_400) + "END", List(4) { "Page $it" to page }), view = view)
+        ask(line(ClaudeProfile.SONNET, link).Request(), FileSight("BEGIN " + "text with \"quotes\"\n".repeat(3_400) + "LAST LINE", List(4) { "Page $it" to page }), view = view)
         val packet = link.packets.last()
         assertTrue("${packet.length}", packet.toByteArray().size < RequestLimit.TIDY)
-        assertTrue("BEGIN" in packet && "Cut here" in packet && "END" !in packet)
+        assertTrue("BEGIN" in packet && "Cut here" in packet && "LAST LINE" !in packet)
     }
 
     @Test fun withoutAFileInTheChatAQuestionHasNotOneByteMore() {

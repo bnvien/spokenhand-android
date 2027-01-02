@@ -60,11 +60,11 @@ class AgentExecutorTest {
         val device = Fake(changed("Sam · typing…"), "Sent")
         val runner = executor(device) { true }
         val current = device.screen
-        assertTrue(runner.execute(goal, current, emptyList(), tap.copy(effect = Effect.COMMIT), listOf(goal)) is Done.Changed)
+        assertTrue(runner.execute(goal, current, emptyList(), tap.copy(effect = Effect.COMMIT, kind = AgentGate.Kind.SEND), listOf(goal)) is Done.Changed)
         assertEquals(listOf("Sending a message to Sam. Going home"), device.announcements)
         assertEquals(1, device.attempts)
         // A live presence change is unrelated. The screen is no longer compared after the announcement.
-        assertTrue(executor(device) { true }.execute(goal, original, emptyList(), tap.copy(effect = Effect.COMMIT),
+        assertTrue(executor(device) { true }.execute(goal, original, emptyList(), tap.copy(effect = Effect.COMMIT, kind = AgentGate.Kind.SEND),
             listOf(goal)) is Done.Changed)
         assertEquals(2, device.attempts)
         assertNotEquals(AgentGate.stableItems(original), AgentGate.stableItems(changed("Sam · Pat")))

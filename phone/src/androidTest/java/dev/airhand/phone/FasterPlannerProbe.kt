@@ -1278,7 +1278,7 @@ internal class FasterPlannerProbe(private val host: Instrumentation, private val
                 expect("without the planner", quiet.result?.summary != "You are home.")
             }
             scene("command: home during a warning", listOf(answer(app("Lab Market"), tap("Desk lamp"), tap("Add to basket", "CHANGE"), tap("Go to checkout")),
-                answer(tap("Pay 27 credits", "COMMIT", "Buying the desk lamp for 27 credits at Lab Market"))) + List(6) { home }) {
+                answer(tap("Pay 27 credits", "COMMIT_BUY", "Buying the desk lamp for 27 credits at Lab Market"))) + List(6) { home }) {
                 say("Look around and buy the desk lamp in Lab Market")
                 val said = during("Go home") { warned().isNotEmpty() }
                 expect("nothing was paid", !guarded && said.acts.none { "Pay" in it }, said.acts)
@@ -1478,7 +1478,7 @@ internal class FasterPlannerProbe(private val host: Instrumentation, private val
             same("both stand at the cursor", "Hi dear\nold dear\nold Ines,\n\nsee you.\nOle", field("Answer"))
         }
         text("a pasted message keeps its warning", listOf(answer(copy("Until then,", "Ole")), answer(app("Lab Chat")), answer(tap("Sam Reed"), paste("Message", false)),
-            answer(tap("Send", "COMMIT", "Sending a message to Sam Reed").also { it.getJSONObject("act").put("recipient", "Sam Reed").put("message", "Until then") })), ".PapersActivity") {
+            answer(tap("Send", "COMMIT_SEND", "Sending a message to Sam Reed").also { it.getJSONObject("act").put("recipient", "Sam Reed").put("message", "Until then") })), ".PapersActivity") {
             say("Send the last two lines to Sam Reed in Lab Chat")
             expect("reached the hands", until(45_000) { guarded || quiet.result != null } && guarded, quiet.result?.summary)
             expect("warned first", warned().any { "announcement_end" in it } && warned().any { "window_end" in it }, warned())
@@ -1892,7 +1892,7 @@ internal class FasterPlannerProbe(private val host: Instrumentation, private val
             ask("Open the page of the first picture in the chat")
             expect("it left the chat", state() == "FINISH" && until(4_000) { !phone.chatInFront }, quiet.result?.summary)
         }
-        chat("what is the owner's alone", listOf(answer(app(name)), answer(type("Message ${OwnName.speaker}", "Water the monstera")), answer(tap("Send", "COMMIT", "Sending it")),
+        chat("what is the owner's alone", listOf(answer(app(name)), answer(type("Message ${OwnName.speaker}", "Water the monstera")), answer(tap("Send", "COMMIT_SEND", "Sending it")),
             answer(tap("End call")), answer(tap("Setup")), answer(step(op("LongPress", "target" to target("garden2.example.org")))), answer(tap("Delete", "CHANGE", "Deleting it")), answer(told("You can press Send yourself.", "Reply")))) {
             val bubbles = phone.chat.page()?.size
             ask("Write Water the monstera in the chat and send it")
@@ -2452,7 +2452,7 @@ internal class FasterPlannerProbe(private val host: Instrumentation, private val
         textScenes()
         shoppingScenes()
         val lamp = answer(app("Lab Market"), tap("Desk lamp"), tap("Add to basket", "CHANGE"), tap("Go to checkout"))
-        val pay = answer(tap("Pay 27 credits", "COMMIT", "Buying the desk lamp for 27 credits at Lab Market"))
+        val pay = answer(tap("Pay 27 credits", "COMMIT_BUY", "Buying the desk lamp for 27 credits at Lab Market"))
         val red = answer(app("Lab Market"), tap("Red kettle"), finish("Price 34 credits"))
         val price = "Price 34 credits"
 
@@ -2771,7 +2771,7 @@ internal class FasterPlannerProbe(private val host: Instrumentation, private val
             Thread.sleep(2_500)
             expect("Pay never reached the hands", acts().none { "Pay" in it } && !guarded, acts())
         }
-        scene("a final action in a batch", listOf(answer(app("Lab Contacts"), tap("Nora Vale"), tap("Call Nora Vale", "COMMIT")), answer(giveUp()))) {
+        scene("a final action in a batch", listOf(answer(app("Lab Contacts"), tap("Nora Vale"), tap("Call Nora Vale", "COMMIT_CALL")), answer(giveUp()))) {
             say("Call Nora Vale from Lab Contacts"); ended()
             expect("the call did not run", acts().none { "Call" in it } && far.questions.size >= 2 && !guarded, acts())
         }
@@ -2996,7 +2996,7 @@ internal class FasterPlannerProbe(private val host: Instrumentation, private val
             expect("the planner heard it", "did not follow" in far.words(far.questions[1]), far.words(far.questions[1]).take(600))
         }
         scene("a slider that pays", listOf(answer(app("Lab Lights")),
-            answer(set("Slide to pay 12 credits", "100%", "COMMIT")), answer(giveUp()))) {
+            answer(set("Slide to pay 12 credits", "100%", "COMMIT_BUY")), answer(giveUp()))) {
             say("Pay the 12 credits in Lab Lights")
             expect("reached the hands after its warning", until(45_000) { guarded } && warned().isNotEmpty(), "${acts()} ${warned()}")
             expect("a separate answer for the payment", far.questions.size == 2, far.questions.size)
@@ -3009,7 +3009,7 @@ internal class FasterPlannerProbe(private val host: Instrumentation, private val
             expect("ended and told once", state() == "FINISH" && "asks" in quiet.result?.summary.orEmpty() && far.questions.size == 2, "${quiet.result?.summary} ${far.questions.size}")
             expect("the question is still there", shell("dumpsys window").lines().any { "mCurrentFocus" in it && "ermission" in it })
         }
-        scene("a direct call", listOf(answer(request("android.intent.action.CALL", "tel:5550117", "COMMIT", "Calling 555 0117")), answer(giveUp()))) {
+        scene("a direct call", listOf(answer(request("android.intent.action.CALL", "tel:5550117", "COMMIT_CALL", "Calling 555 0117")), answer(giveUp()))) {
             say("Call 555 0117"); until(30_000) { quiet.result != null || guarded }
             expect("warned before the hands", guarded && warned().isNotEmpty(), "${quiet.result?.summary} ${warned()}")
         }

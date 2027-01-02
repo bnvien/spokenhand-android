@@ -33,9 +33,9 @@ internal class HeldStep(val step: Decision, private val action: ActionFacts, vie
     }
 
     /** For the decision model: what was asked about. */
-    val about get() = when {
-        action.kind == AgentGate.Kind.SEND && !money(step) -> "send a message"
-        action.kind == AgentGate.Kind.CALL -> "call"
+    val about get() = when (action.kind) {
+        AgentGate.Kind.SEND -> "send a message"
+        AgentGate.Kind.CALL -> "call"
         else -> step.note.ifBlank { "take the final step" }
     }
 
@@ -44,8 +44,6 @@ internal class HeldStep(val step: Decision, private val action: ActionFacts, vie
         const val LASTS_MS = 60_000L
         /** So much of a message is read out. */
         private const val READ = 300
-        /** A "Send" that sends money, also with a memo beside it: the planner names the amount. */
-        private fun money(step: Decision) = AgentGate.sum(step.note)
 
         /** From what the page shows. [who]: as the announcement would name them. [spoken]: the announcement, for what is neither a message nor a call. */
         fun of(step: Decision, action: ActionFacts, view: ScreenView, who: String, spoken: String): HeldStep {
@@ -55,14 +53,12 @@ internal class HeldStep(val step: Decision, private val action: ActionFacts, vie
                 ?: step.message.ifBlank { if (message) action.content.joinToString(" ") else "" }).trim()
             val read = if (text.length <= READ) text else text.take(READ).substringBeforeLast(' ') + "… and it goes on"
             val with = (action.subject.map { "subject “$it”" } + action.attachments.map { "attachment “$it”" }).joinToString("") { ", $it" }
-            return HeldStep(step, action, view, when {
-                action.kind == AgentGate.Kind.CALL -> if (who.isEmpty()) "Shall I place the call?" else "Shall I call $who?"
-                action.kind == AgentGate.Kind.SEND && !money(step) ->
+            return HeldStep(step, action, view, when (action.kind) {
+                AgentGate.Kind.CALL -> if (who.isEmpty()) "Shall I place the call?" else "Shall I call $who?"
+                AgentGate.Kind.SEND ->
                     "Shall I send this" + (if (who.isEmpty()) "" else " to $who") + with + (if (read.isEmpty()) "?" else ": “$read”?")
-                else -> (if (action.kind == AgentGate.Kind.SEND) FinalWarning.words(step.copy(recipient = who)) else spoken).let { told ->
-                    told + (if (read.isEmpty() || read in told) "" else " It says: “$read”.") +
-                        (if (action.amount.isEmpty() || text.isNotEmpty() || AgentGate.sum(told)) "" else " The page says: " + action.amount.joinToString(", ").take(100) + ".") + " Shall I do it?"
-                }
+                else -> spoken + (if (read.isEmpty() || read in spoken) "" else " It says: “$read”.") +
+                    (if (action.amount.isEmpty() || text.isNotEmpty() || AgentGate.sum(spoken)) "" else " The page says: " + action.amount.joinToString(", ").take(100) + ".") + " Shall I do it?"
             }, who)
         }
     }

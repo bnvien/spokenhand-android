@@ -419,7 +419,7 @@ internal class UnderIconProbe(private val host: Instrumentation, private val ui:
     private fun finals(only: Set<String>?) {
         val far = Rect(900, 1200, 1300, 1340)
         fun execute(view: ScreenView, act: Act): Done = AgentExecutor(hands, AccessWindow.agent(SystemClock::uptimeMillis) { true }).forRun("lab", null)
-            .execute("Order the lamp", view, emptyList(), Decision(act, "Ordering the lamp", Effect.COMMIT), listOf("Order the lamp"))
+            .execute("Order the lamp", view, emptyList(), Decision(act, "Ordering the lamp", Effect.COMMIT, kind = AgentGate.Kind.BUY), listOf("Order the lamp"))
         open()
         val s = spot(icon); val t = spot(words)
         // Over the spot during the whole warning, as the warning's own words are.

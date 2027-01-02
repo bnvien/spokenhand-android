@@ -34,7 +34,7 @@ class AskFirstTest {
             return if (current()) perform(act, view) else Done.Refused(Hands.CHANGED, untouched = true)
         }
     }
-    private val send = Decision(Act.Tap(1), "Sending the message", Effect.COMMIT, recipient = "Mira", message = "See you at six")
+    private val send = Decision(Act.Tap(1), "Sending the message", Effect.COMMIT, kind = AgentGate.Kind.SEND, recipient = "Mira", message = "See you at six")
     private val sent = Decision(Act.Finish("It is sent.", ""), "Answering")
 
     /** What the planner answers, one after the other. */
@@ -259,7 +259,7 @@ class AskFirstTest {
     }
 
     @Test fun aDirectCallIsAskedAboutToo() {
-        val call = Decision(Act.Request("android.intent.action.CALL", "tel:5550142", "", "", emptyList(), true), "Calling", Effect.COMMIT)
+        val call = Decision(Act.Request("android.intent.action.CALL", "tel:5550142", "", "", emptyList(), true), "Calling", Effect.COMMIT, kind = AgentGate.Kind.CALL)
         plan += call
         val loop = loop()
         val question = loop.start("Call them", "run")
@@ -321,7 +321,7 @@ class AskFirstTest {
     @Test fun whatIsAskedAboutAPurchase() {
         val shop = ScreenView("shop", "Shop", listOf(ScreenItem(1, "button", "Place your order", tappable = true, area = listOf(0, 800, 900, 880)), ScreenItem(2, "text", "Total $49.00", area = listOf(0, 300, 900, 380))), window = "w").pictured()
         fun held(note: String): HeldStep {
-            val step = Decision(Act.Tap(1), note, Effect.COMMIT, recipient = "the lamp")
+            val step = Decision(Act.Tap(1), note, Effect.COMMIT, kind = AgentGate.Kind.BUY, recipient = "the lamp")
             return HeldStep.of(step, AgentGate.finalAction(shop, emptyList(), step)!!, shop, "the lamp", FinalWarning.words(step))
         }
         assertEquals("Buying the lamp for $49.00. Shall I do it?", held("Buying the lamp for $49.00").question)
@@ -345,7 +345,7 @@ class AskFirstTest {
     @Test fun aPaymentThatIsCalledSendNamesItsAmount() {
         fun page(total: String) = ScreenView("bank", "Bank", listOf(ScreenItem(1, "button", "Send", tappable = true, area = listOf(0, 800, 900, 880)),
             ScreenItem(2, "heading", "Mira", area = listOf(0, 20, 900, 90)), ScreenItem(3, "text", "Total $total", area = listOf(0, 300, 900, 380))), window = "w").pictured()
-        val pay = Decision(Act.Tap(1), "Sending $18.20 to Mira", Effect.COMMIT, recipient = "Mira")
+        val pay = Decision(Act.Tap(1), "Sending $18.20 to Mira", Effect.COMMIT, kind = AgentGate.Kind.BUY, recipient = "Mira")
         for (decides in listOf(YES, null)) for ((now, times) in listOf("$18.20" to 1, "$81.20" to 0)) {
             plan.clear(); did.clear()
             screen = page("$18.20")
@@ -363,7 +363,7 @@ class AskFirstTest {
     /** A memo beside the money makes it no message, neither in the question nor for the model that reads the yes. */
     @Test fun aPaymentWithAMemoIsNoMessage() {
         screen = chat("Two bags of clay").let { it.copy(items = it.items + ScreenItem(9, "text", "Total $18.20", area = listOf(0, 300, 900, 380))) }
-        val pay = Decision(Act.Tap(1), "Sending $18.20 to Mira", Effect.COMMIT, recipient = "Mira", message = "Two bags of clay")
+        val pay = Decision(Act.Tap(1), "Sending $18.20 to Mira", Effect.COMMIT, kind = AgentGate.Kind.BUY, recipient = "Mira", message = "Two bags of clay")
         plan.clear()
         plan += pay
         var about = ""
@@ -373,6 +373,35 @@ class AskFirstTest {
         loop.spoken("Yes")
         assertEquals("Sending $18.20 to Mira", about)
         assertEquals(1, did.size)
+    }
+
+    /** The planner's yes is the same step, also when it calls it something else this time. What was asked about is what is done. */
+    @Test fun aYesMayNameAnotherKind() {
+        val loop = asked()
+        then(send.copy(kind = AgentGate.Kind.OTHER), sent)
+        assertEquals("It is sent.", loop.spoken("Well, yes").summary)
+        assertEquals(listOf<Act>(Act.Tap(1)), did)
+    }
+
+    /** An amount in the planner's words makes no payment of a message: its kind does. */
+    @Test fun aMessageAboutMoneyIsAMessage() {
+        val step = send.copy(note = "Telling Mira that the clay was $18.20")
+        val held = HeldStep.of(step, AgentGate.finalAction(screen, emptyList(), step)!!, screen, "Mira", "")
+        assertEquals("Shall I send this to Mira: “See you at six”?" to "send a message", held.question to held.about)
+    }
+
+    /** The button's language decides nothing. Each of these names is one that the phone has never known. */
+    @Test fun theKindIsThePlannersInEveryLanguage() {
+        fun question(label: String, kind: String): String {
+            val page = screen.copy(items = screen.items.map { if (it.ref == 1) it.copy(text = label) else it })
+            val step = AgentWire.parse(mapOf("note" to "Doing what was asked", "effect" to kind, "act" to mapOf("op" to "Tap", "ref" to 1, "recipient" to "Mira", "message" to "")))
+            return HeldStep.of(step, AgentGate.finalAction(page, emptyList(), step)!!, page, "Mira", FinalWarning.words(step)).question
+        }
+        for (label in listOf("Gửi", "Absenden", "Send", "")) {
+            assertEquals(label, "Shall I send this to Mira: “See you at six”?", question(label, "COMMIT_SEND"))
+            assertEquals(label, "Shall I call Mira?", question(label, "COMMIT_CALL"))
+            for (kind in listOf("COMMIT_BUY", "COMMIT_DELETE", "COMMIT")) assertEquals(label, "Doing what was asked: Mira. Shall I do it?", question(label, kind))
+        }
     }
 
     /** The planner gives only the first words of what it pasted. What stands in the field is read. */
@@ -413,7 +442,7 @@ class AskFirstTest {
         for (decides in listOf(YES, null)) for ((now, tapped) in listOf(contacts("Rafi", "Juno") to 12, contacts("Rafi", "Nell") to null)) {
             plan.clear(); did.clear()
             screen = contacts("Juno", "Rafi")
-            val call = Decision(Act.Tap(2), "Calling", Effect.COMMIT)
+            val call = Decision(Act.Tap(2), "Calling", Effect.COMMIT, kind = AgentGate.Kind.CALL)
             plan += call
             val loop = AgentLoop(brain, phone, AccessWindow.agent({ time }) { true }, approval, readAnswer = { _, _, _ -> decides })
             assertEquals("Shall I call Juno?", loop.start("Call Juno", "run").summary)
@@ -442,7 +471,7 @@ class AskFirstTest {
 
     /** Two numbers of one person are two calls, though the question sounds the same. */
     @Test fun anotherNumberOfTheSamePersonIsAskedAbout() {
-        fun call(number: String) = Decision(Act.Request("android.intent.action.CALL", "tel:$number", "", "", emptyList(), true), "Calling", Effect.COMMIT)
+        fun call(number: String) = Decision(Act.Request("android.intent.action.CALL", "tel:$number", "", "", emptyList(), true), "Calling", Effect.COMMIT, kind = AgentGate.Kind.CALL)
         contact = "Pat"
         plan += call("5550142")
         val loop = AgentLoop(brain, phone, permit, approval)
@@ -479,7 +508,7 @@ class AskFirstTest {
             override fun contactName(number: String): String? { asks += number; return "Pat" }
             override fun perform(act: Act, view: ScreenView): Done = Done.Changed(dialer)
         }
-        AgentExecutor(hands, permit).forRun("run", null).execute("Call Pat", dialer, hands.apps(), Decision(Act.Tap(1), "Calling", Effect.COMMIT), listOf("Call Pat"))
+        AgentExecutor(hands, permit).forRun("run", null).execute("Call Pat", dialer, hands.apps(), Decision(Act.Tap(1), "Calling", Effect.COMMIT, kind = AgentGate.Kind.CALL), listOf("Call Pat"))
         assertEquals("$asks", 1, asks.size)
     }
 

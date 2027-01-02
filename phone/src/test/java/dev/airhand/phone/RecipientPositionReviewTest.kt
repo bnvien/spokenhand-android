@@ -15,7 +15,7 @@ internal fun announceSend(approval: LiveApproval?, words: String, name: String, 
         override fun observe() = screen
         override fun perform(act: Act, view: ScreenView) = Done.Changed(screen)
     }
-    val commit = Decision(Act.Tap(1), "Sending", Effect.COMMIT, recipient = name, message = body)
+    val commit = Decision(Act.Tap(1), "Sending", Effect.COMMIT, kind = AgentGate.Kind.SEND, recipient = name, message = body)
     val result = AgentExecutor(hands, AccessWindow.agent({ 0L }) { true }).forRun("send", approval)
         .execute(words, screen, hands.apps(), commit, listOf(words))
     assertTrue(result.toString(), result is Done.Changed)

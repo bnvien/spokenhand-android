@@ -438,7 +438,7 @@ internal class AgentExecutor(
             return blocked(SpokenFinal.FAILED)
         }
         fun ready() = active() && !held()
-        val result = speech.run(FinalWarning.words(step, fallback = notice), ::ready, AgentGate.Kind.OTHER) { allowed ->
+        val result = speech.run(FinalWarning.words(step, fallback = notice), ::ready, step.kind) { allowed ->
             if (!allowed()) Done.Refused(Hands.CHANGED, untouched = true)
             else hands.performFinal(step.act, view) { allowed() }
         }

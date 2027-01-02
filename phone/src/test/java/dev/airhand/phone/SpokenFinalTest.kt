@@ -13,7 +13,8 @@ internal fun inertSpeech(spoken: (String, ReadbackWindow.Ticket) -> Unit = { _, 
 }
 
 class SpokenFinalTest {
-    private val send = Decision(Act.Tap(1), "Calling the wrong person. Do not read this.", Effect.COMMIT)
+    private val send = Decision(Act.Tap(1), "Calling the wrong person. Do not read this.", Effect.COMMIT, kind = AgentGate.Kind.SEND)
+    private val call = send.copy(kind = AgentGate.Kind.CALL)
     private val name = "Sarah Lee"
     private val number = "202-555-0138"
     private val short = "I'll be home at six."
@@ -221,7 +222,7 @@ class SpokenFinalTest {
             assertEquals("$lead $short", speech.single())
         }
         with(Trial(phone(number))) {
-            assertTrue(step(wrong) is Done.Changed)
+            assertTrue(step(wrong.copy(kind = AgentGate.Kind.CALL)) is Done.Changed)
             assertEquals("Calling the number ending in 0 1 3 8.", speech.single())
         }
         val rows = phone().copy(items = listOf(
@@ -229,7 +230,7 @@ class SpokenFinalTest {
             ScreenItem(2, "button", "Call 202-555-0199", tappable = true),
             ScreenItem(3, "heading", "Sam")))
         with(Trial(rows)) {
-            assertTrue(step(wrong) is Done.Changed)
+            assertTrue(step(wrong.copy(kind = AgentGate.Kind.CALL)) is Done.Changed)
             assertEquals("Calling the number ending in 0 1 3 8.", speech.single())
         }
     }
@@ -241,13 +242,13 @@ class SpokenFinalTest {
     @Test fun aDialPadNamesThePersonItsRowTiesToTheNumber() {
         val row = ScreenItem(3, "row", "$name +12025550138 · +1 202-555-0138", tappable = true)
         with(Trial(dialPad(row, ScreenItem(4, "button", "$name Details", tappable = true)))) {
-            assertTrue(step(send) is Done.Changed)
+            assertTrue(step(call) is Done.Changed)
             assertEquals("Calling $name.", speech.single())
         }
         // The phone's own Contacts entry for the dialled number, when the screen shows none.
         with(Trial(dialPad())) {
             contacts = mapOf("2025550138" to name)
-            assertTrue(step(send) is Done.Changed)
+            assertTrue(step(call) is Done.Changed)
             assertEquals("Calling $name.", speech.single())
         }
     }
@@ -256,7 +257,7 @@ class SpokenFinalTest {
         val other = "Calling the number ending in 0 1 3 8."
         // No name at all; the planner's name alone never counts.
         with(Trial(dialPad())) {
-            assertTrue(step(send.copy(recipient = name)) is Done.Changed)
+            assertTrue(step(call.copy(recipient = name)) is Done.Changed)
             assertEquals(other, speech.single())
         }
         // A name beside another number, a control's words, or two names for the one number: none ties it.
@@ -264,7 +265,7 @@ class SpokenFinalTest {
                 listOf(ScreenItem(3, "button", "Add 202-555-0138 to contacts", tappable = true)),
                 listOf(ScreenItem(3, "row", "$name 202-555-0138"), ScreenItem(4, "row", "Sam Park 202-555-0138"))))
             with(Trial(dialPad(*rows.toTypedArray()))) {
-                assertTrue(step(send) is Done.Changed)
+                assertTrue(step(call) is Done.Changed)
                 assertEquals("$rows", other, speech.single())
             }
     }
@@ -294,7 +295,7 @@ class SpokenFinalTest {
             assertEquals("$lead $short", speech.single())
         }
         with(Trial(phone().copy(items = listOf(phone().items.first(), secret.copy(id = "digits"))))) {
-            assertTrue(step(send.copy(recipient = secret.text)) is Done.Changed)
+            assertTrue(step(call.copy(recipient = secret.text)) is Done.Changed)
             assertEquals(1, clicks)
             assertEquals("Placing the call.", speech.single())
         }
@@ -392,7 +393,7 @@ class SpokenFinalTest {
         fun look(vararg windows: RawWindow) = ScreenReader.summarize(windows.toList() + card, 1000, 1000, { "Phone" }).first!!.view
         val plain = look()
         val visible = look(caption)
-        val call = send.copy(act = Act.Tap(plain.items.single { it.text == "Call" }.ref))
+        val call = call.copy(act = Act.Tap(plain.items.single { it.text == "Call" }.ref))
         for ((first, second) in listOf(plain to visible, visible to plain)) with(Trial(first)) {
             onFresh = { screen = second }
             assertTrue(step(call) is Done.Changed)

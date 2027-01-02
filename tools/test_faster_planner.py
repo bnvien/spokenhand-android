@@ -91,7 +91,7 @@ class FasterPlannerTest(unittest.TestCase):
             for text in task["script"]:
                 steps = json.loads(text)["steps"]
                 self.assertLessEqual(len(steps), 4, name)
-                self.assertTrue(len(steps) == 1 or all(s["effect"] != "COMMIT" for s in steps), name)
+                self.assertTrue(len(steps) == 1 or all(not s["effect"].startswith("COMMIT") for s in steps), name)
 
 
 if __name__ == "__main__":

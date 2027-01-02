@@ -13,7 +13,7 @@ internal class SpokenResume(private val now: () -> Long) {
             if (view.app != app || view.window != window) return null
             return view.items.asSequence().filter { it.tappable && it.enabled }.map {
                 Decision(Act.Tap(it.ref), if (action.kind == AgentGate.Kind.CALL) "Calling" else "Sending",
-                    Effect.COMMIT, recipient = recipient, message = message)
+                    Effect.COMMIT, recipient = recipient, message = message, kind = action.kind)
             }.filter { AgentGate.finalAction(view, apps, it) == action && SpokenFinal.words(action, view) != null }
                 .singleOrNull()
         }

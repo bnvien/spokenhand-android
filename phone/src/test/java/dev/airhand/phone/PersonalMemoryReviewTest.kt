@@ -89,7 +89,7 @@ class PersonalMemoryReviewTest {
         }
 
         fun send() = executor.execute(use.words, view, apps(),
-            Decision(Act.Tap(view.items.single { it.text == "Send" }.ref), "Send", Effect.COMMIT, cite = Cite("f1", true)), listOf(use.words))
+            Decision(Act.Tap(view.items.single { it.text == "Send" }.ref), "Send", Effect.COMMIT, kind = AgentGate.Kind.SEND, cite = Cite("f1", true)), listOf(use.words))
         fun type() = executor.execute(use.words, view, apps(),
             Decision(Act.Type(view.items.single { it.editable }.ref, "hello"), "Write", cite = Cite("f1", true)), listOf(use.words))
         fun blocked() {
@@ -118,7 +118,7 @@ class PersonalMemoryReviewTest {
                 assertEquals("intent", t.log.first())
                 val field = view.items.single { it.editable }
                 return if (field.text.isEmpty()) Decision(Act.Type(field.ref, "hello"), "Write", cite = Cite("f1", true))
-                else Decision(Act.Tap(view.items.single { it.text == "Send" }.ref), "Send", Effect.COMMIT, cite = Cite("f1", true))
+                else Decision(Act.Tap(view.items.single { it.text == "Send" }.ref), "Send", Effect.COMMIT, kind = AgentGate.Kind.SEND, cite = Cite("f1", true))
             }
         }
         val loop = AgentLoop(MemoryBrain(brain, t.use), t, AccessWindow.agent({ 0L }) { true }, t.approval).useExecutor(t.executor)

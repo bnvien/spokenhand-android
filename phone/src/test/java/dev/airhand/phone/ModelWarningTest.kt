@@ -410,7 +410,7 @@ class ModelWarningTest {
             }
             val words = "Text J. Smith"
             AgentExecutor(hands, AccessWindow.agent({ t.clock }) { true }).forRun("run", null).execute(words, screen, hands.apps(),
-                Decision(Act.Tap(1), "Sending", Effect.COMMIT, recipient = "J. Smith", message = body), listOf(words))
+                Decision(Act.Tap(1), "Sending", Effect.COMMIT, kind = AgentGate.Kind.SEND, recipient = "J. Smith", message = body), listOf(words))
             assertEquals(listOf(SpokenFinal.sendWords("J. Smith", body)), t.requests)
             assertEquals("$said $body ${t.lines}", if (passes) 1 else 0, t.dispatched.size)
         }

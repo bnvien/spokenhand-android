@@ -131,11 +131,11 @@ class LanguageTest {
     /** No announcement, so no final action of any kind. It is the one guard they all pass. */
     @Test fun withoutAnnouncementsTheLastTapIsTheOwners() = each { language ->
         val send = Phone(chat)
-        val (_, tapped) = send.step(Decision(Act.Tap(1), "Sending", Effect.COMMIT))
+        val (_, tapped) = send.step(Decision(Act.Tap(1), "Sending", Effect.COMMIT, kind = AgentGate.Kind.SEND))
         assertEquals("$language", if (language.announces) listOf("said: Sending a message to Mira. See you at six", "did") else emptyList<String>(), send.events)
         if (!language.announces) assertEquals(Done.Refused(SpokenFinal.LAST_TAP, untouched = true), tapped)
         val call = Phone(chat)
-        val (_, called) = call.step(Decision(Act.Request("android.intent.action.CALL", "tel:5550142", "", "", emptyList(), true), "Calling", Effect.COMMIT))
+        val (_, called) = call.step(Decision(Act.Request("android.intent.action.CALL", "tel:5550142", "", "", emptyList(), true), "Calling", Effect.COMMIT, kind = AgentGate.Kind.CALL))
         assertEquals("$language", language.announces, "did" in call.events)
         // Outside a call nobody can be asked ([AskFirstTest]).
         if (!language.announces) assertEquals(Done.Refused(SpokenFinal.LAST_TAP, untouched = true), called)
@@ -146,7 +146,7 @@ class LanguageTest {
         val phone = Phone(chat)
         val brain = object : Brain {
             override val info = EngineInfo(Part.BRAIN, "fake", "Fake", Runs.PHONE)
-            override fun next(goal: String, view: ScreenView, history: List<Turn>, apps: List<String>, permit: AccessWindow, run: String) = Decision(Act.Tap(1), "Sending", Effect.COMMIT)
+            override fun next(goal: String, view: ScreenView, history: List<Turn>, apps: List<String>, permit: AccessWindow, run: String) = Decision(Act.Tap(1), "Sending", Effect.COMMIT, kind = AgentGate.Kind.SEND)
         }
         val result = AgentLoop(brain, phone, permit).start("Write to Mira", "test")
         assertEquals(AgentState.COMMIT to SpokenFinal.LAST_TAP, result.state to result.summary)
@@ -171,7 +171,7 @@ class LanguageTest {
     /** It is ready only once the words stand there. Until then the planner hears what to do, and the owner never does. */
     @Test fun wordsThatEnterWouldSendAreWrittenFirst() = other { language ->
         if (language.announces) return@other
-        val enter = Decision(Act.Type(3, "See you at seven", submit = true), "Sending", Effect.COMMIT)
+        val enter = Decision(Act.Type(3, "See you at seven", submit = true), "Sending", Effect.COMMIT, kind = AgentGate.Kind.SEND)
         val ready = Decision(Act.Finish("The message is ready. Tap Send.", ""), "Answering")
         for (effect in listOf(Effect.COMMIT)) {
             told.clear()

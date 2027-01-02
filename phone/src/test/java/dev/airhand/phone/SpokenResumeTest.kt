@@ -132,7 +132,7 @@ class SpokenResumeTest {
                     plans++
                     check(retry == null)
                     if (goal == "Open Calendar" || history.isNotEmpty()) return Decision(Act.GiveUp("Stopped"), "Stopped")
-                    return Decision(Act.Tap(1), "Sending", Effect.COMMIT)
+                    return Decision(Act.Tap(1), "Sending", Effect.COMMIT, kind = if (view.items.any { it.text == "Call" }) AgentGate.Kind.CALL else AgentGate.Kind.SEND)
                 }
             }
             val loop = AgentLoop(brain, this, AccessWindow.agent({ clock }) { visible }, approval = approval, actions = actions)
