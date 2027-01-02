@@ -585,7 +585,7 @@ internal object AgentGate {
     private val paymentSurface = Regex(
         """(?:^| )(?:wallet|billing|renews|cart|basket|checkout|google pay|samsung pay|transfer money)(?: |$)""")
 
-    /** What the spoken warning describes for a planner COMMIT: the control, the
+    /** What the spoken warning describes for a planner COMMIT: its kind as the planner says it, the control, the
      * visible recipient or title and the text in the fields. This only describes the screen. It refuses nothing but
      * a missing control or a password field. */
     fun finalAction(view: ScreenView, apps: List<String>, step: Decision): ActionFacts? {
@@ -604,8 +604,7 @@ internal object AgentGate {
         // A spot in a picture with nothing listed under it: the warning says the planner's own words for it.
         if (target == null && act !is Act.TapAt) return null
         if (target?.secret == true || view.secret) return null
-        val kind = runCatching { irreversible(target, view, act) }.getOrNull()
-        return describe(if (kind == null || kind == Kind.CONFIRM) Kind.OTHER else kind, view, target, act)
+        return describe(step.kind, view, target, act)
     }
 
 
@@ -729,9 +728,7 @@ internal object AgentGate {
         // The one fixed limit: Airhand never operates a password field.
         if (control && target?.secret == true) return Check.HandOver(HANDOVER)
         if (decision.effect != Effect.COMMIT || !control) return Check.Allow
-        val kind = irreversible(target, view, act)
-        val action = describe(if (kind == null || kind == Kind.CONFIRM) Kind.OTHER else kind, view, target, act)
-        return Check.Review(action)
+        return Check.Review(describe(decision.kind, view, target, act))
     }
 
     /**

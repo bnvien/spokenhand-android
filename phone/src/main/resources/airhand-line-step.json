@@ -70,6 +70,11 @@
               "enum": [
                 "NONE",
                 "CHANGE",
+                "COMMIT_SEND",
+                "COMMIT_CALL",
+                "COMMIT_BUY",
+                "COMMIT_POST",
+                "COMMIT_DELETE",
                 "COMMIT"
               ]
             },

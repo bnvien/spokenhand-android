@@ -87,7 +87,7 @@ internal class StepStream(
         announced = true
         when {
             op == "Point" -> progress.note(Pointing.STATUS)
-            op in SHOWN && effect != "COMMIT" && note.isNotEmpty() -> progress.note(note)
+            op in SHOWN && !effect.startsWith("COMMIT") && note.isNotEmpty() -> progress.note(note)
         }
     }
 
@@ -100,7 +100,7 @@ internal class StepStream(
         private const val HEAD = "{\"skills\":["
         private const val STEPS = "{\"steps\":["
         private const val NOTE = STEPS + "{\"note\":\""
-        private val OPERATION = Regex(""",\"effect\":\"(NONE|CHANGE|COMMIT)\",\"act\":\{\"op\":\"(\w+)\"""")
+        private val OPERATION = Regex(""",\"effect\":\"(NONE|CHANGE|COMMIT(?:_[A-Z]+)?)\",\"act\":\{\"op\":\"(\w+)\"""")
         private val SHOWN = setOf("OpenApp", "OpenSettings", "Tap", "DoubleTap", "TapAt", "Swipe", "LongPress", "Type", "Scroll", "ScrollBy", "Zoom", "DragDrop", "Place", "Copy", "Draw", "Back", "Home", "Lock", "Wait", "Request", "Control", "ReadNotifications")
     }
 }

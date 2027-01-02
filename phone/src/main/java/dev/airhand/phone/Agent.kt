@@ -335,7 +335,7 @@ internal enum class Effect {
     NONE,
     /** A reversible change the person asked for, such as saving an alarm or switching a setting. */
     CHANGE,
-    /** Proposes a final action. Sends and calls require local playback and a Stop window. */
+    /** Proposes a final action ([Decision.kind]). Sends and calls require local playback and a Stop window. */
     COMMIT
 }
 
@@ -351,7 +351,9 @@ internal data class Decision(
     val showAnswer: Boolean = false,
     /** Untrusted hints for matching the visible destination and draft, never spoken directly. */
     val recipient: String = "",
-    val message: String = ""
+    val message: String = "",
+    /** What a final step does, as the planner says it. [AgentGate.Kind.OTHER] when it names none of the kinds. */
+    val kind: AgentGate.Kind = AgentGate.Kind.OTHER
 ) {
     init { require(notes.length <= Notes.MOST && following.size <= 3 && following.all { it.following.isEmpty() }) }
 }
