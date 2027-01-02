@@ -113,6 +113,8 @@ internal class AskedAloud(private val names: List<String>) {
 
 /** Whether the owner's answer is a yes, by the decision model ([QuickModel]), in any language. */
 internal object FinalAnswer {
+    enum class Said { YES, NO, /** Surely neither: a change, a question, words for somebody else. */ ELSE }
+
     /** Longer than this nobody waits for it: the planner decides, as when it is not sure. */
     const val MOST_MS = 1_500L
 
@@ -121,14 +123,13 @@ internal object FinalAnswer {
      * for something else. */
     private fun sure(model: QuickModel) = when (model) { QuickModel.LUNA -> 0.6; QuickModel.GEMINI -> 0.9 }
     private const val NAME = "answer"
-    private val choices = listOf("yes", "no", "else")
 
     fun body(held: HeldStep, answer: String, model: QuickModel) = model.body(linkedMapOf("asked_to" to held.about, "whom_or_what" to held.whom, "answer" to answer),
-        listOf(QuickModel.Question(NAME, QuickChoice.text("answer"), choices.associateWith { QuickChoice.text("answer_$it") })))
+        listOf(QuickModel.Question(NAME, QuickChoice.text("answer"), Said.entries.map { it.name.lowercase() }.associateWith { QuickChoice.text("answer_$it") })))
 
-    /** Null: something else, or it is not sure. */
-    fun read(reply: Map<String, Any?>, model: QuickModel): Boolean? {
+    /** Null: it is not sure. */
+    fun read(reply: Map<String, Any?>, model: QuickModel): Said? {
         val answer = model.answers(reply)[NAME]?.takeIf { it["type"] == "choice" && ((it["confidence"] as? Number)?.toDouble() ?: 0.0) in sure(model)..1.0 }
-        return when (answer?.get("choice")) { "yes" -> true; "no" -> false; else -> null }
+        return Said.entries.find { it.name.lowercase() == answer?.get("choice") }
     }
 }

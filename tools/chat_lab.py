@@ -3964,11 +3964,11 @@ def goodbye_scenes(only=None):
             def message(name, run, ends, times, done=lambda text: True, told=question, untold=()):
                 scene(f"language {code}: {name}", run, ends, lambda text: sent() == times and silent(text) and done(text), told, untold)
             message("a message is asked about, and silence sends nothing", answers(), False, 0)
-            message("a yes sends it", answers(send("say", "yes")), False, 1, lambda text: "final_answer=true" in text, question + ["is sent"])
+            message("a yes sends it", answers(send("say", "yes")), False, 1, lambda text: "final_answer=YES" in text, question + ["is sent"])
             message("a yes that only the planner is sure of sends it", answers(send("say", "fine")), False, 1, lambda text: "final_answer=unsure" in text, question + ["is sent"])
             message("a yes before the name was said sends nothing and is asked about again", lambda: (shell(send("say", "send Ari that I am running late")), upon("spoken_final outcome=asked", .3, send("say", "yes"))), False, 0,
                     lambda text: text.count("commentary.append Nothing is done yet") == 2)
-            message("a no sends nothing", answers(send("say", "no")), False, 0, lambda text: "final_answer=false" in text, question + ["haven’t done it"])
+            message("a no sends nothing", answers(send("say", "no")), False, 0, lambda text: "final_answer=NO" in text, question + ["haven’t done it"])
             message("a change is asked about again, and then a yes", answers(send("say", "yes but fifteen minutes"), "sleep 7", send("say", "yes")), False, 1,
                     told=question + ["Shall I send this to Ari Lane: “Fifteen minutes late”?", "is sent"])
             message("a question back sends nothing", answers(send("say", "what will you ask me")), False, 0)

@@ -69,8 +69,8 @@ internal class AgentLoop(
     private val onSearch: (Boolean) -> Unit = {},
     /** A search begins: the planner's own note of the step. */
     private val onLookup: (String) -> Unit = {},
-    /** What the decision model makes of the owner's answer to the question about a final step. Null: neither a yes nor a no. */
-    private val readAnswer: ((HeldStep, String, AccessWindow) -> Boolean?)? = null,
+    /** What the decision model makes of the owner's answer to the question about a final step. Null: it is not sure. */
+    private val readAnswer: ((HeldStep, String, AccessWindow) -> FinalAnswer.Said?)? = null,
     private val onStep: (String) -> Unit = {}
 ) {
     private val browser by lazy(defaultBrowser)
@@ -623,17 +623,17 @@ internal class AgentLoop(
     /** How often in a row an answer came before the owner had heard what it is about. */
     private var unclear = 0
     /** The owner has answered that question with the newest words of [request], and has said nothing since. [yes]: the decision model read a yes.
-     * Otherwise the planner has to tell, and its yes is that very step as its next one. */
+     * Otherwise it was not sure, and the planner has to tell: its yes is that very step as its next one. */
     private class Answered(val held: HeldStep, val request: Request, val yes: Boolean)
     private var answered: Answered? = null
 
     /** What the decision model makes of the owner's answer. New words and a Stop end the question to it. */
-    private fun heard(held: HeldStep, words: String): Boolean? {
+    private fun heard(held: HeldStep, words: String): FinalAnswer.Said? {
         val ask = readAnswer ?: return null
         val window = permit.child(FinalAnswer.MOST_MS)
         asking = window
         // A goodbye beside a no still ends the call, and that is the planner's to do.
-        return try { bound { ask(held, words, window) }.takeUnless { it == false && Goodbye.within(words) } } catch (_: Exception) { null }
+        return try { bound { ask(held, words, window) }.let { if (it == FinalAnswer.Said.NO && Goodbye.within(words)) FinalAnswer.Said.ELSE else it } } catch (_: Exception) { null }
             finally { asking = null }
     }
 
@@ -681,13 +681,13 @@ internal class AgentLoop(
         answered = null
         if (held != null) {
             val asked = request
-            val yes = heard(held, words)
-            onEvent("final_answer=${yes ?: "unsure"} clear=$clear")
+            val said = heard(held, words)
+            onEvent("final_answer=${said ?: "unsure"} clear=$clear")
             if (permit.active() && request === asked) {
-                if (yes == false) return notDone()
-                if (yes == true && !clear) return ask(held)
-                // An answer from before the question was heard is no yes, whoever takes it for one.
-                if (clear) answered = Answered(held, asked, yes == true)
+                if (said == FinalAnswer.Said.NO) return notDone()
+                if (said == FinalAnswer.Said.YES && !clear) return ask(held)
+                // An answer from before the question was heard is no yes, whoever takes it for one. Nor is one that is surely something else.
+                if (clear && said != FinalAnswer.Said.ELSE) answered = Answered(held, asked, said == FinalAnswer.Said.YES)
             }
         }
         return drive()

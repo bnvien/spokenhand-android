@@ -122,7 +122,7 @@ class CallLab : BroadcastReceiver() {
         // The decision model's view of an answer, by its first word. Null is unsure, and then the planner has to say.
         PhoneService.testAnswer = { held, words, _ ->
             log("answer about ${held.about} whom=${held.whom}")
-            when (words.trim().substringBefore(' ').trim('.', ',').lowercase()) { "yes" -> true.takeUnless { "fifteen" in words }; "no" -> false; else -> null }
+            when (words.trim().substringBefore(' ').trim('.', ',').lowercase()) { "yes" -> if ("fifteen" in words) FinalAnswer.Said.ELSE else FinalAnswer.Said.YES; "no" -> FinalAnswer.Said.NO; "fine" -> null; else -> FinalAnswer.Said.ELSE }
         }
         ChatDesk.testFollowUp = ChatLab.words
         PhoneService.testSearch = ChatLab.pictures
