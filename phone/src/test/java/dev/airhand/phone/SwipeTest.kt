@@ -39,7 +39,7 @@ class SwipeTest {
         assertEquals(LineWire.Reason.BATCH, read(step, open).flaw)
     }
 
-    @Test fun aSwipeThatIsNotFinalNeverStartsWhereOneCanDeletePayOrAnswer() {
+    @Test fun aSwipeAvoidsRowsAndSlidersWhateverAButtonSays() {
         assertTrue(held(mail, across))
         assertTrue("also the last thousandth of a row", held(mail, Act.Swipe(DropSpot(1000, 350), DropSpot(300, 350))))
         assertFalse("up and down moves no row", held(mail, Act.Swipe(DropSpot(500, 850), DropSpot(500, 300))))
@@ -47,7 +47,7 @@ class SwipeTest {
         val slider = note.copy(items = note.items + ScreenItem(2, "slider", "Slide to answer", settable = true, area = listOf(100, 700, 900, 780)))
         for (to in listOf(DropSpot(880, 740), DropSpot(150, 300))) assertTrue(held(slider, Act.Swipe(DropSpot(150, 740), to)))
         val button = note.copy(items = note.items + ScreenItem(2, "button", "Pay 12 credits", tappable = true, area = listOf(100, 700, 900, 780)))
-        assertTrue(held(button, Act.Swipe(DropSpot(150, 740), DropSpot(880, 740))))
+        assertFalse(held(button, Act.Swipe(DropSpot(150, 740), DropSpot(880, 740))))
         assertFalse(held(button, Act.Swipe(DropSpot(150, 640), DropSpot(880, 640))))
     }
 

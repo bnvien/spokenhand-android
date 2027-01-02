@@ -76,7 +76,7 @@ class TapDispatchTest {
         }
     }
 
-    @Test fun finalPlaybackAndSettingsExclusionsApplyEvenWhenTheClickIsRefused() {
+    @Test fun finalAndPlaybackClicksCannotFallBackEvenWhenRefused() {
         for (accepted in listOf(true, false)) {
             FakeNode().apply {
                 run(final = true, accepted = accepted)
@@ -87,8 +87,24 @@ class TapDispatchTest {
                 run(act = Act.Tap(1, playbackPause = true), accepted = accepted)
                 assertEquals(0, touches)
             }
+        }
+    }
+
+    @Test fun aSettingsRowWithAClearCentreCanUseTheSameFallback() {
+        for (accepted in listOf(true, false)) {
             for (item in listOf(row.copy(checked = false), row.copy(text = "General management"))) FakeNode().apply {
                 run(page.copy(app = "com.android.settings", items = listOf(item)), accepted = accepted)
+                assertEquals(1, touches)
+            }
+        }
+    }
+
+    @Test fun onlyTheIntendedClickCanReachARowWithAnotherButtonAtItsCentre() {
+        for (area in listOf(row.area, listOf(400, 250, 600, 350))) {
+            val child = other.copy(role = "button", text = "Mở ảnh", area = area, tappable = true)
+            for (accepted in listOf(true, false)) for (clickable in listOf(true, false)) FakeNode().apply {
+                run(page.copy(items = listOf(row, child)), accepted = accepted, clickable = clickable)
+                assertEquals(if (clickable) 1 else 0, clicks)
                 assertEquals(0, touches)
             }
         }

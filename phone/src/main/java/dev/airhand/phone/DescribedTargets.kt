@@ -44,7 +44,7 @@ internal object DescribedTargets {
 
     /** A box known as a search that still holds the last one: the new words take its place. Never an address bar, by its name, its own
      * words or what it holds: that is another field, and typing there leaves the page. */
-    private fun oldSearch(view: ScreenView, field: ScreenItem) = AgentGate.searchField(field) && !AgentGate.addressBar(view.app, field) &&
+    private fun oldSearch(view: ScreenView, field: ScreenItem) = SearchBox.field(field) && !AgentGate.addressBar(view.app, field) &&
         listOf(field.hint, field.fullHint, field.id).none { address.containsMatchIn(words(it.replace('_', ' '))) } && !location.containsMatchIn(field.text.trim())
     private val address = Regex("\\b(?:url|web ?address|address|website|location)\\b")
     private val location = Regex("://|^\\S+\\.\\p{L}{2,}(?:[/:?#]\\S*)?$")
@@ -100,6 +100,17 @@ internal object DescribedTargets {
         val nameless = names(here).isEmpty() || target.role == "icon" && here.role in setOf("button", "image", "icon")
         return if (nameless || target.role in setOf("field", "switch", "list") && suits(here, target.role)) listOf(here) to Way.POINT
             else emptyList<ScreenItem>() to Way.NONE
+    }
+
+    /** A list can settle between matching a planned tap and the click. Use its name once on the live page. */
+    fun plannedTap(act: Act, view: ScreenView, fresh: ScreenView): ScreenItem? {
+        val target = (act as? Act.Tap)?.plannedTarget ?: return null
+        if (!readable(fresh) || view.app != fresh.app || view.window != fresh.window || view.dialog != fresh.dialog) return null
+        val old = view.items.singleOrNull { it.ref == act.ref } ?: return null
+        return ScreenReader.shifted(old, fresh) ?: find(fresh, target, "Tap", nameOnly = true).first
+            .ifEmpty { other(fresh, target, "Tap", nameOnly = true).first }
+            .singleOrNull()
+            ?.takeIf { it.area != old.area && !it.passing && !old.passing }
     }
 
     /** The one control a step found here acts on. Null when it needs two or none. */

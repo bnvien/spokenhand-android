@@ -247,7 +247,7 @@ internal class LiveScreen(private val ownPackage: String, private val privateInp
         val unread = !secret && found.size != n.childCount
         // A node around a secret field can repeat its value, so its own words are dropped here too.
         val silent = secret || unread || children.any { it.silent }
-        val web = if (detail) n.extras?.getCharSequence(WEB_ROLE)?.toString().orEmpty() else ""
+        val web = if (detail || n.isEditable) n.extras?.getCharSequence(WEB_ROLE)?.toString().orEmpty() else ""
         fun kept(words: CharSequence?) = words?.toString().orEmpty().takeIf { !silent || BlockedScreens.screen(it) }.orEmpty()
         val actions = n.actionList
         val scrollable = n.isScrollable || actions.any { scrollNames[it.id]?.startsWith("page-") == true }
@@ -275,7 +275,7 @@ internal class LiveScreen(private val ownPackage: String, private val privateInp
             row = if (long) n.collectionItemInfo?.rowIndex ?: -1 else -1,
             asks = detail && personal(n.inputType),
             called = if (detail) n.extras?.getCharSequence(CALLED)?.toString().orEmpty() else "",
-            web = web, place = if (web.isEmpty()) emptyList() else listOf("Left", "Top", "Right", "Bottom").map { n.extras.getInt(WEB_PLACE + it, Int.MIN_VALUE) }.takeIf { Int.MIN_VALUE !in it }.orEmpty()
+            web = web, place = if (!detail || web.isEmpty()) emptyList() else listOf("Left", "Top", "Right", "Bottom").map { n.extras.getInt(WEB_PLACE + it, Int.MIN_VALUE) }.takeIf { Int.MIN_VALUE !in it }.orEmpty()
         ).also { nodes[it] = n }
     }
 }

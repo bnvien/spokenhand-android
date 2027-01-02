@@ -27,7 +27,7 @@ class CallLab : BroadcastReceiver() {
         intent.getStringExtra("do")?.takeIf { it.startsWith("plan-") }?.let { return PlanLab.run(phone, it, words) }
         intent.getStringExtra("do")?.takeIf { it.startsWith("head-") }?.let { return HeadLab.run(phone, it, words) }
         when (intent.getStringExtra("do")) {
-            "zoom-lab", "left-lab", "right-lab", "twins-lab" -> kotlin.concurrent.thread {
+            "zoom-lab", "left-lab", "right-lab", "twins-lab", "album-lab", "gallery-lab", "stroke-lab", "field-lab" -> kotlin.concurrent.thread {
                 val hands = PhoneHands(checkNotNull(PhoneService.active), { true })
                 val before = checkNotNull(hands.observe())
                 if (before.app != "dev.airhand.lab") return@thread
@@ -35,6 +35,14 @@ class CallLab : BroadcastReceiver() {
                 val result = hands.perform(when (mode) {
                     "left-lab" -> Act.Scroll(null, Direction.RIGHT)
                     "right-lab" -> Act.Scroll(null, Direction.LEFT)
+                    "album-lab" -> Act.Tap(before.items.single { it.text == "Bộ sưu tập" && it.tappable }.ref)
+                    "gallery-lab" -> Act.Tap(before.items.single { it.role == "button" && it.text.isEmpty() }.ref)
+                    "stroke-lab" -> {
+                        val area = before.items.single { it.text.equals("Xóa tranh", true) }.area
+                        val y = (area[1] + area[3]) / 2
+                        Act.Swipe(DropSpot(840, y), DropSpot(140, y))
+                    }
+                    "field-lab" -> Act.Type(before.items.single { SearchBox.field(it) }.ref, "mùa hạ")
                     "twins-lab" -> {
                         val lists = before.items.filter { it.scrollable }
                         if (lists.size != 2 || lists[0].text != lists[1].text || lists[0].area != lists[1].area)
@@ -44,6 +52,7 @@ class CallLab : BroadcastReceiver() {
                     else -> Act.Zoom(ZoomDirection.OUT)
                 }, before)
                 val after = (result as? Done.Changed)?.view
+                if (mode == "field-lab") return@thread log("$mode $words typed=${after?.items?.singleOrNull { SearchBox.field(it) }?.text == "mùa hạ"}")
                 log("$mode $words ${result.javaClass.simpleName} same=${after != null && ScreenReader.signature(before) == ScreenReader.signature(after)}")
             }
             "arm" -> arm(phone)

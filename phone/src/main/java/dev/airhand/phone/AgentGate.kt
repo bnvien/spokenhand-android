@@ -261,8 +261,7 @@ internal object AgentGate {
     private val searchHint = Regex("""^search\b|\bsearch$|\bto search\b""")
     fun searchRole(role: String) = searchWord.containsMatchIn(controlId(role))
 
-
-
+    // Existing name checks for shortcuts, mapping and action descriptions. Planner fields use SearchBox.
     fun searchField(item: ScreenItem): Boolean {
         if (!item.editable) return false
         val hint = Route.words(item.fullHint)
@@ -831,7 +830,7 @@ internal object AgentGate {
         val field = view.items.singleOrNull { it.ref == act.ref } ?: return false
         val hint = Route.words(field.hint)
         val name = "$hint ${controlId(field)}"
-        if (searchField(field) || field.subjectField() || field.addressField() || recipientId.containsMatchIn(name))
+        if (SearchBox.field(field) || field.subjectField() || field.addressField() || recipientId.containsMatchIn(name))
             return false
         return chat.containsMatchIn(name) ||
             view.items.any { it.tappable && Route.words(it.text).startsWith("send") }
@@ -1025,7 +1024,7 @@ internal object AgentGate {
         val title = Route.words(name)
         return !toolbar.containsMatchIn(title) && title !in setOf("inbox", "chats", "everyone", "new chat", "conversation") &&
             chat.containsMatchIn(label) &&
-            !searchField(field) && !field.addressField() && !field.subjectField()
+            !SearchBox.field(field) && !field.addressField() && !field.subjectField()
     }
 
     // On unfolded Messages the inbox remains beside the open thread. A

@@ -45,25 +45,23 @@ class MapsSearchTest {
         assertEquals("Pike Place Market", field(typed).text)
     }
 
-    @Test fun phoneTapsTheClosedBarThenTypesIntoTheFieldItOpened() {
+    @Test fun typingOnAClosedBarDoesNotInventATap() {
+        val phone = Phone(closed) { _, _ -> closed }
         val bar = closed.items.single { it.text == "Search here" }
-        assertEquals(Act.Tap(bar.ref), SearchBox.bar(closed, type(bar.ref).act))
-        assertEquals(field(open), SearchBox.field(closed, open))
-        val words = type(bar.ref).act as Act.Type
-        assertEquals("Enter is a search", Act.Type(field(open).ref, words.text, submit = true), SearchBox.typing(closed, open, words.copy(submit = true)))
-        val phone = Phone(closed) { act, _ -> if (act is Act.Tap) open else typed }
-        val result = executor(phone)
-        val done = result.execute(goal, closed, phone.apps(), type(bar.ref), listOf(goal))
-        assertTrue(done.toString(), done is Done.Changed)
-        assertEquals(listOf(Act.Tap(bar.ref), Act.Type(field(open).ref, "Pike Place Market", submit = true)), phone.acts)
+        val step = type(bar.ref)
+        assertTrue(AgentGate.classify(closed, phone.apps(), step) is AgentGate.Check.Retry)
+        executor(phone).execute(goal, closed, phone.apps(), step, listOf(goal))
+        assertEquals(listOf(step.act), phone.acts)
     }
 
-    @Test fun otherBarsAreNotOpenedForTyping() {
-        val voice = closed.items.single { it.text == "Voice search" }
-        assertNull(SearchBox.bar(closed, type(voice.ref).act))
-        val layers = closed.items.single { it.text == "Layers" }
-        assertNull(SearchBox.bar(closed, type(layers.ref).act))
-        assertNull(SearchBox.bar(open, type(field(open).ref).act))
-        assertNull(SearchBox.bar(closed, Decision(Act.Tap(2), "").act))
+    @Test fun thePlannerCanOpenTheBarAndTypeIntoItsField() {
+        val phone = Phone(closed) { act, _ -> if (act is Act.Tap) open else typed }
+        val bar = closed.items.single { it.text == "Search here" }
+        val tap = Decision(Act.Tap(bar.ref), "Open the box")
+        val run = executor(phone)
+        assertTrue(run.execute(goal, closed, phone.apps(), tap, listOf(goal)) is Done.Changed)
+        val edit = type(field(open).ref)
+        assertTrue(run.execute(goal, open, phone.apps(), edit, listOf(goal)) is Done.Changed)
+        assertEquals(listOf(tap.act, edit.act), phone.acts)
     }
 }

@@ -4814,6 +4814,18 @@ def main():
                     check(f"{part} closes", "closed" in events and "row moved" not in events, (result, events))
                     feed = answer(move, move) if "closed" in events else ""
                     check(f"{part} feed stays untouched", feed.startswith("Refused"), feed)
+            adb("logcat", "-c")
+            shell("am start -W -S -n dev.airhand.lab/.SwipeActivity --es scene album")
+            wait(lambda: "SwipeActivity" in focus() and "Splash Screen" not in shell("dumpsys window windows"))
+            picture("album-before")
+            for move, expected in (("album-lab", ["album"]), ("gallery-lab", ["album", "gallery"]),
+                                   ("stroke-lab", ["album", "gallery", "down", "swiped"])):
+                result = answer(move, move)
+                events = adb("logcat", "-d", "-v", "raw", "-s", "LabSwipe").strip().splitlines()
+                check(f"Vietnamese album: {move}", result and [e for e in events if not e.startswith("----")] == expected, (result, events))
+            result = answer("field-lab", "field-lab")
+            check("Vietnamese album: the search contains the typed words", result == "typed=true", result)
+            picture("album-typed")
         if args.zoom:
             for part, extra in (("plain", ""), ("panel", "--ez panel true")):
                 adb("logcat", "-c")

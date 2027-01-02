@@ -1594,6 +1594,26 @@ internal class FasterPlannerProbe(private val host: Instrumentation, private val
             lines += "  Address: question after ${far.gaps.getOrNull(1)} ms"
             expect("the new page", "Lamp 3, 23 credits" in told && "its page has changed" in told && state() == "FINISH", told.take(300))
         }
+        scene("page: a planned row moves before the click", listOf(answer(tap("Ready page"), tap("Lamp 5, 25 credits"),
+            finish("Lamp details"))), start = slow(0)) {
+            val watch = PhoneHands.testAllow
+            var shifted = false
+            PhoneHands.testAllow = { act, view ->
+                watch?.invoke(act, view) != false && true.also {
+                    if (!shifted && act is Act.Tap && view.items.any { it.ref == act.ref && it.text == "Lamp 5, 25 credits" }) {
+                        shifted = true
+                        shell("am start -W -n dev.airhand.lab/.SlowActivity --ez shorter true")
+                        check(until(3_000) { ui.windows.any { window -> window.root?.let {
+                            it.packageName == "dev.airhand.lab" && it.findAccessibilityNodeInfosByText("Lamp 5,").isNotEmpty() &&
+                                it.findAccessibilityNodeInfosByText("Lamp 1,").isEmpty()
+                        } == true } })
+                    }
+                }
+            }
+            try { say("Show me the fifth lamp in the loaded list"); ended() } finally { PhoneHands.testAllow = watch }
+            expect("the moving row was pressed once", shifted && acts() == listOf("Tap:Ready page", "Tap:Lamp 5, 25 credits"), acts())
+            expect("the first plan reached the details", state() == "FINISH" && far.questions.size == 1, "${state()} ${far.questions.size}")
+        }
         scene("page: a planned scroll on a page that fills late", listOf(answer(tap("Late page"), step(op("ScrollBy", "direction" to "DOWN", "percent" to 50))), answer(finish("Search lamps"))), start = slow(1_800)) {
             say("Open the late page and look further down"); ended()
             expect("waited before the scroll", waits().isNotEmpty() && acts().size == 2 && state() == "FINISH", "${acts()} ${waits()}")

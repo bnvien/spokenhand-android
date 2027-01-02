@@ -25,8 +25,7 @@ class FieldSwapTest {
     private val writes = mutableListOf<String>()
     private val enters = mutableListOf<String>()
     private var turned: (FakeField) -> String? = { null }
-    private val fields = mutableMapOf<FieldSwap.Field, FakeField>()
-    private fun field(name: String, block: FakeField.() -> Unit = {}) = FakeField(name).apply(block).also { fields[it.asField] = it }
+    private fun field(name: String, block: FakeField.() -> Unit = {}) = FakeField(name).apply(block)
 
     /** The browser's new-tab box: once clicked it goes invisible and the address bar takes the input focus. */
     private fun swapping(standIn: FakeField, real: FakeField?, after: Int = 2): () -> FieldSwap.Field? {
@@ -39,51 +38,27 @@ class FieldSwapTest {
     private fun await(chosen: FakeField, before: FakeField?, input: () -> FieldSwap.Field?) =
         FieldSwap.await(chosen.asField, before?.asField, input, { now }, { now += it })
 
-    private fun type(chosen: FakeField, landed: FieldSwap.Target, text: String, submit: Boolean = true, final: Boolean = false,
-                     placed: (FakeField) -> FieldSwap.Found<FakeField> = { FieldSwap.Found.At(it) }) =
-        FieldSwap.type(chosen, landed, resolve = { placed(fields.getValue(it)) }, submit = submit, final = final, turned = { turned(it) },
-            write = { writes += it.name; it.text = text; true },
-            seen = { it.text == text },
-            enter = { enters += it.name })
+    private fun type(chosen: FakeField, landed: FieldSwap.Target, text: String, submit: Boolean = true, final: Boolean = false) =
+        FieldSwap.type(landed, submit, final, turned = { turned(chosen) },
+            write = { writes += chosen.name; chosen.text = text; true },
+            seen = { chosen.text == text },
+            enter = { enters += chosen.name })
 
     @Test fun aSearchCannotSubmitInTheChatComposerThatTookFocus() {
-        val search = field("Search")
-        val chat = field("Message")
-        val before = ScreenView("app.one", "Chat", listOf(ScreenItem(1, "field", "", "Search", editable = true)))
-        val composer = ScreenItem(2, "field", "", "Message", editable = true, id = "message_input")
-        val after = before.copy(items = listOf(composer))
-        val hands = object : Hands {
-            override fun apps() = listOf("Chat")
-            override fun observe() = before
-            override fun perform(act: Act, view: ScreenView): Done {
-                val action = act as Act.Type
-                assertFalse(AgentGate.finalInPlan(before, action))
-                assertTrue(AgentGate.finalInPlan(after, action.copy(ref = composer.ref)))
-                val landed = await(search, null, swapping(search, chat))
-                type(search, landed, action.text, submit = action.submit) {
-                    val reason = FieldSwap.check(before, after, composer, action)
-                    if (reason == null) FieldSwap.Found.At(it) else FieldSwap.Found.No(reason)
-                }
-                return Done.Changed(after)
-            }
-        }
-        val step = checkNotNull(LineWire.decode("""{"steps":[{"note":"Searching","effect":"NONE","act":{"op":"Type","target":{"ref":1},"text":"kite","submit":true}}],"notes":""}""", before))
-        val goal = "Search for kite"
-        AgentExecutor(hands, AccessWindow.agent({ now }) { true }).forRun("run", null)
-            .execute(goal, before, hands.apps(), step, listOf(goal))
-        assertTrue("Writes $writes and Enter $enters", enters.isEmpty())
+        val search = field("Tìm")
+        val chat = field("Tin nhắn")
+        val landed = await(search, null, swapping(search, chat))
+        assertEquals(FieldSwap.Outcome.Refused(FieldSwap.CHANGED, true), type(search, landed, "kite"))
+        assertTrue(writes.isEmpty() && enters.isEmpty())
     }
 
-    /** The planner has not seen the field that took the focus. Enter there is a search, or it looks again. Without Enter nothing goes out. */
-    @Test fun enterInAFieldThatTookTheFocusIsOnlyEverASearch() {
-        val before = ScreenView("app.one", "Shop", listOf(ScreenItem(1, "field", "", "Search", editable = true)))
-        fun check(item: ScreenItem, app: String = "app.one", submit: Boolean = true) =
-            FieldSwap.check(before.copy(app = app), before.copy(app = app, items = listOf(item)), item, Act.Type(1, "kite", submit = submit))
-        assertNull(check(ScreenItem(2, "field", "", "Search products", editable = true)))
-        assertNull(check(ScreenItem(2, "field", "", "Search or type URL", editable = true, id = "url_bar", viewId = "com.android.chrome:id/url_bar"), "com.android.chrome"))
-        val message = ScreenItem(2, "field", "", "Message", editable = true, id = "message_input")
-        assertEquals(FieldSwap.CHANGED, check(message))
-        assertNull(check(message, submit = false))
+    @Test fun aReusedFieldKeepsItsClassIdAndName() {
+        val was = RawNode("EditText", hint = "Tìm", editable = true, viewId = "test:id/box")
+        assertNull(FieldSwap.check(was, was.viewId, was.role, was.hint, ""))
+        assertEquals(FieldSwap.CHANGED, FieldSwap.check(was, was.viewId, was.role, was.hint, "", web = "searchBox"))
+        assertEquals(FieldSwap.CHANGED, FieldSwap.check(was, "", was.role, was.hint, ""))
+        assertEquals(FieldSwap.CHANGED, FieldSwap.check(was, was.viewId, "SearchView", was.hint, ""))
+        assertEquals(FieldSwap.CHANGED, FieldSwap.check(was, was.viewId, was.role, "Tin nhắn", ""))
     }
 
     /** The same field, which is another one once it has the focus, or once it holds the words. */
@@ -100,26 +75,24 @@ class FieldSwapTest {
         assertEquals("What was announced is not asked", listOf("Search"), enters)
     }
 
-    @Test fun typesIntoTheFieldTheFocusMovedToVerifiesItAndSubmitsOnce() {
+    @Test fun aBrowserBarThatTakesFocusNeedsANewDecision() {
         val standIn = field("new-tab box")
         val bar = field("address bar")
         val landed = await(standIn, null, swapping(standIn, bar))
-        assertEquals(FieldSwap.Target.Moved(bar.asField), landed)
+        assertEquals(FieldSwap.Target.Moved, landed)
         assertTrue("the move is seen within one poll", now <= 40)
         val url = "https://example.com/usage"
-        assertEquals(FieldSwap.Outcome.Acted(true), type(standIn, landed, url))
-        assertEquals(listOf("address bar"), writes)
-        assertEquals(url, bar.text)
-        assertEquals("", standIn.text)
-        assertEquals(listOf("address bar"), enters)
+        for (submit in listOf(false, true))
+            assertEquals(FieldSwap.Outcome.Refused(FieldSwap.CHANGED, untouched = true), type(standIn, landed, url, submit))
+        assertTrue(writes.isEmpty() && enters.isEmpty())
     }
 
-    @Test fun aStandInThatStaysVisibleStillHandsOverToTheFocusedField() {
+    @Test fun aVisibleStandInAlsoReportsThatFocusMoved() {
         // The unfolded layout: the box stays on screen, editable and unfocused, and the address bar takes the input.
         val standIn = field("new-tab box")
         val bar = field("address bar")
         val landed = await(standIn, null) { bar.focused = true; bar.asField }
-        assertEquals(FieldSwap.Target.Moved(bar.asField), landed)
+        assertEquals(FieldSwap.Target.Moved, landed)
         assertTrue(standIn.visible)
     }
 
@@ -152,15 +125,9 @@ class FieldSwapTest {
         assertTrue(writes.isEmpty())
         assertTrue(enters.isEmpty())
         // Another app took the input focus: not the field this app opened.
-        val elsewhere = field("other app") { focused = true }.let { FakeField("other app", focused = true, app = "app.two") }
-        fields[elsewhere.asField] = elsewhere
+        val elsewhere = FakeField("other app", focused = true, app = "app.two")
         val box = field("box")
         assertEquals(FieldSwap.Target.Unclear, await(box, null) { box.visible = false; elsewhere.asField })
-        // The field the focus moved to is not on the fresh screen as one editable item.
-        val bar = field("address bar")
-        val unplaced = type(box, FieldSwap.Target.Moved(bar.asField), "x") { FieldSwap.Found.No(FieldSwap.CHANGED) }
-        assertEquals(FieldSwap.Outcome.Refused(FieldSwap.CHANGED, untouched = true), unplaced)
-        assertTrue(writes.isEmpty())
         // A planner reading the refusal is told what happened and what to do; it is not a question.
         assertFalse(FieldSwap.CHANGED.contains("?"))
         assertTrue(FieldSwap.CHANGED.contains("nothing was typed"))
@@ -168,16 +135,16 @@ class FieldSwapTest {
 
     @Test fun anUnconfirmedTypeIsAPlainResultForThePlannerAndNothingIsSubmitted() {
         val box = field("search")
-        val unseen = FieldSwap.type(box, FieldSwap.Target.Chosen, resolve = { error("not moved") }, submit = true, final = false, turned = { null },
-            write = { writes += it.name; true }, seen = { false }, enter = { enters += it.name })
+        val unseen = FieldSwap.type(FieldSwap.Target.Chosen, submit = true, final = false, turned = { null },
+            write = { writes += box.name; true }, seen = { false }, enter = { enters += box.name })
         // Not untouched: the text may be in a field, and the loop records it as typed.
         assertEquals(FieldSwap.Outcome.Refused(FieldSwap.UNCONFIRMED, untouched = false), unseen)
         assertTrue(enters.isEmpty())
         for (word in listOf("sent", "send", "message", "Repeat", "?")) assertFalse(word, FieldSwap.UNCONFIRMED.contains(word))
         assertTrue(FieldSwap.UNCONFIRMED.contains("nothing was submitted"))
         // A final step, such as a message, keeps the words about sending.
-        val held = FieldSwap.type(box, FieldSwap.Target.Chosen, resolve = { error("not moved") }, submit = true, final = true, turned = { null },
-            write = { true }, seen = { false }, enter = { enters += it.name })
+        val held = FieldSwap.type(FieldSwap.Target.Chosen, submit = true, final = true, turned = { null },
+            write = { true }, seen = { false }, enter = { enters += box.name })
         assertEquals(FieldSwap.Outcome.Refused(Hands.TYPED, untouched = true), held)
         assertTrue(enters.isEmpty())
     }
@@ -189,15 +156,5 @@ class FieldSwapTest {
         assertEquals(FieldSwap.Target.Secret, landed)
         assertEquals(FieldSwap.Outcome.Refused(FieldSwap.SECRET, untouched = true), type(standIn, landed, "hunter2"))
         assertTrue(writes.isEmpty())
-        // The screen's own secret rules apply to the moved field as they do to the chosen one.
-        val before = ScreenView("app.one", "App", listOf(ScreenItem(1, "field", "", "Search", editable = true)))
-        val code = ScreenItem(2, "field", "", "Verification code", editable = true, secret = true)
-        val plain = ScreenItem(2, "field", "", "Search or type", editable = true)
-        assertEquals(FieldSwap.SECRET, FieldSwap.check(before, before.copy(items = listOf(code)), code, null))
-        assertEquals(FieldSwap.SECRET, FieldSwap.check(before, before.copy(items = listOf(plain), secret = true), plain, null))
-        assertNull(FieldSwap.check(before, before.copy(items = listOf(plain)), plain, null))
-        assertEquals(FieldSwap.CHANGED, FieldSwap.check(before, before.copy(app = "app.two", items = listOf(plain)), plain, null))
-        assertEquals(FieldSwap.CHANGED, FieldSwap.check(before, before.copy(items = listOf(plain)), null, null))
-        assertEquals(FieldSwap.CHANGED, FieldSwap.check(before, before.copy(items = listOf(plain.copy(editable = false))), plain.copy(editable = false), null))
     }
 }

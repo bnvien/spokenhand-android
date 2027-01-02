@@ -185,6 +185,8 @@ internal sealed interface Act {
     /** [level]: not a touch but the value to set the slider to, as the planner wrote it. It is a tap in every other way,
      * so whatever holds for a tap on that control holds for this: its review, warning, Stop window and private fields. */
     data class Tap(val ref: Int, val double: Boolean = false, val playbackPause: Boolean? = null, val level: String? = null) : Act {
+        /** Local to this dispatch. A copy or repeat must not inherit the planner's name. */
+        var plannedTarget: DescribedTarget? = null
         override fun toString() = "Tap(ref=$ref, double=$double)"
     }
     /** For a control that is visible in the image but missing from the items. Thousandths of the screen. */

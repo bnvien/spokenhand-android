@@ -26,6 +26,19 @@ class OpenOverEditTest {
         assertEquals(setOf(pkg), ScreenReader.pendingEdits(listOf(window(secret)), fields))
     }
 
+    @Test fun onlyAnIdentifiedSearchCanBeLeftBehind() {
+        val fields = FieldContents()
+        fun pending(n: RawNode) = ScreenReader.pendingEdits(listOf(window(n)), fields)
+        assertEquals(setOf(pkg), pending(edit("draft", hint = "Search notes", id = "")))
+        assertTrue(pending(edit("mưa", hint = "Delete", id = "search_input")).isEmpty())
+        for (web in listOf("", "searchBox")) {
+            val type = if (web.isEmpty()) "SearchAutoComplete" else "EditText"
+            val node = RawNode(type, web = web, text = "mưa", hint = "Tìm", editable = true, bounds = box)
+            assertTrue(pending(node).isEmpty())
+            assertEquals("search", ScreenReader.summarize(listOf(window(node)), 1000, 1000, { it }).first!!.view.items.single().role)
+        }
+    }
+
     @Test fun emptyFieldsSearchesAndAirhandsOwnTextDoNotCount() {
         val fields = FieldContents()
         assertEquals(emptySet<String>(), ScreenReader.pendingEdits(listOf(window(edit(""))), fields))

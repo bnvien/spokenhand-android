@@ -118,23 +118,26 @@ class FasterPlannerLoopTest {
         assertFalse("Unexpected presses $presses", Act.Tap(1) in presses)
     }
 
-    /** The nearest ordinary case: a bar that opens its search field. A field for a code there is not searched in. */
-    @Test fun typingAtASearchBarStillOpensItAndSearches() {
-        val acts = mutableListOf<Act>()
-        val bar = ScreenView("example.shop", "Shop", listOf(item(1, "button", "Search products", 50)))
-        fun typed(field: ScreenItem): List<Act> {
-            acts.clear()
+    @Test fun thePlannerCanNameTheBarAndItsNewFieldInOneAnswer() {
+        for (label in listOf("Tìm tranh", "Search paintings")) {
+            val acts = mutableListOf<Act>()
             val hands = object : Hands {
-                override fun apps() = listOf("Shop")
-                override fun observe() = bar
-                override fun perform(act: Act, view: ScreenView): Done { acts += act; return Done.Changed(bar.copy(items = listOf(field))) }
+                override fun apps() = listOf("Album")
+                override fun observe() = ScreenView("lab.album", "Album", listOf(when (acts.size) {
+                    0 -> item(1, "button", label, 50)
+                    1 -> item(2, "field", "", 50, editable = true, hint = label).copy(id = "search_input")
+                    else -> item(3, "text", "Iris", 50, tappable = false)
+                }))
+                override fun perform(act: Act, view: ScreenView): Done {
+                    acts += act
+                    return Done.Changed(observe())
+                }
             }
-            AgentExecutor(hands, AccessWindow.agent({ time }) { true }).forRun("run", null)
-                .execute("Search for kite", bar, hands.apps(), Decision(Act.Type(1, "kite", submit = true), "Searching"), listOf("Search for kite"))
-            return acts.toList()
+            val planner = Planner(answer(tap(label), type(label, "iris"), finish("Iris", "Iris")))
+            assertEquals(AgentState.FINISH, run(planner, hands, "Find iris paintings").state)
+            assertEquals(1, planner.asked.size)
+            assertEquals(listOf(Act.Tap(1), Act.Type(2, "iris")), acts)
         }
-        assertEquals(listOf(Act.Tap(1), Act.Type(2, "kite", submit = true)), typed(item(2, "field", "", 50, editable = true, hint = "Search products")))
-        assertEquals(listOf<Act>(Act.Tap(1)), typed(item(2, "field", "", 50, editable = true, hint = "Search a gift code")))
     }
 
     @Test fun aTransferOnSendKeepsThePlannersPaymentWarning() {
