@@ -19,7 +19,7 @@ class LogPrivacyTest {
     private val literalTag = Regex("""^\s*"Airhand[A-Za-z]*"\s*,""")
     // Each row is one reviewed set of interpolations, in order. Plain literal lines need no entry.
     private val fields = reviewed(
-        "SessionRecorder" to listOf("steps.size|act.javaClass.simpleName|decision.effect.name|decideMs",
+        "SessionRecorder" to listOf("steps.size|act.javaClass.simpleName|AgentWire.effect(decision)|decideMs",
             "steps.size|terminal|end", "rec.id|status"),
         "OpenAI" to listOf("SystemClock.elapsedRealtime() - start|it", "name|timing|speed?.wire ?: \"none\""),
         // The quick choices: times, a yes or no, a probability, and names from the app's own lists.
