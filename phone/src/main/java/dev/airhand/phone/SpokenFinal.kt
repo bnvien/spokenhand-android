@@ -373,7 +373,7 @@ internal class SpokenFinal(
         ticket.kind = kind
         ticket.modelVoice = runCatching(modelVoice).getOrDefault(false)
         // The local path keeps its 1.6.0 log lines exactly.
-        if (ticket.modelVoice) timing("warning_route voice=model")
+        if (ticket.modelVoice && !agreed) timing("warning_route voice=model")
         window.resume?.announcing(words)
         // Never a reason to fail: without it the present way listens alone.
         ticket.second = try { window.listenToo?.invoke(ticket) } catch (_: Throwable) { null }
