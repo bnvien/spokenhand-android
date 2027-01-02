@@ -7,6 +7,7 @@
  "stop_not": ["đừng", "đừng có", "chớ"],
  "goodbye": ["Tạm biệt|Chào tạm biệt|Tạm biệt và hẹn gặp lại", "Cúp máy|Cúp máy đi", "Kết thúc cuộc gọi"],
  "goodbye_with": ["cảm ơn", "cám ơn", "cảm ơn nhiều", "cám ơn nhiều", "rất nhiều", "được rồi", "xong rồi", "thế thôi", "vậy thôi", "chỉ vậy thôi", "hẹn gặp lại", "ok", "vâng", "dạ", "rồi", "nhé", "nha", "ạ", "bạn", "em", "anh", "chị"],
+ "secrets": ["mật khẩu", "mật mã", "mã PIN", "số PIN", "số thẻ", "mã OTP", "mã xác thực", "mã xác minh", "mã bảo mật", "mã bí mật", "khóa bí mật|khoá bí mật", "khóa API|khoá API", "mã CVV"],
  "announcements": false,
  "phrases": {}
 }

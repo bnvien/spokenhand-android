@@ -49,6 +49,10 @@ internal class Language(val code: String, file: Map<String, Any?>) {
     fun plain(said: String): String = if (isEnglish) said else
         pattern.replace(key(said).replace('。', '.')) { words.getValue(it.value) }.trimStart { !it.isLetterOrDigit() && it !in QUOTES }
 
+    private val secrets = list("secrets").flatMap { it.split('|') }.map(::key)
+    /** Whether [said] names a secret in this language's words, also within a longer one. [MemoryConversation] knows the English ones itself. */
+    fun namesSecret(said: String) = !isEnglish && key(said).let { words -> secrets.any { it in words } }
+
     /** An instruction that is written for English, for this language. */
     fun told(text: String): String = if (isEnglish) text else text.replace("English", english).replace("'Bye for now.'", "'$signOff'")
 

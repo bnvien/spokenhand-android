@@ -7,6 +7,7 @@ Newest first.
 - Setup has a new page, Language. Choose what the assistant speaks and understands: English as before, or Tiếng Việt as the first of more languages. The page shows the words that stop the assistant and the ones that end a call. "Stop", "Cancel" and "Bye" work in every language. SpokenHand's own pages stay in English, and your phone has to be set to English too.
 - In Vietnamese you can talk, ask, search the web, open apps, scroll and have things looked up or filled in. For messages, calls, purchases and everything else that is final, SpokenHand gets everything ready and leaves the last tap to you, because it can't announce such steps in Vietnamese yet.
 - If your phone still needs to download its speech recognition for the language, the page says so and starts Android's own download.
+- When you import memories, those that name a password, a code or a card number stay out in the chosen language too, not only in English.
 
 ## 4.28.2 — January 1, 2027
 

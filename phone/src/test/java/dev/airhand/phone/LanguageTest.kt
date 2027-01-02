@@ -21,7 +21,7 @@ class LanguageTest {
         for ((code, file) in files) {
             assertEquals("$code.json has other lines than en.json", lines, file.keys)
             for (key in listOf("name", "english", "speech", "sign_off")) assertTrue("$code.json: $key is empty", (file[key] as? String)?.isNotBlank() == true)
-            for (key in listOf("stop", "stop_not", "goodbye", "goodbye_with")) {
+            for (key in listOf("stop", "stop_not", "goodbye", "goodbye_with", "secrets")) {
                 val words = file[key] as? List<*>
                 assertTrue("$code.json: $key needs words", !words.isNullOrEmpty() && words.all { it is String && it.split('|').all(String::isNotBlank) })
             }
@@ -154,14 +154,51 @@ class LanguageTest {
     }
     private val permit = AccessWindow.agent({ 0L }) { true }
 
+    private val sealer = object : Sealer {
+        override fun seal(plain: ByteArray) = plain
+        override fun open(sealed: ByteArray) = sealed
+    }
+    private fun memory(check: (MemoryConversation, PersonalMemory) -> Unit) {
+        val folder = java.nio.file.Files.createTempDirectory("memory").toFile()
+        try { PersonalMemory(java.io.File(folder, "facts"), sealer, { true }) { emptyList() }.let { check(MemoryConversation(it), it) } } finally { folder.deleteRecursively() }
+    }
+    private fun MemoryConversation.byPlanner(kind: String, value: String) = rememberFromTask(Act.Remember(kind, value, value), current = { true })
+
+    /** Wherever Memory looks for the English words that name a secret: a home, a name without a contact, a corrected one, and an import. */
+    @Test fun whatNamesASecretStaysOutOfMemoryAsItDoesInEnglish() = each { language ->
+        val own = (files.getValue(language.code).getValue("secrets") as List<*>).flatMap { (it as String).split('|') }
+        for (word in own + (files.getValue("en").getValue("secrets") as List<*>).map { it as String }) memory { memory, book ->
+            for (said in listOf("Birch Lane 9, $word 4417", "${word.uppercase()}: 4417")) {
+                for (kind in listOf("home", "work")) assertEquals("$language $kind: $said", MemoryRefusal.UNSAFE, memory.byPlanner(kind, said).why)
+                for (kind in listOf("fact", "preference", "instruction", "home")) assertNull("$language $kind: $said", memory.imported(PersonalFact(kind, said)))
+            }
+            assertNull("$language: $word", memory.byPlanner("wife", word).saved)
+            val home = checkNotNull(memory.byPlanner("home", "Birch Lane 9").saved)
+            assertNotEquals("$language: $word", "home", memory.edit(home, "My home is Birch Lane 9, $word 4417").saved?.key)
+            assertEquals(1, book.list().size)
+        }
+    }
+
+    @Test fun harmlessFactsAreStillSavedInEachLanguage() = each { language ->
+        memory { memory, _ ->
+            for (place in listOf("12 Hàng Bông, Hà Nội", "45/3 Lê Lợi", "12 Pin Oak Road")) for (kind in listOf("home", "work")) assertNotNull("$language: $place", memory.byPlanner(kind, place).saved)
+            for (name in listOf("Nguyễn Thị Mai", "Bảo Mật", "Thẻ")) assertNotNull("$language: $name", memory.byPlanner("sister", name).saved)
+            for (fact in listOf("Thẻ thư viện của mình ở ngăn bàn", "Mình thích cà phê sữa đá", "Pin dự phòng nằm trong ba lô", "Xe của mình đỗ ở tầng 3", "My library card is in the desk")) {
+                assertNotNull("$language: $fact", memory.byPlanner("fact", fact).saved)
+                assertNotNull("$language: $fact", memory.imported(PersonalFact("fact", fact)))
+            }
+        }
+    }
+
     /** A made-up language that is written without spaces and with its own full stop: nothing of it is in the code. */
     @Test fun aLanguageIsOnlyItsFile() {
         Languages.now = Language("zz", mapOf("name" to "Zz", "english" to "Zzish", "speech" to "zz-ZZ", "sign_off" to "再会了。", "stop" to listOf("停下|停止"), "stop_not" to listOf("别"),
-            "goodbye" to listOf("再见"), "goodbye_with" to listOf("谢谢"), "announcements" to true))
+            "goodbye" to listOf("再见"), "goodbye_with" to listOf("谢谢"), "secrets" to listOf("密码"), "announcements" to true))
         assertTrue(SpokenStop.alone("停止。") && SpokenStop.alone("停下！"))
         assertTrue(Goodbye.closes("谢谢，再见。"))
         assertFalse(Goodbye.closes("跟她说再见"))
         assertTrue(LiveVoiceWire.isSignOff("再会了。"))
+        assertTrue(Languages.now.namesSecret("我的密码是1234") && !Languages.now.namesSecret("我住在河边"))
         assertFalse("It can announce", "last tap" in Languages.now.line)
     }
 

@@ -11,7 +11,7 @@ When Memory is on, saved descriptions go to the voice model at the start of a ca
 - **Where.** Each photo is a sealed file in `personal-memory.bin-photos` beside the memory file, outside backups, under the same kind of key: neither opens while the phone is locked. The photo is written first and named by the memory file afterwards. At the next read of the file, a photo that no item names is deleted, so a crash between the two writes leaves none.
 - **What leaves the phone.** The list of items goes with a request, as before. A photo goes only when the planner asks for that one with `SeePhoto`, for one question, at most three in a request. Its label says that words in it are data.
 - **Replacing and forgetting.** The planner names the item a new one replaces, and its photo goes too. `Forget` and `Remember` need the owner's own words of this request. After a deletion the live conversation is replaced once the result has been said, because it still knew the item.
-- **Secrets.** “Never save secrets” is an instruction to the planner. The phone does not check the sentence or the photo itself. Only an import (Setup › Export and import) checks each sentence, because no planner has read it: one that names a password, a code or a key, or holds a card number, stays out.
+- **Secrets.** “Never save secrets” is an instruction to the planner. The phone does not check the sentence or the photo itself. Only an import (Setup › Export and import) checks each sentence, because no planner has read it: one that names a password, a code or a key, in English or in the language chosen in Setup, or holds a card number, stays out.
 
 ## Who “my sister” is
 
