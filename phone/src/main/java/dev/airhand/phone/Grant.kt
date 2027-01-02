@@ -18,7 +18,6 @@ internal enum class Grant(val title: String, val icon: Int, val use: String = ""
     NOTIFICATIONS("Notifications", R.drawable.setup_voice, "Optional · Tells you when an answer in the chat is ready"),
     BRIGHTNESS("Brightness", R.drawable.setup_screen, "Optional · Lets $APP_NAME change the screen brightness"),
     MEDIA("Media controls", R.drawable.setup_voice, "Optional · Play and pause when controls are hidden"),
-    ASSISTANT("Default assistant", R.drawable.setup_power, "Use $APP_NAME with the power button"),
     READ_NOTIFICATIONS("Read notifications", R.drawable.setup_voice),
     SCREEN("Screen sharing", R.drawable.setup_screen, needed = true)
 }

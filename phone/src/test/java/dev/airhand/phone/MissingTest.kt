@@ -45,7 +45,7 @@ class MissingTest {
     @Test fun onlyWhatIsNeededCounts() {
         assertEquals(listOf(Grant.CONTROLS, Grant.MICROPHONE, Grant.SCREEN), Grant.entries.filter { it.needed })
         val optional = Grant.entries.filterNot { it.needed }.toSet()
-        assertEquals(8, optional.size)
+        assertEquals(7, optional.size)
         assertEquals("an optional permission has no line and no number", Missing(emptyList(), emptyList()), missing(saved = both.toSet(), off = optional))
         // A key that no chosen model needs is not missing either.
         assertEquals(0, missing(slots = listOf(KeySlot.OPENAI), saved = setOf(KeySlot.OPENAI)).count)
