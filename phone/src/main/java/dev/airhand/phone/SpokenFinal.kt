@@ -553,7 +553,7 @@ internal class SpokenFinal(
         const val FAILED = "I stopped because I couldn’t play the announcement. Check mute, audio output and speech settings."
 
         /** In a language without announcements. */
-        const val LAST_TAP = "It is ready. The last tap is yours: $APP_NAME can’t announce final actions in this language yet."
+        const val LAST_TAP = "Everything is ready. Please make the last tap yourself."
 
         /** The task's answer to a Stop that came after the announced action was dispatched: never "Cancelled". */
         fun tooLate(kind: AgentGate.Kind, done: Boolean): String = when (kind) {
