@@ -73,9 +73,10 @@ internal class LiveScreen(private val ownPackage: String, private val privateInp
     private fun privacyMarker(n: AccessibilityNodeInfo, depth: Int): RawNode {
         if (depth > 45 || ++checked > most || android.os.SystemClock.uptimeMillis() > budgetEnd)
             return RawNode("window", unread = true)
-        if (secret(n)) return RawNode("window", secret = true)
+        if (ownSecret(n)) return RawNode("window", secret = true)
         for (i in 0 until n.childCount) {
             val child = child(n, i) ?: return RawNode("window", unread = true)
+            if (floating(n) && privateLabel(child)) return RawNode("window", secret = true)
             val marker = privacyMarker(child, depth + 1)
             if (marker.mayHoldSecret) return marker
         }
@@ -170,8 +171,13 @@ internal class LiveScreen(private val ownPackage: String, private val privateInp
             return across || down
         }
 
+        private fun floating(n: AccessibilityNodeInfo) = n.isEditable && n.hintText.isNullOrEmpty() && n.contentDescription.isNullOrEmpty()
+        private fun privateLabel(n: AccessibilityNodeInfo) = n.isVisibleToUser && !n.isEditable && !n.isClickable && !ownSecret(n) &&
+            PrivateScreens.named(n.text?.toString(), n.contentDescription?.toString())
+        fun secret(n: AccessibilityNodeInfo) = ownSecret(n) || floating(n) && (0 until n.childCount).any { n.getChild(it)?.let(::privateLabel) == true }
+
         /** Decided from the field alone: its password flag, input type, own hint, ID and description. Never from nearby text. */
-        fun secret(n: AccessibilityNodeInfo): Boolean {
+        private fun ownSecret(n: AccessibilityNodeInfo): Boolean {
             if (n.isPassword || passwordType(n.inputType)) return true
             // A field that is switched off or shows its value can stop saying that it is one. Its class still does.
             if (!n.isEditable && !RawNode.fieldRole.containsMatchIn(n.className?.toString()?.substringAfterLast('.').orEmpty())) return false
@@ -232,7 +238,7 @@ internal class LiveScreen(private val ownPackage: String, private val privateInp
     private fun copy(n: AccessibilityNodeInfo, depth: Int): RawNode {
         count++
         val r = Rect().also(n::getBoundsInScreen)
-        val secret = secret(n) || privateInput && n.isFocused && n.isEditable
+        var secret = ownSecret(n) || privateInput && n.isFocused && n.isEditable
         // Nothing under a secret field is copied. It could repeat the value.
         val stop = depth > (if (long) 90 else 45) || count > most
         // A time limit, depth limit or missing child leaves an unread subtree.
@@ -243,7 +249,8 @@ internal class LiveScreen(private val ownPackage: String, private val privateInp
                 child(n, i)?.let(::add)
             }
         }
-        val children = found.map { copy(it, depth + 1) }
+        if (!secret && floating(n) && found.any(::privateLabel)) secret = true
+        val children = if (secret) emptyList() else found.map { copy(it, depth + 1) }
         val unread = !secret && found.size != n.childCount
         // A node around a secret field can repeat its value, so its own words are dropped here too.
         val silent = secret || unread || children.any { it.silent }
