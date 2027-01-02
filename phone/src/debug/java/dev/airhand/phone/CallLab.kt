@@ -236,7 +236,7 @@ internal class LabLine(private val phone: PhoneApp) : LiveVoiceTransport {
     /** A goodbye as Live answers it: with exactly its fixed words. */
     fun goodbye(words: String, took: Int) {
         owner(words, handOff = false, took = took)
-        main.postDelayed({ speak("Bye for now.") }, 900)
+        main.postDelayed({ speak(Languages.now.signOff) }, 900)
     }
 
     private companion object { const val EVERY_MS = 5_000L }

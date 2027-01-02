@@ -3747,6 +3747,24 @@ def goodbye_scenes(only=None):
     scene("the floating icon in a long task", switch("planner #2", "errand that works"), True, lambda text: "planner #4" not in text)
     scene("the floating icon over a warning", switch("spoken_final announcement_audio", "send Ari that I am running late"), True, lambda _: sent() == 0)
 
+    # The same call in every other language there is a file for, with the first of its own words.
+    for path in sorted((ROOT / "phone/src/main/resources/languages").glob("*.json")):
+        code, own = path.stem, json.loads(path.read_text(encoding="utf-8"))
+        if code == "en":
+            continue
+        halt, leave, last = (own[key][0].split("|")[0] for key in ("stop", "goodbye", "goodbye_with"))
+        lab("language", code)
+        ask = f"ay exactly '{own['sign_off']}'"
+        scene(f"language {code}: a goodbye behind a request", lambda: shell(send("say", "open the clock") + "; sleep 2; " + send("bye", f"{leave}.")), True, answered)
+        scene(f"language {code}: thanks and goodbye in a long task", errand("works", f"{last}, {leave}."), True, whole, [ask], ["three stops"])
+        for word in (halt, "Stop"):
+            scene(f"language {code}: {word} ends the work and not the call", lambda: (shell(send("say", "errand that works")), upon("planner #2", .3, send("word", f"{word}.|500"))), False, lambda text: "planner #4" not in text)
+        scene(f"language {code}: the voice's goodbye behind a stop ends nothing", lambda: shell(send("bye", f"{halt}.")), False, lambda text: "goodbye refused by=reply reason=stop" in text)
+        if not own["announcements"]:
+            scene(f"language {code}: a message is written and not sent", lambda: shell(send("say", "send Ari that I am running late")), False,
+                  lambda text: sent() == 0 and "Type -> Changed" in text and "outcome=last_tap" in text and "announcement_start" not in text, ["make the last tap yourself"])
+        lab("language", "en")
+
 
 def in_step_scenes():
     """What the planner hears of the talk and what the voice silently knows of the phone, each once, and nothing private."""
