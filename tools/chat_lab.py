@@ -4005,7 +4005,7 @@ def goodbye_scenes(only=None):
                   ["Shall I send this to the group Chess club: “I will”?"])
             shell(send("notices", "off") + f"; cmd notification disallow_listener {reader}")
             message("a no sends nothing", answers(send("say", "no")), False, 0, lambda text: "final_answer=NO" in text, question + ["haven’t done it"])
-            message("a change is asked about again, and then a yes", answers(send("say", "yes but fifteen minutes"), "sleep 7", send("say", "yes")), False, 1,
+            message("a change is asked about again, and then a yes", lambda: (answers(send("say", "yes but fifteen minutes"))(), upon("Fifteen minutes late", 3.5, send("say", "yes"))), False, 1,
                     told=question + ["Shall I send this to Ari Lane: “Fifteen minutes late”?", "is sent"])
             message("a question back sends nothing", answers(send("say", "what will you ask me")), False, 0)
             for word in (halt, "Stop"):
