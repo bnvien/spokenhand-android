@@ -122,7 +122,7 @@ class AgentLoopTest {
             override fun decide(active: List<String>, incoming: List<String>, move: String?, permit: AccessWindow) = LiveFollowUp.Intent.REPEAT.also { told += move }
         }
         val brain = object : Brain by Script() {
-            override fun next(goal: String, view: ScreenView, history: List<Turn>, apps: List<String>, permit: AccessWindow, run: String): Decision { Thread.sleep(400); return Decision(Act.GiveUp("The planner was needed"), "Done") }
+            override fun next(goal: String, view: ScreenView, history: List<Turn>, apps: List<String>, permit: AccessWindow, run: String): Decision { Thread.sleep(2_000); return Decision(Act.GiveUp("The planner was needed"), "Done") }
         }
         val loop = AgentLoop(brain, hands, permit, actions = session, liveRouter = router)
         val result = loop.start("A bit more", "two")

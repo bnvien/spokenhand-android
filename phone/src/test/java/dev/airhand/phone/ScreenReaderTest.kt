@@ -34,6 +34,15 @@ class ScreenReaderTest {
         assertTrue(longPress.held)
     }
 
+    /** A page or a card that can be pressed as a whole, without a name or an id, tells the planner nothing. What stands in it stays. */
+    @Test fun aNamelessCardAroundOthersIsNotListed() {
+        val all = listOf(0, 0, 1000, 1000)
+        fun read(id: String) = checkNotNull(ScreenReader.summarize(listOf(RawWindow("app", "test.lab", "Map", RawNode("View", id = id, clickable = true, bounds = all,
+            children = listOf(RawNode("ImageButton", clickable = true, bounds = listOf(800, 800, 950, 900)))), true, all)), 1000, 1000, { it }).first).view.items.map { it.role }
+        assertEquals(listOf("button"), read(""))
+        assertEquals(listOf("row", "button"), read("card"))
+    }
+
     /** An icon that took the place of a nameless button during its announcement is another button. */
     @Test fun aFinalTapOnANamelessButtonStaysWithItsId() {
         val all = listOf(0, 0, 1000, 1000)

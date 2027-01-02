@@ -555,8 +555,8 @@ internal object ScreenReader {
                         .takeIf { popup || parts.size > 1 || it.text != text || it.hint.isNotEmpty() || it.id.length > 60 }
                 else -> null
             }
-            // Keep every actionable control, including icons with no accessible name.
-            out += ScreenItem(
+            // Every control is kept, an icon without a name too. Only a card or a page around others that has neither a name nor an id says nothing.
+            if (role != "row" || text.isNotEmpty() || localHint.isNotEmpty() || n.id.isNotEmpty() || checkable != null) out += ScreenItem(
                 ref = 0, role = role, rowInfo = row, text = if (n.editable) value else text, hint = hint,
                 value = if (n.silent) "" else n.value, settable = n.settable,
                 descriptionLabel = !n.editable && n.desc.isNotEmpty() && n.desc == text,

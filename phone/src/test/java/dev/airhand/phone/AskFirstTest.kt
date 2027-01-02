@@ -163,7 +163,7 @@ class AskFirstTest {
 
     /** Before anything is done, so that the voice says nothing of its own behind a plain yes or no. */
     @Test fun theVoiceLearnsAtOnceWhetherItWasAPlainAnswer() {
-        for ((answer, plain) in listOf(YES to true, NO to true, ELSE to false, null to false)) {
+        for ((answer, plain) in listOf(YES to true, NO to true, ELSE to false, null to true)) {
             plan.clear(); told.clear()
             plan += send
             val loop = AgentLoop(brain, phone, AccessWindow.agent({ time }) { true }, approval, onSay = { told += it }, readAnswer = { _, _, _ -> answer })

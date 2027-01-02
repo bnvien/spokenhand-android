@@ -38,7 +38,7 @@ class ReflexesTest {
         assertEquals(Act.Tap(14), step("clock-alarms", "Tap Timers"))
         assertEquals(Act.OpenApp("Maps"), step("home-wide", "Open Maps"))
         assertEquals(Act.Tap(8), step("home-cover", "Tap Photos"))
-        assertEquals(Act.Tap(17), step("maps-home", "Show Directory"))
+        assertEquals(Act.Tap(15), step("maps-home", "Show Directory"))
         assertEquals(Act.Tap(2), step("messages-inbox", "Tap Search messages"))
         assertEquals(Act.Tap(1), step("settings-main", "Tap Search Settings"))
         assertNull(step("clock-new-alarm", "Back")) // Time picker dialog.

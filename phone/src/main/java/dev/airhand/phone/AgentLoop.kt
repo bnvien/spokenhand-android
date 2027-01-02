@@ -688,7 +688,7 @@ internal class AgentLoop(
             val asked = request
             val found = heard(held, said)
             onEvent("final_answer=${found ?: "unsure"} turns=${said.size}")
-            onSay(TaskStep.Answered(found == FinalAnswer.Said.YES || found == FinalAnswer.Said.NO))
+            onSay(TaskStep.Answered(found != FinalAnswer.Said.ELSE))
             if (permit.active() && request === asked) {
                 if (found == FinalAnswer.Said.NO) return notDone()
                 // What is surely something else is no yes, whatever the planner makes of it.
