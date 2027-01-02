@@ -2,7 +2,7 @@
 
 Newest first.
 
-## Unreleased
+## 4.30.0 — January 1, 2027
 
 - SpokenHand can tap a button while it is still planning the rest of your request. If several buttons on a new page match the same name, it takes another look before choosing.
 - Holding the power button starts a call, from any app while the phone is unlocked. Setup › Calls now has a card for it, "Power button": tap "Set up" and choose SpokenHand as your assistant. The card shows when that is done, and a tap there lets you change it. The row "Default assistant" in Permissions is gone, because the card does the same.
