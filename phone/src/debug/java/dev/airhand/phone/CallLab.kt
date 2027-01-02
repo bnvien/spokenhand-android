@@ -339,6 +339,14 @@ internal class LabBrain(private val asked: String) : Brain {
                     else -> step(Act.Finish("The errand took three stops.", ""), "Answering")
                 }
             }
+            // A mail that one row's swipe puts away: "archive" names the row, "sweep" gives the finger's way over it.
+            "archive", "sweep" -> {
+                val row = view.items.find { it.text.startsWith("Jo Diaz") }
+                if (view.items.none { it.text == "Inbox" }) step(Act.GiveUp("The inbox is not open any more."), "Answering")
+                else if (row == null) step(Act.Finish("The mail is archived.", "", announce = "was told at once" !in history.lastOrNull()?.result.orEmpty()), "Answering")
+                else Decision(if (asked.startsWith("archive")) Act.Scroll(row.ref, Direction.RIGHT) else (row.area[1] + row.area[3]).let { Act.Swipe(DropSpot(850, it / 2), DropSpot(100, it / 2)) },
+                    "Archiving the mail from Jo Diaz", Effect.COMMIT)
+            }
             // A reply through a notification, for a group that the shell has posted.
             "reply" -> if (history.lastOrNull()?.decision?.act is Act.ReplyNotice) step(Act.Finish(history.last().result.take(120), ""), "Answering")
                 else Decision(Act.ReplyNotice("", "Chess club", "", "I will"), "Replying", Effect.COMMIT)

@@ -250,8 +250,7 @@ internal class AgentExecutor(
         val speech = hands.spokenFinal
         val result = announced(action, spoken, owner, sameRequest, announcement, {
                 val who = if (action.announced) AnnouncedAction.recipient(action, view, step) { hands.contactName(it) } else step.recipient
-                // Without one button to find again, such as for a spot in a picture, the last tap stays the owner's.
-                HeldStep.of(step, action, view, who, spoken).takeIf { AnnouncedAction.control(view, step.act) != null && it.on(view, apps) != null }
+                HeldStep.of(step, action, view, who, spoken).takeIf { it.lasting && it.on(view, apps) != null }
             },
             perform = { allowed -> hands.performFinal(step.act, view, announcement, allowed) },
             status = { done -> (done as? Done.Changed)?.view?.takeIf { it.app == view.app }?.let {

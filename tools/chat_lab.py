@@ -3931,7 +3931,7 @@ def goodbye_scenes(only=None):
     # Nothing that belongs to an announcement is spoken, loaded or listens where the owner is asked first.
     LISTENS = ("announcement_start", "small_ear", "recognizer_", "warning_capability", "warning_route")
     loaded = lambda: "libonnxruntime" in shell(f"run-as {APP} cat /proc/$(pidof {APP})/maps")
-    if not only:
+    if not only or re.search(only, "the small model for Stop"):
         kill()
         service()
         for way, there in (("en", False), ("en announced", True)):
@@ -4030,6 +4030,19 @@ def goodbye_scenes(only=None):
             scene(f"language {code}: a reply to a group asks with the group's name, and a yes sends it", club, False, lambda text: heard(text) and replies().strip().endswith("I will") and "announcement_start" not in text,
                   ["Shall I send this to the group Chess club: “I will”?"])
             shell(send("notices", "off") + f"; cmd notification disallow_listener {reader}")
+            # No button to find again: the page has to be the one they were asked on.
+            archived = lambda: adb("logcat", "-d", "-v", "raw", "-s", "LabSwipe").count("archived Jo Diaz")
+            def mail(way, *then):
+                def run():
+                    shell(f"am start -W -S -n {lab_app}/.SwipeActivity --es scene mail")
+                    wait(lambda: "SwipeActivity" in focus() and "Splash Screen" not in shell("dumpsys window windows"))
+                    shell(send("say", way + " the mail from Jo Diaz"))
+                    upon("spoken_final outcome=asked", 3.5, *then)
+                return run
+            away = ["Archiving the mail from Jo Diaz. Shall I do it?"]
+            for way in ("archive", "sweep"):
+                scene(f"language {code}: a final swipe ({way}) is asked about, and a yes makes it", mail(way, send("say", "yes")), False, lambda text: heard(text) and archived() == 1 and not any(w in text for w in LISTENS), away + sent_once)
+            scene(f"language {code}: a final swipe on another page than they were asked on is not made", mail("archive", f"am start -W -S -n {lab_app}/.SwipeActivity --es scene photos", "sleep 2", send("say", "yes")), False, lambda text: archived() == 0, away)
             message("a no sends nothing", answers(send("say", "no")), False, 0, lambda text: "final_answer=NO" in text, question + ["haven’t done it"], sent_once)
             message("a change is asked about again, and then a yes", lambda: (answers(send("say", "yes but fifteen minutes"))(), upon("Fifteen minutes late", 3.5, send("say", "yes"))), False, 1,
                     at_once, question + ["Shall I send this to Ari Lane: “Fifteen minutes late”?", *sent_once], twice)

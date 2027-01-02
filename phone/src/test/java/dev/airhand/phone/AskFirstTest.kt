@@ -593,7 +593,7 @@ class AskFirstTest {
             ScreenItem(3, "text", "Bin", area = listOf(0, 910, 1000, 990))), window = "w").pictured()
         val fewer = mail.copy(items = mail.items.map { if (it.ref == 2) it.copy(text = "Ada Reed · Lunch") else it })
         val swipe = Decision(Act.Swipe(DropSpot(800, 350), DropSpot(100, 350)), "Deleting the mail from Jo Diaz", Effect.COMMIT)
-        for (step in listOf(swipe, swipe.copy(act = Act.DragDrop(2, 3)))) for (decides in listOf(YES, null, NO)) for (later in listOf(mail, fewer)) {
+        for (step in listOf(swipe, swipe.copy(act = Act.DragDrop(2, 3)), swipe.copy(act = Act.Scroll(2, Direction.RIGHT)))) for (decides in listOf(YES, null, NO)) for (later in listOf(mail, fewer)) {
             val case = "${step.act} $decides ${later === mail}"
             plan.clear(); did.clear(); told.clear()
             screen = mail
