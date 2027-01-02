@@ -10,8 +10,9 @@ internal class HeldStep(val step: Decision, private val action: ActionFacts, vie
     private val app = view.app
     private val window = view.window
     private val control = AnnouncedAction.control(view, step.act)
-    /** A swipe, also of one row, or a drag has no button that could be found again, so the whole page has to be the one they were asked on. */
-    private val page = view.takeIf { step.act is Act.Swipe || step.act is Act.DragDrop || step.act is Act.Scroll }
+    /** A swipe, also of one row, a drag or a spot inside a control has no button that could be found again, so the whole page has to be the one
+     * they were asked on. */
+    private val page = view.takeIf { step.act is Act.Swipe || step.act is Act.DragDrop || step.act is Act.Scroll || step.act is Act.TapAt && control != null }
     /** Whether the step can be found again on a later look. Not a spot in a picture: there the last tap stays the owner's. */
     val lasting get() = control != null || page != null
     private val mark = control?.let { AnnouncedAction.mark(view, it) }

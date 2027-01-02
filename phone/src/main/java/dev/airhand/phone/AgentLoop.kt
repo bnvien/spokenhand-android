@@ -1277,7 +1277,7 @@ internal class AgentLoop(
                 agreed = yes.held.on(view, apps)
                 if (agreed == null) {
                     answered = null
-                    history += Turn(yes.held.step, "The owner said yes, but the page is no longer the one they were asked about. Nothing was done. Look how it stands now.")
+                    history += Turn(yes.held.step, "The owner said yes, but the page is no longer the one they were asked about. Nothing was done. Look how it stands now. If the page keeps changing, use a button instead of a spot or a swipe.")
                     view = look() ?: return unavailable()
                     continue
                 }
