@@ -346,8 +346,8 @@ class LiveSessionTest {
             pace = null, uptime = { 10_000L })
         val asked = mutableListOf<VoiceOutcome>()
         live.ownerTask("tool description", "Call my grandmother", {}) { asked += it }
-        live.question("How is she saved?", checkNotNull(approval.voiceExchange), listOf("Abuela"))
-        assertEquals("The voice has to know what must be heard", listOf("Abuela"), asked.single().asked)
+        live.question("How is she saved?", checkNotNull(approval.voiceExchange), "Abuela")
+        assertEquals("The voice has to know whose name it is", "Abuela", asked.single().asked)
         live.ownerTask("tool with history", "Abuela", {}) {}
         val extended = checkNotNull(approval.voiceExchange).owner("Search for it too")
         live.question("Which line?", extended)

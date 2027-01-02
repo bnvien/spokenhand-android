@@ -44,6 +44,9 @@ internal class AnnouncedAction(val kind: AgentGate.Kind? = null) {
             return AgentGate.announcementTarget(local, view.copy(items = listOf(item)), "", contact)
         }
 
+        /** The entry [item] stands in, by its name. */
+        fun rowName(view: ScreenView, item: ScreenItem) = row(view, item)?.primary()
+
         private fun ScreenItem.primary() = text.substringBefore(" · ").trim()
 
         // The owner or the request stopped it: nothing was tapped and the tap is not tried again.
@@ -241,10 +244,11 @@ internal class AgentExecutor(
         // Every other final action is announced in the planner's own words for its commit step.
         val spoken = SpokenFinal.words(action, view, step) { hands.contactName(it) } ?: FinalWarning.words(step, fallback = action.warning())
         val speech = hands.spokenFinal
-        // There is no button to find again, such as for a spot in a picture.
-        if (!Languages.now.announces && AnnouncedAction.control(view, step.act) == null) return beforeSpeech(SpokenFinal.LAST_TAP, "last_tap")
-        val who = if (action.announced) AnnouncedAction.recipient(action, view, step) { hands.contactName(it) } else step.recipient
-        val result = announced(action, spoken, owner, sameRequest, announcement, { HeldStep.of(step, action, view, who, spoken) },
+        val result = announced(action, spoken, owner, sameRequest, announcement, {
+                val who = if (action.announced) AnnouncedAction.recipient(action, view, step) { hands.contactName(it) } else step.recipient
+                // Without one button to find again, such as for a spot in a picture, the last tap stays the owner's.
+                HeldStep.of(step, action, view, who, spoken).takeIf { AnnouncedAction.control(view, step.act) != null && it.on(view, apps) != null }
+            },
             perform = { allowed -> hands.performFinal(step.act, view, announcement, allowed) },
             status = { done -> (done as? Done.Changed)?.view?.takeIf { it.app == view.app }?.let {
                 AgentGate.observedStatus(it, action, actions.priorNotices(view.app))
@@ -383,7 +387,7 @@ internal class AgentExecutor(
             // Android refused to start it: nothing went out, so the planner may still do it on screen.
             phoneRefused = true
             done
-        }, ownerWords, current) { asked(step, facts, view, warning) }
+        }, ownerWords, current) { HeldStep.of(step, facts, view, facts.recipientOrItem.joinToString(", ").ifEmpty { facts.control }, warning) }
     }
 
     /**
@@ -403,16 +407,13 @@ internal class AgentExecutor(
             is Notices.Target.Several -> return refuse(Notices.which(target.choices), "notice_several")
             is Notices.Target.None -> return refuse(target.reason, "notice_none")
         }
-        val done = commitDirect(reply.final, ownerWords, current) { asked(Decision(act, "Replying", Effect.COMMIT), reply.final.facts, view, reply.final.warning) }
+        val done = commitDirect(reply.final, ownerWords, current) { HeldStep.of(Decision(act, "Replying", Effect.COMMIT), reply.final.facts, view, reply.notice.audience, reply.final.warning) }
         if (asks != null) return done
         val said = reply.sentence(done)
         // The screen is untouched either way; what happened is the reply's own sentence.
         return if (done is Done.Refused) Done.Refused(said, untouched = done.untouched, interruptedFinal = done.interruptedFinal)
             else Done.Unchanged(view, said)
     }
-
-    private fun asked(step: Decision, facts: ActionFacts, view: ScreenView, spoken: String) =
-        HeldStep.of(step, facts, view, facts.recipientOrItem.joinToString(", ").ifEmpty { facts.control }, spoken)
 
     /**
      * What a final direct request is about. A call names the person the phone finds for its number in Contacts,

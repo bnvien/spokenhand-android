@@ -645,7 +645,7 @@ internal class AgentLoop(
         askedAt = permit.elapsedMs
         question = held.step.copy(act = Act.Ask(held.question), effect = Effect.NONE)
         permit.waitForOwner()
-        return AgentResult(AgentState.ASK, held.question, decisions, run, FeedbackKind.AGENT_ASK, permit.elapsedMs, asked = held.names)
+        return AgentResult(AgentState.ASK, held.question, decisions, run, FeedbackKind.AGENT_ASK, permit.elapsedMs, asked = held.name)
     }
 
     private fun notDone() = end(AgentState.COMMIT, NOT_DONE, FeedbackKind.AGENT_HANDOVER)
@@ -1276,7 +1276,7 @@ internal class AgentLoop(
                 if (!permit.active()) return stopped()
             }
             /** Whose yes the next step has. */
-            var yes = answered?.takeIf { it.yes && it.request === active }
+            val yes = answered?.takeIf { it.yes && it.request === active }
             var agreed: Decision? = null
             if (yes != null) {
                 view = look(quick = true) ?: return unavailable()
@@ -1478,7 +1478,10 @@ internal class AgentLoop(
                 if (quickStep != null) { dropped(); visits[key] = seen - 1; continue }
                 // It has answered, so the request is the planner's from here on.
                 moveTried = active
-                yes = answered?.takeIf { it.request === active && it.held.stillAt(view) }
+                // Its yes is that very step and nothing else. Then the phone does the one it holds, as after any yes.
+                val open = answered?.held?.takeIf { request === active && batch != null && preview.sent == null && it.named(batch, view, apps) }
+                answered = open?.let { Answered(it, active, yes = true) }
+                if (open != null) continue
                 // Closed by neither new words nor their sorting: somebody stopped it.
                 if (!call.active() && request === preview.active && sorting == null) return stopped()
                 val sent = preview.sent

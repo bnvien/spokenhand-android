@@ -739,7 +739,7 @@ class PhoneService : AccessibilityService() {
             },
             onDropped = { ms -> recording?.questionDropped(ms) },
             liveRouter = if (testBrain != null) testRouter else LiveFollowUp.create(phone.model),
-            readAnswer = if (testBrain != null) testAnswer else if (context.privateRequest || !phone.providerReady(phone.quickModel.slot)) null else phone.quickModel.let { model ->
+            readAnswer = if (testBrain != null) testAnswer else if (Languages.now.announces || context.privateRequest || !phone.providerReady(phone.quickModel.slot)) null else phone.quickModel.let { model ->
                 { held, answer, window -> FinalAnswer.read(phone.model.choose(FinalAnswer.body(held, answer, model), window), model) } },
             web = context.web(phone::findPictures),
             thread = context::text, onAct = { thread?.step(it) }, work = now ?: thread,

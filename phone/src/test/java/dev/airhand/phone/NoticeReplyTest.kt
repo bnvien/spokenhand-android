@@ -80,6 +80,24 @@ class NoticeReplyTest {
         assertEquals("Sent. The app shows your reply.", sentence)
     }
 
+    /** Where the phone asks first. A group is named as what it is, never by who wrote in it last. */
+    @Test fun aReplyToAGroupAsksWithTheGroup() {
+        Languages.now = Languages.all.first { !it.announces }
+        try {
+            val club = chat(who = "Nell Ford").copy(title = "Chess club",
+                messages = listOf(Notices.Line("Juno Hale", "Who brings the clock?", 800), Notices.Line("Nell Ford", "Not me", 900)))
+            for ((raw, whom) in listOf(club to "the group Chess club", chat(who = "Nell Ford") to "Nell Ford")) {
+                val source = Source(mutableListOf(raw))
+                val hands = object : Hands by Phone() { override fun notices() = NoticeDesk(source) }
+                val executor = AgentExecutor(hands, permit).forRun("run", LiveApproval().apply { voiceExchange = ReviewExchange() })
+                val id = NoticeDesk(source).let { (it.target(who = "Nell") as Notices.Target.One).notice.id }
+                executor.execute("Reply", hands.observe()!!, hands.apps(), Decision(Act.ReplyNotice(id, "", "", "I will"), "Replying", Effect.COMMIT), listOf("Reply that I will"))
+                assertEquals("Shall I send this to $whom: “I will”?", executor.asks?.question)
+                assertTrue(source.sent.isEmpty())
+            }
+        } finally { Languages.now = Languages.english }
+    }
+
     @Test fun aLongReplyIsAnnouncedByItsRecipientOnlyLikeAnyMessage() {
         val phone = Phone()
         val text = "I'm on my way now but the traffic is heavy so it might take another twenty minutes"

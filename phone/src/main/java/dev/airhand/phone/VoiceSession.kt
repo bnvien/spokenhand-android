@@ -659,7 +659,7 @@ internal class VoiceSession(
         host.stopTask()
     }
 
-    fun question(text: String, exchange: ReviewExchange, asked: List<String>? = null) {
+    fun question(text: String, exchange: ReviewExchange, asked: String? = null) {
         pendingExchange = exchange.ask(text)
         question(text, asked)
     }
@@ -683,7 +683,7 @@ internal class VoiceSession(
 
     override fun question(text: String) = question(text, null)
 
-    private fun question(text: String, asked: List<String>?) {
+    private fun question(text: String, asked: String?) {
         if (closed || done == null) return
         asking = true
         askedRun = activeRun
@@ -715,7 +715,7 @@ internal class VoiceSession(
 
     private fun finish(text: String, quiet: Boolean = false, stoppedLocally: Boolean = false,
                        kind: VoiceOutcome.Kind = VoiceOutcome.Kind.UNCERTAIN,
-                       detail: AnswerCard? = null, endCall: Boolean = false, asked: List<String>? = null) {
+                       detail: AnswerCard? = null, endCall: Boolean = false, asked: String? = null) {
         val callback = done ?: return
         done = null
         activeRun = null
@@ -788,8 +788,8 @@ internal data class VoiceOutcome(val text: String, val quiet: Boolean = false, v
                                  val detail: AnswerCard? = null,
                                  /** The owner asked for the call to end once this is said. */
                                  val endCall: Boolean = false,
-                                 /** A question about a final step: what has to be heard in it ([AskedAloud]). */
-                                 val asked: List<String>? = null) {
+                                 /** A question about a final step: whose name is listened for in it ([AskedAloud]). */
+                                 val asked: String? = null) {
     enum class Kind { SUCCESS, QUESTION, FAILURE, UNCERTAIN }
     val instruction get() = when (kind) {
         Kind.QUESTION -> "Ask the owner the phone task's question with its choices. Wait for an answer."

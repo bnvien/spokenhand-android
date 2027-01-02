@@ -107,17 +107,16 @@ internal class LiveVoiceAgent(
     // ---- An open planner question. Live can hand off again with no owner words while it waits: it can
     // do so right after speaking the question. Such a hand-off must not be answered with
     // "repeat the request", and a late caption must still be able to answer the question.
-    private class OpenQuestion(val text: String, val spokenFrom: Long, val aloud: AskedAloud?) { var reasked = false }
+    private class OpenQuestion(val text: String, val spokenFrom: Long, var aloud: AskedAloud?) { var reasked = false }
+    private fun askedAgain() { openQuestion?.let { it.aloud = it.aloud?.again(sentMs) } }
     private var openQuestion: OpenQuestion? = null
 
     private fun questionAsked(outcome: VoiceOutcome) {
-        openQuestion = if (outcome.kind == VoiceOutcome.Kind.QUESTION) OpenQuestion(outcome.text, sentMs, outcome.asked?.let(::AskedAloud)) else null
+        understood = false
+        openQuestion = if (outcome.kind == VoiceOutcome.Kind.QUESTION) OpenQuestion(outcome.text, sentMs, outcome.asked?.let { AskedAloud(it, sentMs) }) else null
     }
 
-    private fun retireQuestion() {
-        openQuestion?.aloud?.let { understood = it.understood(submitted.audibleEnd?.let { end -> sentMs - (clockMs() - end) } ?: -1L, sentMs) }
-        openQuestion = null
-    }
+    private fun retireQuestion() { openQuestion = null }
     private var understood = false
     override fun understood() = understood.also { understood = false }
 
@@ -155,6 +154,7 @@ internal class LiveVoiceAgent(
         gate(false, "clarify")
         if (!waiting.reasked && turns.speechAfter(waiting.spokenFrom.toInt())) {
             waiting.reasked = true
+            askedAgain()
             decision("Live question re-asked after an empty hand-off")
             // A long one goes in parts, as it did the first time.
             TaskSpeech.live(VoiceOutcome("I didn't catch your answer. You can say it again or type it. " + waiting.text,
@@ -763,6 +763,7 @@ internal class LiveVoiceAgent(
         gate(false, why, release = true)
         staleCaptionThrough = stale
         for (caption in captions) {
+            openQuestion?.aloud?.words(caption)
             turns.words(caption, task != null)
             if (stopped) return
         }
@@ -803,6 +804,7 @@ internal class LiveVoiceAgent(
         earlier?.let { endEarlierSpeech(it, "retry", "") }
         audioEvent("retry", "missing_start", 0)
         if (unheardSince != null) unheardSince = clockMs()
+        askedAgain()
         append(retry.delegation, retry.text, spoken = true)
     }
 
@@ -1325,6 +1327,7 @@ internal class LiveVoiceAgent(
                 unheard = false
                 unheardSince = null
                 overtaken = false
+                openQuestion?.aloud?.played = true
             }
             if (speechPacket && !overlapped) asked?.let {
                 asked = null
@@ -1429,6 +1432,7 @@ internal class LiveVoiceAgent(
         speech++
         val pending = (audio as? PlaybackPosition)?.pendingSamples ?: 0
         audio.flushPlayback()
+        openQuestion?.aloud?.cut(sentMs)
         // What was dropped is not heard.
         submitted.streamEnd = minOf(submitted.streamEnd, clockMs())
         trailingSilence = 0
@@ -1560,6 +1564,7 @@ internal class LiveVoiceAgent(
         announcing = null
         toldResultAt = null
         dropAnswer()
+        understood = openQuestion?.aloud?.answered(original, turns.wordsFrom, sentMs - clockMs() + (submitted.audibleEnd ?: 0L)) == true
         retireQuestion()
         goodbyeAsked = null
         // The words this request was made of. Anything the owner says after them withdraws an end it asked for.
