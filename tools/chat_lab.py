@@ -2134,7 +2134,7 @@ BOXES = {
     "Planner": "The AI that works out the steps on your phone, does them and looks things up on the web.",
     "Helper": "The AI that finds pictures, sums up long conversations and sorts what you add while a task is running. It uses low effort.",
     "Decision model": "A very small AI that answers through the Decisions API of OpenAI or Google. It reads each request, the name of the open app and the names of your apps. In a call it reads your words as you speak. "
-                      "It picks the skills the planner needs and recognizes simple requests, which your phone then does right away.",
+                      "It picks the skills the planner needs and recognizes simple requests, which your phone then does right away. In a language other than English it also reads whom a message, call or purchase is for, what the voice asks you about it, with the words of your message, and what you answer.",
 }
 #: Its two models in the list.
 LUNA, GEMINI = "OpenAI Decisions API\nOpenAI", "Gemini Decision 2\nGoogle"
@@ -2225,7 +2225,7 @@ def model_scenes():
     offered = choose("Decision model", "OpenAI Decisions API", GEMINI)
     check("models: two decision models with their companies", offered == [LUNA, GEMINI], offered)
     asked = [w.lstrip("\ufffc ") for w in words_on()]
-    check("models: it is said what Google receives", asked == ["Use Gemini Decision 2?", "Google receives your requests, in a call your words as you speak, the name of the open app and the names of your apps.", "Cancel", "Use"], asked)
+    check("models: it is said what Google receives", asked == ["Use Gemini Decision 2?", "Google receives your requests, in a call your words as you speak, the name of the open app and the names of your apps, and in a language other than English whom a final action is for and what you and the voice say about it, also the words of your message.", "Cancel", "Use"], asked)
     picture("d2-confirm")
     press("Cancel")
     check("models: nothing changes on Cancel", models()["quick"] == "gpt-6-luna", models())
@@ -2243,7 +2243,7 @@ def model_scenes():
     said = words_on()
     check("models: with the key nothing is missing, also after a restart", "Google · Saved" in said and "Missing" not in said and models()["quick"] == "gemini-decision-2" and "Gemini Decision 2" in box("Decision model", said), said)
     asked = choose("Decision model", "Gemini Decision 2", LUNA) and words_on()
-    check("models: back to OpenAI it asks the same way", asked[:2] == ["Use OpenAI Decisions API?", "OpenAI receives your requests, in a call your words as you speak, the name of the open app and the names of your apps."], asked)
+    check("models: back to OpenAI it asks the same way", asked[:2] == ["Use OpenAI Decisions API?", "OpenAI receives your requests, in a call your words as you speak, the name of the open app and the names of your apps, and in a language other than English whom a final action is for and what you and the voice say about it, also the words of your message."], asked)
     press("Use")
     said = words_on()
     check("models: a key nobody needs stays saved and in sight", "Google · Saved" in said and models()["quick"] == "gpt-6-luna", said)
@@ -2596,7 +2596,7 @@ def power_scenes():
         back()
         press("Calls")
         now = card()
-        check("power: the card stands between the name and the language", now[1:] == ["Power button", about, "Set up", "Language"], now)
+        check("power: the card stands right below the language", now[1:] == ["Power button", about, "Set up", "What you hear and see"] and [w for w in words_on() if w in ("Assistant's name", "Language", "Power button")] == ["Assistant's name", "Language", "Power button"], words_on())
         told = [t for t in read_out("list-told") if t["id"] == "setup_power"]
         check("power: a screen reader hears what is set up", len(told) == 1 and (told[0]["kind"], told[0]["says"]) == ("Button", "Set up the power button") and told[0]["high"] >= 48, told)
         picture("power-1-set-up")
@@ -2605,7 +2605,7 @@ def power_scenes():
         assistant(APP)
         back()
         now = card()
-        check("power: back from there the card says that it is done", now[1:] == ["Power button", about, chosen, "Language"], now)
+        check("power: back from there the card says that it is done", now[1:] == ["Power button", about, chosen, "What you hear and see"], now)
         told = [t for t in read_out("list-told") if t["id"] == "setup_power"]
         check("power: and a screen reader that it can be changed", len(told) == 1 and (told[0]["kind"], told[0]["words"], told[0]["does"]) == ("Button", chosen, "Change") and told[0]["high"] >= 48, told)
         picture("power-3-done")
@@ -3757,7 +3757,7 @@ def instruction_scenes():
 
 
 def language_scenes():
-    """Setup, Calls, Language: the list, the words that stop and end a call, that the last tap is the person's, and that a call keeps its language."""
+    """Setup, Calls, Language: the list, the words that stop and end a call, that it asks first, and that a call keeps its language."""
     texts = {path.stem: json.loads(path.read_text(encoding="utf-8")) for path in (ROOT / "phone/src/main/resources/languages").glob("*.json")}
     english = texts["en"]
 
@@ -3767,7 +3767,7 @@ def language_scenes():
 
     def stands(code):
         now = words_on()
-        tap = [w for w in now if "the last tap is yours" in w]
+        tap = [w for w in now if "asks first, and only your yes does it" in w]
         return all(w in now for w in (texts[code]["name"], "Stop it with", line(code, "stop"), "End a call with", line(code, "goodbye"))) and bool(tap) != texts[code]["announcements"], now
 
     def where(word):
@@ -3782,7 +3782,7 @@ def language_scenes():
             does(f"input swipe {wide // 2} {high * 2 // 3} {wide // 2} {high // 2} 700", 3)
 
     def last(code):
-        return line(code, "goodbye") if texts[code]["announcements"] else "Messages, calls and purchases: SpokenHand gets everything ready, and the last tap is yours."
+        return line(code, "goodbye") if texts[code]["announcements"] else "Messages, calls and purchases: SpokenHand asks first, and only your yes does it."
 
     def looks_of(code):
         for name, command in (("folded", "cmd uimode night no; settings put system font_scale 1.0; cmd device_state state 0"), ("dark", "cmd uimode night yes"), ("unfolded-dark", "cmd device_state state 2"),
@@ -3817,7 +3817,7 @@ def language_scenes():
         looks_of(code)
         back()
         press("Instructions")
-        extra = {"Another language": True, "The last tap": not texts[code]["announcements"]}
+        extra = {"Another language": True, "Asking first": not texts[code]["announcements"]}
         check(f"language {code}: Instructions has the rules in use", all((name in words_on()) == there for name, there in extra.items()), words_on())
         press("Another language")
         check(f"language {code}: with its name in them", any(f"The owner speaks {texts[code]['english']}." in w for w in words_on()), words_on())
@@ -3976,9 +3976,43 @@ def goodbye_scenes(only=None):
             scene(f"language {code}: {word} ends the work and not the call", lambda: (shell(send("say", "errand that works")), upon("planner #2", .3, send("word", f"{word}.|500"))), False, lambda text: "planner #4" not in text)
         scene(f"language {code}: the voice's goodbye behind a stop ends nothing", lambda: shell(send("bye", f"{halt}.")), False, lambda text: "goodbye refused by=reply reason=stop" in text)
         if not own["announcements"]:
-            for how in ("", " by mistake"):
-                scene(f"language {code}: a message is written and not sent{how}", lambda: shell(send("say", "send Ari that I am running late" + how)), False,
-                      lambda text: sent() == 0 and "Type -> Changed" in text and "outcome=last_tap" in text and "announcement_start" not in text, ["make the last tap yourself"])
+            # SpokenHand asks, and the stand-in's voice says the question with the name in it. Then the owner answers.
+            question = ["Shall I send this to Ari Lane: “Running late”?"]
+            silent = lambda text: "Type -> Changed" in text and "outcome=asked" in text and "announcement_start" not in text
+            def answers(*then):
+                return lambda: (shell(send("say", "send Ari that I am running late")), upon("spoken_final outcome=asked", 3.5, *then))
+            def message(name, run, ends, times, done=lambda text: True, told=question, untold=()):
+                scene(f"language {code}: {name}", run, ends, lambda text: sent() == times and silent(text) and done(text), told, untold)
+            heard = lambda text: "final_answer=YES" in text
+            unheard = lambda text: not heard(text) and text.count("commentary.append Nothing is done yet") >= 2
+            message("a message is asked about, and silence sends nothing", answers(), False, 0)
+            message("a yes sends it", answers(send("say", "yes")), False, 1, lambda text: "final_answer=YES" in text, question + ["is sent"])
+            message("a yes that only the planner is sure of sends it", answers(send("say", "fine")), False, 1, lambda text: "final_answer=unsure" in text, question + ["is sent"])
+            message("a yes before the name was said sends nothing and is asked about again", lambda: (shell(send("say", "send Ari that I am running late")), upon("spoken_final outcome=asked", .3, send("say", "yes"))), False, 0,
+                    unheard)
+            message("a yes from before the question, handed over behind it, sends nothing", lambda: (shell(send("say", "send Ari that I am running late")),
+                    upon("planner #4", 0, send("word", "yes|300"), "sleep 3.5", send("hand"))), False, 0, unheard)
+            message("the voice asks something else in between, and the yes is for that", answers(send("voice", "Do you want to hear it again?"), "sleep 3.5", send("say", "yes")), False, 0, unheard)
+            message("a yes once the name was said, while the sentence goes on", lambda: (shell(send("say", "send Ari that I am running late")), upon("planner #4", 0, send("slow", "6")),
+                    upon("spoken_final outcome=asked", 4.8, send("say", "yes"))), False, 1, lambda text: heard(text) and "Live audio drain" not in text[text.rfind("outcome=asked"):text.find("final_answer")])
+            reader = f"{APP}/dev.airhand.phone.NoticeReader"
+            replies = lambda: shell(f"run-as {lab_app} cat files/notice-replies.txt")
+            def club():
+                shell(f"pm grant {lab_app} android.permission.POST_NOTIFICATIONS; cmd notification allow_listener {reader}; " + send("notices", "on") +
+                      f"; am broadcast -a dev.airhand.lab.POST_NOTICES -n {lab_app}/.NoticePoster --ez club true >/dev/null; sleep 3; " + send("say", "reply that I will"))
+                upon("spoken_final outcome=asked", 3.5, send("say", "yes"))
+            scene(f"language {code}: a reply to a group asks with the group's name, and a yes sends it", club, False, lambda text: heard(text) and replies().strip().endswith("I will") and "announcement_start" not in text,
+                  ["Shall I send this to the group Chess club: “I will”?"])
+            shell(send("notices", "off") + f"; cmd notification disallow_listener {reader}")
+            message("a no sends nothing", answers(send("say", "no")), False, 0, lambda text: "final_answer=NO" in text, question + ["haven’t done it"])
+            message("a change is asked about again, and then a yes", lambda: (answers(send("say", "yes but fifteen minutes"))(), upon("Fifteen minutes late", 3.5, send("say", "yes"))), False, 1,
+                    told=question + ["Shall I send this to Ari Lane: “Fifteen minutes late”?", "is sent"])
+            message("a question back sends nothing", answers(send("say", "what will you ask me")), False, 0)
+            for word in (halt, "Stop"):
+                message(f"{word} ends the question, and a yes behind it finds nothing", answers(send("word", f"{word}.|500"), "sleep 3", send("word", "yes|300")), False, 0)
+            message("a goodbye is no yes", answers(send("say", f"{leave}.")), False, 0, lambda text: "answer about " not in text)
+            message("another page is not what the yes was for", answers("input keyevent HOME", "sleep 1", send("say", "yes")), False, 0)
+            message("the screen off makes it void", answers("input keyevent SLEEP", "sleep 2", "input keyevent WAKEUP", "wm dismiss-keyguard", "sleep 2", send("say", "yes")), False, 0, lambda text: "answer about " not in text)
         lab("language", "en")
 
 

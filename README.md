@@ -124,7 +124,7 @@ https://github.com/user-attachments/assets/d7660767-d382-4bb2-b17a-361540ba6d5a
 | --- | --- | --- |
 | Talk, ask, search the web | yes | yes |
 | Open apps, scroll, settings, maps | yes, the usual commands at once | yes, a little later |
-| Messages, calls, purchases, deleting, posting | announced, then done unless you say “Stop” | prepared, and you make the last tap |
+| Messages, calls, purchases, deleting, posting | announced, then done unless you say “Stop” | asks first, done only when you say yes |
 | Typing by voice in the chat | yes | yes, after a download of 38 MB that your phone asks you about |
 
 One language at a time. Your phone and its apps have to be set to English, and SpokenHand's own pages are in English.

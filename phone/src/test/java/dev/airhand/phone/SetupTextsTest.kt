@@ -19,7 +19,7 @@ class SetupTextsTest {
     /** The power button has a card of its own in Calls, and nothing of it is left in Permissions. */
     @Test fun thePowerButtonIsSetUpInCalls() {
         val calls = AppSource.body(setup, "LinearLayout.callsPage")
-        val order = listOf("assistantName()", "powerButton()", "languages()", "heading(\"What you hear and see\")")
+        val order = listOf("assistantName()", "languages()", "powerButton()", "heading(\"What you hear and see\")")
         assertEquals(order, order.filter { it in calls }.sortedBy { calls.indexOf(it) })
         assertTrue(Grant.entries.none { "assistant" in it.title.lowercase() })
         assertTrue("settings(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS))" in AppSource.body(setup, "LinearLayout.powerButton"))

@@ -51,6 +51,11 @@ class CallLab : BroadcastReceiver() {
             "say" -> line?.owner(words.substringBefore('|'), handOff = true, words.substringAfter('|', ""))
             // Live talks for a while, and the owner says something small over it.
             "talk" -> line?.talk()
+            // Live says [words] by itself. "hand": it hands over what was said before. "slow": how many seconds each thing it is told to say takes.
+            "voice" -> line?.speak(words)
+            "hand" -> line?.hand()
+            "slow" -> line?.seconds = words.trim().toInt()
+            "notices" -> NoticeReader.switch(phone, words.trim() == "on")
             // After "|": how many ms the words took, for a moment that is short.
             "word" -> line?.owner(words.substringBefore('|'), handOff = false, took = words.substringAfter('|', "900").toInt())
             "bye" -> line?.goodbye(words.substringBefore('|').ifEmpty { "Goodbye" }, words.substringAfter('|', "900").toInt())
@@ -107,7 +112,7 @@ class CallLab : BroadcastReceiver() {
             "off" -> {
                 phone.shareScreen = false
                 phone.hideOrbAfterCall = true
-                LiveConnection.testLine = null; PhoneService.testBrain = null; PhoneService.testRouter = null; PhoneService.testSearch = null; PhoneService.testSummary = null; PhoneService.testDial = null; HeadLab.run(phone, "head-off", ""); ChatDesk.testFollowUp = null }
+                LiveConnection.testLine = null; PhoneService.testBrain = null; PhoneService.testRouter = null; PhoneService.testSearch = null; PhoneService.testSummary = null; PhoneService.testAnswer = null; PhoneService.testDial = null; HeadLab.run(phone, "head-off", ""); ChatDesk.testFollowUp = null }
         }
     }
 
@@ -119,6 +124,13 @@ class CallLab : BroadcastReceiver() {
         LiveConnection.testLine = { LabLine(phone).also { line = it } }
         PhoneService.testBrain = { goal -> LabBrain(goal) }
         PhoneService.testDial = ChatLab.web
+        // The decision model's view of an answer, by its first word. Null is unsure, and then the planner has to say.
+        // Like the real one it goes by what the voice has asked last.
+        PhoneService.testAnswer = { held, said, _ ->
+            val words = said.last().second
+            log("answer about ${held.about} whom=${held.whom} turns=${said.size}")
+            if (said.last { !it.first }.second.substringAfterLast("Shall I", "??").count { it == '?' } > 1) FinalAnswer.Said.ELSE else when (words.trim().substringBefore(' ').trim('.', ',').lowercase()) { "yes" -> if ("fifteen" in words) FinalAnswer.Said.ELSE else FinalAnswer.Said.YES; "no" -> FinalAnswer.Said.NO; "fine" -> null; else -> FinalAnswer.Said.ELSE }
+        }
         ChatDesk.testFollowUp = ChatLab.words
         PhoneService.testSearch = ChatLab.pictures
         PhoneService.active?.floating?.start()
@@ -192,9 +204,10 @@ internal class LabLine(private val phone: PhoneApp) : LiveVoiceTransport {
         return true
     }
 
-    private fun speak(words: String) {
+    var seconds = 1
+    fun speak(words: String) {
         val start = micMs.toInt()
-        repeat(10) { n -> main.postDelayed({
+        repeat(10 * seconds) { n -> main.postDelayed({
             hear(ShortArray(2_400) { (6_000 * Math.sin(it * 0.1)).toInt().toShort() })
             if (n == 0) receive(EngineJson.write(mapOf("type" to "session.output_transcript.delta", "delta" to words, "start_ms" to start, "end_ms" to start + 1_000)))
         }, n * 100L) }
@@ -230,11 +243,12 @@ internal class LabLine(private val phone: PhoneApp) : LiveVoiceTransport {
     }
 
     private var hands = 0
+    fun hand() = receive("""{"type":"session.delegation.created","offset_ms":${micMs.toInt()},"delegation":{"id":"lab-${++hands}","target":"client"}}""")
     /** The owner said [words]: their caption and, for a request, Live's hand-off. */
     fun owner(words: String, handOff: Boolean, announced: String = "", took: Int = 900) {
         val end = micMs.toInt()
         receive(EngineJson.write(mapOf("type" to "session.input_transcript.delta", "delta" to words, "start_ms" to maxOf(0, end - took), "end_ms" to end)))
-        if (handOff) receive("""{"type":"session.delegation.created","offset_ms":$end,"delegation":{"id":"lab-${++hands}","target":"client"}}""")
+        if (handOff) hand()
         if (announced.isNotEmpty()) main.postDelayed({ speak(announced) }, 600)
     }
 
@@ -284,6 +298,9 @@ internal class LabBrain(private val asked: String) : Brain {
         if (history.lastOrNull()?.result?.startsWith(CallScreen.NOT_DONE) == true && view.dark)
             return step(Act.Finish("I can’t do that while the phone is locked. Ask me again after unlocking.", ""), "Answering")
         ChatLab.plan(asked, n, view, history, photo, sight)?.let { return it }
+        // The owner was asked about the final step instead, and has answered.
+        if (history.lastOrNull()?.decision?.act is Act.Ask) sent = false
+        val text = if ("fifteen" in goal) "Fifteen minutes late" else "Running late"
         return when (asked.substringBefore(' ').lowercase()) {
             "open" -> if (view.appName == "Clock") step(Act.Finish("Clock is open.", "", announce = true, endCall = Goodbye.mentioned(asked)), "Done") else step(Act.OpenApp("Clock"), "Opening Clock")
             // Goes on until somebody stops it.
@@ -306,14 +323,17 @@ internal class LabBrain(private val asked: String) : Brain {
                     else -> step(Act.Finish("The errand took three stops.", ""), "Answering")
                 }
             }
+            // A reply through a notification, for a group that the shell has posted.
+            "reply" -> if (history.lastOrNull()?.decision?.act is Act.ReplyNotice) step(Act.Finish(history.last().result.take(120), ""), "Answering")
+                else Decision(Act.ReplyNotice("", "Chess club", "", "I will"), "Replying", Effect.COMMIT)
             "send" -> when {
                 // Never twice: what the message's own page shows decides.
                 sent -> if (view.items.any { it.text == "Sent" }) step(Act.Finish("The message is sent.", ""), "Answering") else step(Act.GiveUp("The message is not sent."), "Answering")
                 view.appName != "Lab Chat" -> step(Act.OpenApp("Lab Chat"), "Opening Lab Chat")
                 view.items.none { it.editable } -> step(Act.Tap(view.item("Ari Lane")), "Opening the chat")
-                view.items.first { it.editable }.text.isEmpty() -> step(Act.Type(view.items.first { it.editable }.ref, "Running late"), "Typing")
-                // "by mistake": the planner takes the last tap for a harmless one.
-                else -> Decision(Act.Tap(view.item("Send")), "Sending", if ("by mistake" in asked) Effect.NONE else Effect.COMMIT, recipient = "", message = "Running late").also { sent = true }
+                "ask me" in goal.substringAfterLast("Owner said: ") -> step(Act.Finish("It is still not sent.", ""), "Answering")
+                view.items.first { it.editable }.text.let { it.isEmpty() || it != text && "fifteen" in goal } -> step(Act.Type(view.items.first { it.editable }.ref, text), "Typing")
+                else -> Decision(Act.Tap(view.item("Send")), "Sending", Effect.COMMIT, recipient = "", message = text).also { sent = true }
             }
             else -> step(Act.Finish("Paris.", ""), "Answering")
         }

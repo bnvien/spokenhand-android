@@ -659,10 +659,13 @@ internal class VoiceSession(
         host.stopTask()
     }
 
-    fun question(text: String, exchange: ReviewExchange) {
+    /** [first]: it is about a final step. */
+    fun question(text: String, exchange: ReviewExchange, first: Boolean = false) {
         pendingExchange = exchange.ask(text)
-        question(text)
+        question(text, if (first) ASK_FIRST else "")
     }
+
+    val dialogue get() = agent.dialogue
 
     // Only a typed submission owns this callback. Do not request audio or
     // let the general model-only filter hide the sole answer.
@@ -678,12 +681,14 @@ internal class VoiceSession(
         }
     }
 
-    override fun question(text: String) {
+    override fun question(text: String) = question(text, "")
+
+    private fun question(text: String, before: String) {
         if (closed || done == null) return
         asking = true
         askedRun = activeRun
         if (done !== typedReply) host.show(LiveEvent.Said(text, question = true, localReply = mutedReplies()))
-        finish(text, kind = VoiceOutcome.Kind.QUESTION)
+        finish(if (done === typedReply) text else before + text, kind = VoiceOutcome.Kind.QUESTION)
     }
 
     override fun result(result: AgentResult, recordingId: String?) {
@@ -731,6 +736,9 @@ internal class VoiceSession(
     }
 }
 
+/** To the voice, before a question about a final step. */
+internal const val ASK_FIRST = "Nothing is done yet. Ask the owner this in one short sentence that ends in the question, and delegate what they answer. " +
+    "Say each name, amount and quoted word of it as it stands: "
 private const val NOT_STARTED = "Couldn’t start the phone task. Check screen sharing and the planner in Setup."
 
 /** Keep planner text inside the quoted step. Progress never carries a task outcome. */

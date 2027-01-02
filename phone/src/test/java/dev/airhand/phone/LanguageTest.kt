@@ -83,7 +83,7 @@ class LanguageTest {
     @Test fun thePlannerKnowsTheLanguageAndWhoHasTheLastTap() = each { language ->
         val rules = LineWire.instructions(Skills.now())
         assertEquals(!language.isEnglish, "The owner speaks ${language.english}." in rules)
-        assertEquals(!language.announces, "the last tap is the owner's" in rules)
+        assertEquals(!language.announces, "does it only after their yes" in rules)
         assertFalse("{language}" in rules)
     }
 
@@ -135,10 +135,10 @@ class LanguageTest {
         assertEquals("$language", if (language.announces) listOf("said: Sending a message to Mira. See you at six", "did") else emptyList<String>(), send.events)
         if (!language.announces) assertEquals(Done.Refused(SpokenFinal.LAST_TAP, untouched = true), tapped)
         val call = Phone(chat)
-        val (executor, called) = call.step(Decision(Act.Request("android.intent.action.CALL", "tel:5550142", "", "", emptyList(), true), "Calling", Effect.COMMIT))
+        val (_, called) = call.step(Decision(Act.Request("android.intent.action.CALL", "tel:5550142", "", "", emptyList(), true), "Calling", Effect.COMMIT))
         assertEquals("$language", language.announces, "did" in call.events)
-        // That one the planner can still prepare on the screen, so the request goes on.
-        if (!language.announces) assertTrue("$called", executor.phoneRefused && called == Done.Refused(AgentExecutor.ON_SCREEN, untouched = true))
+        // Outside a call nobody can be asked ([AskFirstTest]).
+        if (!language.announces) assertEquals(Done.Refused(SpokenFinal.LAST_TAP, untouched = true), called)
     }
 
     @Test fun aRequestEndsWithTheLastTapLeftAndSaysSo() = other { language ->
@@ -154,48 +154,6 @@ class LanguageTest {
     }
     private val permit = AccessWindow.agent({ 0L }) { true }
 
-    private fun page(vararg parts: String, app: String = "fixture.app", dialog: Boolean = false) = ScreenView(app, "Fixture", parts.mapIndexed { i, part ->
-        val (role, text) = part.split(':', limit = 2)
-        val area = listOf(40, 60 + i * 90, 960, 140 + i * 90)
-        if (role == "field") ScreenItem(i + 1, role, text.substringAfter('='), text.substringBefore('='), editable = true, tappable = true, area = area)
-        else ScreenItem(i + 1, role, text, tappable = role != "text" && role != "heading", checked = if (role == "switch") false else null, area = area)
-    }, dialog = dialog).pictured()
-
-    /** Whether the phone carries out [act] on the control [name] of [page], with any effect the planner can give it. */
-    private fun runs(page: ScreenView, name: String, effect: Effect, act: (ScreenItem) -> Act): Boolean {
-        val phone = Phone(page)
-        val done = phone.step(Decision(act(page.items.single { it.text == name || it.hint == name }), "Pressing", effect)).second
-        assertTrue("$name $effect: $done", (done is Done.Changed) == ("did" in phone.events) && phone.events.none { it.startsWith("said") })
-        return "did" in phone.events
-    }
-    private val presses = mapOf<String, (ScreenItem) -> Act>("tap" to { Act.Tap(it.ref) }, "double" to { Act.Tap(it.ref, double = true) }, "hold" to { Act.LongPress(it.ref) },
-        "spot" to { PassingPanel.centre(it.area).let { (x, y) -> Act.TapAt(x, y) } })
-
-    /** A wrong effect of the planner sends nothing: the button itself says what it is. */
-    @Test fun aFinalButtonIsTheOwnersWhateverEffectThePlannerGaveIt() = each { language ->
-        val pages = listOf(page("field:Text message=See you at six", "button:Send") to "Send", page("heading:New post", "button:Post") to "Post", page("text:Total 49.00 dollars", "button:Place your order") to "Place your order",
-            page("text:49.00 dollars", "button:Buy now") to "Buy now", page("heading:Photo", "button:Delete") to "Delete", page("heading:Mira", "button:Call") to "Call", page("text:Total $49.00", "button:Confirm") to "Confirm",
-            page("text:Delete this photo?", "button:Cancel", "button:OK", dialog = true) to "OK")
-        for ((page, name) in pages) for (effect in listOf(Effect.NONE, Effect.CHANGE)) for ((way, act) in presses)
-            assertEquals("$language $way $name $effect", language.announces, runs(page, name, effect, act))
-        val chat = page("heading:Mira", "field:Text message=")
-        for (effect in listOf(Effect.NONE, Effect.CHANGE)) {
-            assertEquals("$language Enter $effect", language.announces, runs(chat, "Text message", effect) { Act.Type(it.ref, "See you at six", submit = true) })
-            assertTrue("$language words alone", runs(chat, "Text message", effect) { Act.Type(it.ref, "See you at six") })
-        }
-    }
-
-    @Test fun whatLeadsOnOrCanBeTakenBackStillRunsInEachLanguage() = each { language ->
-        val pages = listOf(page("heading:Display", "switch:Dark mode", "switch:Adaptive brightness"), page("heading:App notifications", "switch:Allow notifications"), page("row:Connections", "row:Sounds", "row:Display", "row:Wallpaper"),
-            page("button:Chrome", "button:Maps", "button:Messages", "button:YouTube", "button:Clock", "button:Phone"), page("row:Mira · See you on Monday · 2 h", "row:Ben · Lunch? · 5 min"), page("heading:Post", "button:Like", "button:Reply"),
-            page("text:49.00 dollars", "button:Add to cart", "button:Filters", "button:Compare"), page("text:Welcome", "button:Continue", "button:Next"), page("heading:Mira", "button:Message", "button:Voice message"), page("heading:Edit event", "button:Save", "button:Done", "button:Apply", "button:Close"),
-            page("text:Select time", "button:6", "button:30", "button:AM", "button:OK", "button:Cancel", dialog = true), page("text:Select date", "button:14", "button:Next month", "button:OK", dialog = true))
-        for (page in pages) for (item in page.items.filter { it.tappable }) for ((way, act) in presses) if (way == "tap" || way == "spot")
-            assertTrue("$language $way ${item.text}", runs(page, item.text, Effect.NONE, act))
-        // Enter in a search stays a search.
-        for (hint in listOf("Search", "Search here", "Search or type web address")) assertTrue("$language $hint", runs(page("field:$hint=", "button:Filters"), hint, Effect.NONE) { Act.Type(it.ref, "libraries", submit = true) })
-    }
-
     private fun asked(vararg steps: Decision): Pair<AgentResult, Phone> {
         val phone = Phone(chat)
         var n = 0
@@ -210,29 +168,19 @@ class LanguageTest {
     }
     private val told = mutableListOf<String>()
 
-    @Test fun aPlainTapOnSendEndsWithTheLastTapLeftToo() = other { language ->
-        if (language.announces) return@other
-        for (effect in Effect.entries) {
-            val (result, phone) = asked(Decision(Act.Tap(1), "Sending", effect))
-            assertEquals("$effect", AgentState.COMMIT to SpokenFinal.LAST_TAP, result.state to result.summary)
-            assertTrue("$effect ${phone.events}", phone.events.isEmpty())
-        }
-    }
-
     /** It is ready only once the words stand there. Until then the planner hears what to do, and the owner never does. */
     @Test fun wordsThatEnterWouldSendAreWrittenFirst() = other { language ->
         if (language.announces) return@other
         val enter = Decision(Act.Type(3, "See you at seven", submit = true), "Sending", Effect.COMMIT)
         val ready = Decision(Act.Finish("The message is ready. Tap Send.", ""), "Answering")
-        for (effect in Effect.entries) {
+        for (effect in listOf(Effect.COMMIT)) {
             told.clear()
-            val (result, phone) = asked(enter.copy(effect = effect), enter.copy(act = Act.Type(3, "See you at seven"), effect = Effect.NONE), ready)
+            val (result, phone) = asked(enter, enter.copy(act = Act.Type(3, "See you at seven"), effect = Effect.NONE), ready)
             assertTrue("$effect $told", "without submit" in told.first())
             assertEquals("$effect", listOf("did"), phone.events)
             assertEquals("$effect", "The message is ready. Tap Send.", result.summary)
         }
-        val call = Decision(Act.Request("android.intent.action.CALL", "tel:5550142", "", "", emptyList(), true), "Calling", Effect.COMMIT)
-        for (first in listOf(enter, call)) for (next in listOf(ready, first)) {
+        for (first in listOf(enter)) for (next in listOf(ready, first)) {
             val (result, phone) = asked(first, next)
             assertTrue("${phone.events}", phone.events.isEmpty())
             assertEquals("I haven’t done that. The last tap is yours.", result.summary)
@@ -308,7 +256,7 @@ class LanguageTest {
         assertFalse(Goodbye.closes("跟她说再见"))
         assertTrue(LiveVoiceWire.isSignOff("再会了。"))
         assertTrue(Languages.now.namesSecret("我的密码是1234") && !Languages.now.namesSecret("我住在河边"))
-        assertFalse("It can announce", "last tap" in Languages.now.line)
+        assertFalse("It can announce", "their yes" in Languages.now.line)
     }
 
     @Test fun theSpeechPackIsFoundByItsCode() {

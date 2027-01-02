@@ -15,7 +15,7 @@ Setup › Calls chooses what the assistant speaks and understands: one language 
 | `goodbye` | What ends a call when it is all that is said. Setup shows these |
 | `goodbye_with` | Words that may stand beside a goodbye or a stop without changing it, such as thanks |
 | `secrets` | What names a password, a code or a card number. Memory leaves out an imported sentence with one of these, and a home, a workplace or a name without a contact. They are found within longer words too, so leave out short ones and those that are part of harmless words. The English ones count in every language |
-| `announcements` | `true` only when the phone can say a final action in this language first and surely hears a stop. With `false` it prepares messages, calls, purchases and everything else that is final, and leaves the last tap to you. The phone then also refuses every button it knows as final itself, whatever the planner says of it |
+| `announcements` | The one switch for final actions: messages, calls, purchases and everything else that reaches others or can't be undone. `true` only when the phone can say one first in this language and surely hears a stop. With `false` SpokenHand asks before each one, and only your yes does it. Silence, a no or anything unclear does nothing, and what was prepared stays on the screen. As in English, the planner decides which steps are final |
 | `phrases` | Empty. The place for the phrases of the built-in shortcuts |
 
 Other spellings of the same word stand behind a `|`, as in `"Hủy|Huỷ"`. Setup shows the first. Capitals make no difference. "Stop", "Cancel", "Bye" and "Hang up" work in every language.

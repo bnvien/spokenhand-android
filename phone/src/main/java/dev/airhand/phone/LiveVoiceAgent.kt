@@ -107,14 +107,25 @@ internal class LiveVoiceAgent(
     // ---- An open planner question. Live can hand off again with no owner words while it waits: it can
     // do so right after speaking the question. Such a hand-off must not be answered with
     // "repeat the request", and a late caption must still be able to answer the question.
-    private class OpenQuestion(val text: String, val spokenFrom: Long) { var reasked = false }
+    private class OpenQuestion(val text: String, val spokenFrom: Long) {
+        var reasked = false
+        /** All that the owner and the voice say while it is open. */
+        val words = mutableListOf<LiveVoiceWire.Words>()
+    }
     private var openQuestion: OpenQuestion? = null
 
     private fun questionAsked(outcome: VoiceOutcome) {
+        dialogue = null
         openQuestion = if (outcome.kind == VoiceOutcome.Kind.QUESTION) OpenQuestion(outcome.text, sentMs) else null
     }
 
     private fun retireQuestion() { openQuestion = null }
+    override var dialogue: Dialogue? = null
+        private set
+    private fun words(event: LiveVoiceWire.Words) {
+        openQuestion?.words?.add(event)
+        turns.words(event, task != null)
+    }
 
     /** Live hands off again with no new words. With the planner's question open, Live still needs an answer. */
     private fun duplicateHandoff(id: String) {
@@ -758,7 +769,7 @@ internal class LiveVoiceAgent(
         gate(false, why, release = true)
         staleCaptionThrough = stale
         for (caption in captions) {
-            turns.words(caption, task != null)
+            words(caption)
             if (stopped) return
         }
     }
@@ -781,6 +792,7 @@ internal class LiveVoiceAgent(
         dropAnswer()
         if (handOver == null) rememberDropped()
         retireQuestion()
+        dialogue = null
         if (mutedTurn) discardMutedTurn()
     }
 
@@ -1249,7 +1261,7 @@ internal class LiveVoiceAgent(
                         }
                     } else partingWords(event)
                 }
-                turns.words(event, task != null)
+                words(event)
                 if (event.owner && !turns.stopping && !stopped) letParting()
             }
             is LiveVoiceWire.Delegate -> {
@@ -1554,6 +1566,7 @@ internal class LiveVoiceAgent(
         announcing = null
         toldResultAt = null
         dropAnswer()
+        dialogue = openQuestion?.let { dialogue(it.words, it.spokenFrom) }
         retireQuestion()
         goodbyeAsked = null
         // The words this request was made of. Anything the owner says after them withdraws an end it asked for.

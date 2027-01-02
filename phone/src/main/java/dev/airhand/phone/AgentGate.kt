@@ -774,20 +774,6 @@ internal object AgentGate {
             dialogAction(view, target) != null
     }
 
-    /**
-     * Whether the last tap of [act] is the owner's where the phone can't announce final actions: [finalInPlan], also for a touch at a spot.
-     * On a page without an amount this leaves out what only leads on or can be put back: a bare "OK" or "Continue", a dialog's button that names
-     * nothing, such as an hour, and a switch such as "Allow notifications".
-     */
-    fun lastTap(view: ScreenView, act: Act): Boolean {
-        val press = if (act !is Act.TapAt) act else view.items.filter { it.tappable && it.contains(act.x, act.y) }
-            .minByOrNull { (it.area[2] - it.area[0]) * (it.area[3] - it.area[1]) }?.let { Act.Tap(it.ref) } ?: act
-        if (!finalInPlan(view, press)) return false
-        val target = view.items.singleOrNull { it.ref == finalRef(press) }
-        return press is Act.Type || target == null || irreversible(target, view, press) != Kind.CONFIRM ||
-            confirming(target) && target.checked == null && Route.words(target.fullLabel) !in setOf("ok", "okay", "continue") || view.items.any { sum(it.fullLabel) }
-    }
-
     /** The control a step presses, for the steps [looksFinal] looks at. */
     private fun finalRef(act: Act): Int? = when (act) {
         is Act.Tap -> act.ref
@@ -883,6 +869,7 @@ internal object AgentGate {
         val isGroup get() = massText || names.singleOrNull()?.contains(',') == true || group(details)
     }
     private val presence = Regex("""^(?:(?:[\p{L} ]+ is )?typing|online|offline|last seen(?: [\p{L} ]+)?(?: \d{1,2} \d{2}(?: [ap]m)?)?)$""")
+    fun presence(words: String) = presence.matches(Route.words(words))
     private val members = Regex("""\b(group|people|members|participants|others)\b""", RegexOption.IGNORE_CASE)
     fun group(details: List<String>) = details.any {
         val names = it.split(',').map(String::trim)

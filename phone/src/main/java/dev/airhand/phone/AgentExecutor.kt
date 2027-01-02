@@ -44,6 +44,9 @@ internal class AnnouncedAction(val kind: AgentGate.Kind? = null) {
             return AgentGate.announcementTarget(local, view.copy(items = listOf(item)), "", contact)
         }
 
+        /** The entry [item] stands in, by its name. */
+        fun rowName(view: ScreenView, item: ScreenItem) = row(view, item)?.primary()
+
         private fun ScreenItem.primary() = text.substringBefore(" · ").trim()
 
         // The owner or the request stopped it: nothing was tapped and the tap is not tried again.
@@ -128,6 +131,11 @@ internal class AgentExecutor(
     var resumed: SpokenResume.Retry? = null
     /** The owner's replies to this run's own questions: words of the request, not corrections of it. */
     var answers = 0
+    /** The final step the owner has just said yes to, for the next [execute] alone. */
+    var agreed: HeldStep? = null
+    /** The final step that [execute] held back until the owner is asked. */
+    var asks: HeldStep? = null
+        private set
     private fun retryCurrent() = resumed?.current?.invoke() != false
     /** A live session's per-request state: saved people in use and the shared control reservation. */
     private var approval: LiveApproval? = null
@@ -236,7 +244,11 @@ internal class AgentExecutor(
         // Every other final action is announced in the planner's own words for its commit step.
         val spoken = SpokenFinal.words(action, view, step) { hands.contactName(it) } ?: FinalWarning.words(step, fallback = action.warning())
         val speech = hands.spokenFinal
-        val result = announced(action, spoken, owner, sameRequest, announcement,
+        val result = announced(action, spoken, owner, sameRequest, announcement, {
+                val who = if (action.announced) AnnouncedAction.recipient(action, view, step) { hands.contactName(it) } else step.recipient
+                // Without one button to find again, such as for a spot in a picture, the last tap stays the owner's.
+                HeldStep.of(step, action, view, who, spoken).takeIf { AnnouncedAction.control(view, step.act) != null && it.on(view, apps) != null }
+            },
             perform = { allowed -> hands.performFinal(step.act, view, announcement, allowed) },
             status = { done -> (done as? Done.Changed)?.view?.takeIf { it.app == view.app }?.let {
                 AgentGate.observedStatus(it, action, actions.priorNotices(view.app))
@@ -264,7 +276,7 @@ internal class AgentExecutor(
      * action (such as a reply through a notification) both come through here.
      */
     private fun announced(action: ActionFacts, spoken: String, owner: List<String>, sameRequest: () -> Boolean,
-                          announcement: AnnouncedAction, perform: (allowed: () -> Boolean) -> Done,
+                          announcement: AnnouncedAction, asking: () -> HeldStep?, perform: (allowed: () -> Boolean) -> Done,
                           status: (Done) -> String? = { null }): Done {
         fun stop(reason: String) = Done.Refused(reason, untouched = true)
         fun currentRequest() = permit.active() && sameRequest() && retryCurrent()
@@ -295,13 +307,23 @@ internal class AgentExecutor(
             SpokenFinal.log("outcome=announcement_failed reason=speech_unavailable")
             return stop(SpokenFinal.FAILED)
         }
+        // Where nothing can be announced the owner is asked first, by the voice they talk with.
+        val yes = agreed?.same(action) == true
+        agreed = null
+        if (!Languages.now.announces && !yes) {
+            if (approval?.voiceExchange == null) return stop(SpokenFinal.LAST_TAP).also { SpokenFinal.log("outcome=last_tap") }
+            if (!ready() || !speech.available()) return stop(SpokenFinal.FAILED)
+            asks = asking() ?: return stop(SpokenFinal.LAST_TAP)
+            SpokenFinal.log("outcome=asked")
+            return stop(SpokenFinal.NOT_DONE)
+        }
         // Only for local feedback after proof that the tap was untouched. Dispatch always needs ready().
         fun canReport(ticket: ReadbackWindow.Ticket) =
             (permit.active() && (retryCurrent() || ticket.voiceStopped) ||
                 ticket.voiceStopped && permit.canReportStop()) && sameRequest() && !held()
         // A message's own text stands last in its warning.
         val lead = action.content.filter { it.isNotBlank() && spoken.endsWith(" $it") }.maxByOrNull { it.length }?.let { spoken.removeSuffix(" $it") }
-        return speech.run(spoken, ::ready, action.kind, ::canReport, announcement, lead ?: spoken, ::dispatch)
+        return speech.run(spoken, ::ready, action.kind, ::canReport, announcement, lead ?: spoken, yes, ::dispatch)
     }
 
     /**
@@ -310,8 +332,10 @@ internal class AgentExecutor(
      * [DirectFinal.perform] receives the only [FinalPermit] there is, after the Stop window, and must spend it at the
      * moment it acts.
      */
-    fun commitDirect(final: DirectFinal, ownerWords: List<String>, current: () -> Boolean = { true }): Done {
+    fun commitDirect(final: DirectFinal, ownerWords: List<String>, current: () -> Boolean = { true },
+                     /** What waits for the owner's yes where nothing can be announced. */ asking: () -> HeldStep? = { null }): Done {
         interrupted = null
+        asks = null
         declined = false
         phoneRefused = false
         attempted = false
@@ -327,7 +351,7 @@ internal class AgentExecutor(
         try {
             preflight(final.facts, owner)?.let { return it }
             val announcement = AnnouncedAction(final.facts.kind)
-            return announced(final.facts, final.warning, owner, { sameRequest() && ownerWords == owner }, announcement,
+            return announced(final.facts, final.warning, owner, { sameRequest() && ownerWords == owner }, announcement, asking,
                 perform = { allowed -> final.perform(FinalPermit.issue(GuardKey,
                     out = { if (!final.byHands) hands.spokenFinal?.window?.out(final.facts.kind) }, allowed = allowed)) })
         } finally {
@@ -346,7 +370,6 @@ internal class AgentExecutor(
             phoneRefused = true
             return Done.Refused(reason, untouched = true)
         }
-        if (!Languages.now.announces) return refuse(ON_SCREEN, "last_tap")
         if (DirectRequest.isCall(request) && DirectRequest.number(request) == null) return refuse(NO_NUMBER, "direct_no_number")
         runCatching { hands.requestRefusal(request) }.getOrElse { DirectRequest.refused(DirectRequest.Refusal.REJECTED) }
             ?.let { return refuse(it, "direct_refused") }
@@ -364,7 +387,7 @@ internal class AgentExecutor(
             // Android refused to start it: nothing went out, so the planner may still do it on screen.
             phoneRefused = true
             done
-        }, ownerWords, current)
+        }, ownerWords, current) { HeldStep.of(step, facts, view, facts.recipientOrItem.joinToString(", ").ifEmpty { facts.control }, warning) }
     }
 
     /**
@@ -377,7 +400,6 @@ internal class AgentExecutor(
             phoneRefused = true
             return Done.Refused(reason, untouched = true)
         }
-        if (!Languages.now.announces) return refuse(ON_SCREEN, "last_tap")
         val desk = hands.notices() ?: return refuse(Notices.Access.NOT_GRANTED.sentence, "notice_unavailable")
         val target = runCatching { desk.target(act.id, act.who, act.app) }.getOrElse { Notices.Target.None(Notices.NO_MATCH) }
         val reply = when (target) {
@@ -385,7 +407,8 @@ internal class AgentExecutor(
             is Notices.Target.Several -> return refuse(Notices.which(target.choices), "notice_several")
             is Notices.Target.None -> return refuse(target.reason, "notice_none")
         }
-        val done = commitDirect(reply.final, ownerWords, current)
+        val done = commitDirect(reply.final, ownerWords, current) { HeldStep.of(Decision(act, "Replying", Effect.COMMIT), reply.final.facts, view, reply.notice.audience, reply.final.warning) }
+        if (asks != null) return done
         val said = reply.sentence(done)
         // The screen is untouched either way; what happened is the reply's own sentence.
         return if (done is Done.Refused) Done.Refused(said, untouched = done.untouched, interruptedFinal = done.interruptedFinal)
@@ -440,6 +463,7 @@ internal class AgentExecutor(
                 exact: Boolean = false,
                 current: () -> Boolean = { true }): Done {
         interrupted = null
+        asks = null
         declined = false
         phoneRefused = false
         attempted = false
@@ -500,10 +524,8 @@ internal class AgentExecutor(
         if (step.note != shown && (step.effect != Effect.COMMIT || step.act is Act.DragDrop || step.act is Act.Swipe)) onStep(step.note)
         shown = null
         if (!active()) return Done.Refused("Instruction changed.")
-        // Without announcements the last tap is the owner's, whatever effect the planner gave the step. Enter is no tap: the words are written first.
-        if (!Languages.now.announces && (AgentGate.lastTap(view, step.act) || step.act is Act.Type && step.effect == Effect.COMMIT)) {
-            SpokenFinal.log("outcome=last_tap")
-            if (step.act !is Act.Type) return Done.Refused(SpokenFinal.LAST_TAP, untouched = true)
+        // Where the owner is asked first, the words are written without Enter, so that they stand there meanwhile.
+        if (!Languages.now.announces && step.act is Act.Type && step.effect == Effect.COMMIT) {
             phoneRefused = true
             return Done.Refused(NO_ENTER, untouched = true)
         }
@@ -551,6 +573,7 @@ internal class AgentExecutor(
      * request alone. */
     fun move(page: ReadPage, move: ReadPage.Move, ownerWords: List<String>, current: () -> Boolean): Moved {
         interrupted = null
+        asks = null
         declined = false
         phoneRefused = false
         attempted = false
@@ -566,12 +589,10 @@ internal class AgentExecutor(
     }
 
     companion object {
-        /** For the planner: what has no last tap on a screen is never done in a language without announcements. */
-        const val ON_SCREEN = "Not done: in the owner's language the last tap is theirs. Prepare it on the screen, such as the draft in the chat or the number in the dialer, and Finish."
-        /** The same for words that Enter would send. */
-        const val NO_ENTER = "Not done: Enter can send here, and in the owner's language the last tap is theirs. Type the same without submit, effect NONE, then Finish."
+        /** For the planner, where the owner is asked before a final step: words that Enter would send. */
+        const val NO_ENTER = "Not done: Enter can send here. Type the same without submit, effect NONE, then Tap the button that sends, COMMIT. Without such a button Finish: the last tap is the owner's."
         /** What a refusal says to the owner: one that is meant for the planner is not for them. */
-        fun toOwner(reason: String) = if (reason == ON_SCREEN || reason == NO_ENTER) SpokenFinal.NOT_DONE else reason
+        fun toOwner(reason: String) = if (reason == NO_ENTER) SpokenFinal.NOT_DONE else reason
         /** A direct call whose address names no phone number, or a code. */
         const val NO_NUMBER = "A direct call needs a phone number in its address, not a code with * or #. Nothing was dialled. Do it on screen instead."
         fun sameScreen(first: ScreenView, second: ScreenView) =

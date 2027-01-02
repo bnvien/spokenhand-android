@@ -980,6 +980,79 @@ internal class LiveVoiceAgentTest : VoiceAudio, PlaybackPosition, VoiceAgentHost
         assertEquals(1, commentary().size)
     }
 
+    private val question = "Shall I send it to Mira?"
+    private fun askAloud() = done(VoiceOutcome(question, kind = VoiceOutcome.Kind.QUESTION))
+    /** Hands the newest words over and gives what was said since the question. */
+    private fun saidSince(at: Int): Dialogue? {
+        incoming("""{"type":"session.delegation.created","offset_ms":$at,"delegation":{"id":"answer","target":"client"}}""")
+        advanceTo(at + 2_000)
+        assertEquals("$trace", 2, requests.size)
+        return agent.dialogue
+    }
+
+    /** All of it in the order in which it was said, and nothing from before the question was given to the voice. */
+    @Test fun whatWasSaidSinceTheQuestionGoesWithTheAnswer() {
+        fun asked(said: String = question, answer: Int = 118_500, more: LiveVoiceAgentTest.() -> Unit = {}) = LiveVoiceAgentTest().run {
+            oneStepTask()
+            askAloud()
+            audioChunks(8, 3)
+            if (said.isNotEmpty()) words(said, 115_800, "output")
+            advanceTo(answer - 100)
+            more()
+            words("Ừ", answer)
+            advanceTo(answer + 300)
+            saidSince(answer + 300)
+        }
+        assertEquals(listOf(false to question, true to "Ừ"), asked())
+        assertEquals("Half of it was said", listOf(false to "Shall I send", true to "Ừ"), asked("Shall I send"))
+        assertNull("The voice has asked nothing yet", asked(""))
+        assertEquals("Something else was asked in between", listOf(false to "$question Do you want to hear it again?", true to "Ừ"), asked(answer = 121_500) {
+            audioChunks(6, 3)
+            words(" Do you want to hear it again?", 119_400, "output")
+            advanceTo(121_400)
+        })
+    }
+
+    /** Said before the question, handed over long after it. */
+    @Test fun aYesFromBeforeTheQuestionIsNoneHoweverLateItIsHandedOver() {
+        oneStepTask()
+        words("Ừ", 115_400)
+        askAloud()
+        advanceTo(117_200)
+        audioChunks(8, 3)
+        words(question, 117_200, "output")
+        advanceTo(120_200)
+        assertNull(saidSince(120_200))
+    }
+
+    @Test fun wordsThatAreTypedAreNoSpokenYes() {
+        oneStepTask()
+        askAloud()
+        audioChunks(8, 3)
+        words(question, 115_800, "output")
+        words("Ừ", 118_500)
+        advanceTo(118_800)
+        assertNotNull(saidSince(118_800))
+        agent.cancelOutcomeRetry()
+        assertNull(agent.dialogue)
+    }
+
+    /** Its words came while older speech was still held back, and were let go with its sound. */
+    @Test fun aQuestionWhoseWordsWaitedForTheirSoundIsThereToo() {
+        oneStepTask()
+        audioChunks(2, 3)
+        words("Looking", 115_700, "output")
+        askAloud()
+        advanceTo(116_500)
+        words(question, 116_500, "output")
+        assertTrue("$trace", trace.any { "gate=guard" in it })
+        audioChunks(8, 3)
+        advanceTo(119_400)
+        words("Ừ", 119_500)
+        advanceTo(119_800)
+        assertTrue(question in saidSince(119_800).orEmpty().first().second)
+    }
+
     @Test fun aQuestionTakesBackAGoodbyeSaidDuringTheWork() {
         // The goodbye has settled long before, or Live's answer to it only comes with the question.
         for (settled in listOf(false, true)) LiveVoiceAgentTest().apply {

@@ -1,5 +1,5 @@
-title: The last tap
+title: Asking first
 for: planner
 when: the phone can't announce final actions in the owner's language
 
-The phone can't announce a final action in {language} yet, so it refuses every COMMIT, and the last tap is the owner's. Prepare everything up to it on the screen: the draft in the right chat, the number in the dialer (action android.intent.action.DIAL), the chosen product or the cart before Buy or Checkout. Type without submit, except in a search. Then Finish with announce true, say that it is ready and which button they tap, by its English name. Whatever sends, calls, buys, posts or deletes stays COMMIT, never CHANGE or NONE.
+Before each COMMIT the phone itself asks the owner in {language}, naming what you give in recipient, message and step.note, and does it only after their yes. So never ask whether to send, call, buy, post or delete: prepare it on the screen and give the COMMIT. For a purchase, step.note names the item, the amount and the seller. Type a message without submit, then Tap the button that sends. What is final stays COMMIT, never CHANGE or NONE.

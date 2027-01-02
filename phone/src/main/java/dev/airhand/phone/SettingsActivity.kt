@@ -275,9 +275,9 @@ class SettingsActivity : Screen() {
     private fun LinearLayout.callsPage() {
         addView(card().apply { assistantName() }, -1, -2)
         gap(12)
-        addView(card().apply { powerButton() }, -1, -2)
-        gap(12)
         addView(card().apply { languages() }, -1, -2)
+        gap(12)
+        addView(card().apply { powerButton() }, -1, -2)
         gap(12)
         addView(card().apply {
             heading("What you hear and see")
@@ -431,7 +431,7 @@ class SettingsActivity : Screen() {
         words { goodbye }
         if (!now.announces) {
             divider()
-            label("Messages, calls and purchases: $APP_NAME gets everything ready, and the last tap is yours.", 14, quiet)
+            label("Messages, calls and purchases: $APP_NAME asks first, and only your yes does it.", 14, quiet)
         }
     }
 

@@ -330,7 +330,7 @@ internal class SpokenFinal(
     private val sleep: (Long) -> Unit,
     private val prepare: (ReadbackWindow.Ticket) -> Boolean,
     private val audible: (String, ReadbackWindow.Ticket, () -> Boolean) -> Boolean,
-    private val available: () -> Boolean = { true },
+    val available: () -> Boolean = { true },
     val beforeTap: () -> Boolean = { true },
     private val feedback: Boolean = false,
     private val unavailableCause: () -> String = { "session_unavailable" },
@@ -357,9 +357,11 @@ internal class SpokenFinal(
             feedbackCurrent: (ReadbackWindow.Ticket) -> Boolean = { current() },
             announcement: AnnouncedAction? = null,
             /** [words] up to a message's own text. Empty: found in them. */
-            lead: String = "", dispatch: (() -> Boolean) -> Done): Done {
-        // The one way to every final action. Without an announcement in the owner's language there is none.
-        if (!Languages.now.announces) return Done.Refused(LAST_TAP, untouched = true).also { timing("outcome=last_tap") }
+            lead: String = "",
+            /** The owner was asked instead and said yes ([HeldStep]): nothing is announced or waited for. */
+            agreed: Boolean = false, dispatch: (() -> Boolean) -> Done): Done {
+        // The one way to every final action. Without an announcement in the owner's language there is none but by their yes.
+        if (!Languages.now.announces && !agreed) return Done.Refused(LAST_TAP, untouched = true).also { timing("outcome=last_tap") }
         var outcome: String? = "announcement_failed"
         var reason: String? = null
         val ticket = window.begin() ?: return Done.Refused(INTERRUPTED, untouched = true).also {
@@ -440,7 +442,7 @@ internal class SpokenFinal(
             return Done.Refused(line, untouched = true, interruptedFinal = InterruptedFinal(kind, spoken))
         }
         try {
-            val completed = try {
+            val completed = if (agreed) runCatching { valid() && prepare(ticket) && valid() }.getOrDefault(false) else try {
                 // The local speech path holds and flushes the model's audio, as in 1.6.0. A warning
                 // in the model's own voice leaves ordinary conversation audible.
                 ticket.failure = "playback_flush"
@@ -552,7 +554,7 @@ internal class SpokenFinal(
 
         const val FAILED = "I stopped because I couldn’t play the announcement. Check mute, audio output and speech settings."
 
-        /** In a language without announcements. */
+        /** In a language without announcements, where the owner can't be asked either. */
         const val LAST_TAP = "Everything is ready. Please make the last tap yourself."
 
         /** The same where nothing shows that it is ready. */

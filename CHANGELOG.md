@@ -2,6 +2,11 @@
 
 Newest first.
 
+## Unreleased
+
+- In Vietnamese, and in every language that is added later, SpokenHand now asks before a message, a call, a purchase or anything else that is final: whom or what it is for, and what the message says. It is done only when you say yes, in your own words. If you say nothing, no or something unclear, nothing is sent and everything stays ready on the screen. Say "yes, but fifteen minutes", and it changes the message and asks again. Until now you had to make the last tap yourself. In English nothing changes: such steps are announced, and "Stop" still stops them.
+- In Setup › Calls, Language now comes second, right below "Assistant's name".
+
 ## 4.30.0 — January 1, 2027
 
 - SpokenHand can tap a button while it is still planning the rest of your request. If several buttons on a new page match the same name, it takes another look before choosing.
