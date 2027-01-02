@@ -51,7 +51,7 @@ console.log('pos '+p.toFixed(3));document.getElementById('n').textContent=(Math.
     }
 
     /** An app's own pager: pages of its width, settling on the nearest page or on the next one after a fling. */
-    private inner class Pages(slider: Boolean = false) : HorizontalScrollView(this) {
+    private inner class Pages(slider: Boolean = false, alike: Boolean = false, bare: Boolean = false, private val first: Int = 0) : HorizontalScrollView(this) {
         private val row = LinearLayout(context)
         init {
             isHorizontalScrollBarEnabled = false; contentDescription = "Photos"
@@ -62,10 +62,10 @@ console.log('pos '+p.toFixed(3));document.getElementById('n').textContent=(Math.
                         override fun onStartTrackingTouch(s: SeekBar) {}
                         override fun onStopTrackingTouch(s: SeekBar) {}
                     }) }, FrameLayout.LayoutParams(-1, dp(80), Gravity.CENTER))
-            } else photo(n), LinearLayout.LayoutParams(1, -1))
+            } else photo(n).apply { if (alike) text = if (bare && n > 1) "" else "Photo by Mara Quill" }, LinearLayout.LayoutParams(1, -1))
             addView(row, LayoutParams(-2, -1))
             addOnLayoutChangeListener { _, l, _, r, _, _, _, _, _ -> if (r > l && row.getChildAt(0).layoutParams.width != r - l) {
-                for (i in 0 until row.childCount) row.getChildAt(i).layoutParams = LinearLayout.LayoutParams(r - l, -1); post { row.requestLayout() } } }
+                for (i in 0 until row.childCount) row.getChildAt(i).layoutParams = LinearLayout.LayoutParams(r - l, -1); post { row.requestLayout(); if (first > 0) postDelayed({ scrollTo(first * width, 0) }, 300) } } }
         }
         private fun page() = if (width == 0) 0 else (scrollX + width / 2) / width
         private var from = 0
@@ -113,6 +113,13 @@ console.log('pos '+p.toFixed(3));document.getElementById('n').textContent=(Math.
             "fling" -> root.addView(flings(), fill)
             "calendar" -> root.addView(CalendarView(this).also { c -> c.setDate(1_797_990_000_000L)
                 c.viewTreeObserver.addOnPreDrawListener { pager(c)?.takeIf { it.width > 0 }?.let { pos(it.scrollX.toFloat() / it.width) }; true } }, fill)
+            // Every photo carries the same words, or with "-bare" none but the first. "-last" begins at the last one, "-film" has a playing film beside it.
+            "alike", "alike-bare", "alike-last", "alike-film", "alike-film-last" -> root.addView(LinearLayout(this).apply {
+                addView(Pages(alike = true, bare = "bare" in scene, first = if (scene.endsWith("last")) 7 else 0), LinearLayout.LayoutParams(0, -1, 2f))
+                if ("film" in scene) addView(View(context).apply { contentDescription = "A film"; var n = 0
+                    fun play() { setBackgroundColor(Color.HSVToColor(floatArrayOf(n++ * 47f % 360, .7f, .8f))); postDelayed({ play() }, 120) }
+                    play() }, LinearLayout.LayoutParams(0, -1, 1f))
+            }, fill)
             "split" -> root.addView(LinearLayout(this).apply {
                 addView(ScrollView(context).apply { addView(LinearLayout(context).apply { orientation = LinearLayout.VERTICAL
                     for (n in 1..20) addView(TextView(context).apply { text = "Row $n"; textSize = 20f; setPadding(30, 40, 30, 40); isClickable = true

@@ -131,8 +131,8 @@ internal object LocalMoves {
         return when (act) {
             is Act.Control -> report.takeIf { when {
                 act.control != SystemControl.MEDIA -> true
-                act.value == "pause" -> it.endsWith(NOTHING_PLAYS)
-                else -> it.endsWith(PLAYS)
+                act.value == "pause" -> it.endsWith(NOTHING_PLAYS) || it == ForegroundPlayer.PAUSED
+                else -> it.endsWith(PLAYS) || it == ForegroundPlayer.PLAYING
             } }?.let { (if (act.value == "pause") "Paused." else it) to false }
             is Act.Own -> when (act.move) {
                 OwnMove.BRIGHTNESS, OwnMove.SCREENSHOT -> report.takeIf { it.isNotEmpty() }?.let { it to false }

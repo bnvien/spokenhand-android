@@ -64,6 +64,11 @@ class CallLab : BroadcastReceiver() {
                 phone.vault.save(("sk-lab" + "0".repeat(40)).toByteArray())
                 DeviceKey(phone, KeySlot.ANTHROPIC).save(("sk-ant-lab" + "0".repeat(40)).toByteArray())
             }
+            // What sorts new words, prepared: "next" asks for the last move once more.
+            "repeats" -> PhoneService.testRouter = object : LiveFollowUp {
+                override fun decide(active: List<String>, incoming: List<String>, permit: AccessWindow) =
+                    if (incoming.last() == "next") LiveFollowUp.Intent.REPEAT else LiveFollowUp.Intent.CONTINUE
+            }
             // Gemini's, which only the decision model can need.
             "google" -> DeviceKey(phone, KeySlot.GOOGLE).save(("AQ.lab" + "0".repeat(40)).toByteArray())
             "forget" -> for (slot in KeySlot.entries) DeviceKey(phone, slot).eraseStoredKey()
@@ -102,7 +107,7 @@ class CallLab : BroadcastReceiver() {
             "off" -> {
                 phone.shareScreen = false
                 phone.hideOrbAfterCall = true
-                LiveConnection.testLine = null; PhoneService.testBrain = null; PhoneService.testSearch = null; PhoneService.testSummary = null; PhoneService.testDial = null; HeadLab.run(phone, "head-off", ""); ChatDesk.testFollowUp = null }
+                LiveConnection.testLine = null; PhoneService.testBrain = null; PhoneService.testRouter = null; PhoneService.testSearch = null; PhoneService.testSummary = null; PhoneService.testDial = null; HeadLab.run(phone, "head-off", ""); ChatDesk.testFollowUp = null }
         }
     }
 
@@ -283,6 +288,13 @@ internal class LabBrain(private val asked: String) : Brain {
             "open" -> if (view.appName == "Clock") step(Act.Finish("Clock is open.", "", announce = true, endCall = Goodbye.mentioned(asked)), "Done") else step(Act.OpenApp("Clock"), "Opening Clock")
             // Goes on until somebody stops it.
             "long" -> if (n % 2 == 1) step(Act.OpenApp("Settings"), "Opening Settings") else step(Act.Home, "Going home")
+            // "film pause" or "film play": the media step, and then what the phone said of it.
+            "film" -> if (n == 1) step(Act.Control(SystemControl.MEDIA, asked.substringAfter(' ')), "Asking the player", Effect.CHANGE)
+                else step(Act.Finish(history.last().result.take(200), ""), "Answering")
+            // The next photo and its ending in one answer. What comes after that only looks.
+            "turn" -> if (n == 1) step(Act.Scroll(view.items.first { it.scrollable && it.axis == "horizontal" }.ref, Direction.RIGHT), "Next photo")
+                    .copy(following = listOf(step(Act.Finish("The next photo", "", announce = false, again = listOf("next")), "Done")))
+                else step(Act.Finish("It did not turn.", ""), "Answering")
             // Three stops, and then how it ends is the request's last word.
             "errand" -> when (n) {
                 1 -> step(Act.OpenApp("Settings"), "Opening Settings")

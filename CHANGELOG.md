@@ -8,6 +8,12 @@ Newest first.
 - In Vietnamese you can talk, ask, search the web, open apps, scroll and have things looked up or filled in. For messages, calls, purchases and everything else that is final, SpokenHand gets everything ready and leaves the last tap to you, because it can't announce such steps in Vietnamese yet.
 - If your phone still needs to download its speech recognition for the language, the page says so and starts Android's own download.
 
+## 4.28.2 — January 1, 2027
+
+- Say "pause the video" or "play it", and SpokenHand now notices that it worked when the player reports it a moment late, as videos on web pages do. Before, it could say that it couldn't confirm the change, or start the video again.
+- When the planner pauses or plays something, it now uses the player of the app in front and hears whether that worked.
+- "Next" in a photo viewer works at once again and again, also when all photos carry the same words, such as the same author and date. Before, SpokenHand thought that nothing had happened and tried once more.
+
 ## 4.28.1 — January 1, 2027
 
 - "Scroll all the way up" goes on until the top, also on a very long page. Before, it gave up after ten seconds. It is faster too, and if something stops it earlier, SpokenHand says plainly that it has stopped.

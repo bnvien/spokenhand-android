@@ -44,6 +44,8 @@
         <activity android:name=".MovingActivity" android:exported="true" android:label="Lab Moving"/>
         <!-- Debug only: long pages to go all the way up and down. -->
         <activity android:name=".LongActivity" android:exported="true" android:label="Lab Long"/>
+        <!-- Debug only: a web page with a film whose buttons hide and whose media session answers late. -->
+        <activity android:name=".FilmActivity" android:exported="true" android:label="Lab Film"/>
         <!-- Debug only: pages that fill late, at once or never. -->
         <activity android:name=".SlowActivity" android:exported="true" android:label="Lab Slow" android:launchMode="singleTop">
             <intent-filter>
