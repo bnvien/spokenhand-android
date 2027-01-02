@@ -37,7 +37,7 @@ internal fun voiceSession(phone: PhoneApp, choice: EngineChoice, host: SessionHo
     readback.listen = { ticket -> AndroidStopListener(phone, readback, ticket) }
     // Loaded while the call connects, so that the first warning finds it ready. Not where the owner is asked first: then nothing is announced.
     val ear = if (!Languages.now.announces) null else
-        java.util.concurrent.FutureTask { runCatching { StopModel(phone) }.onFailure { SpokenFinal.log("small_ear_unavailable cause=load") }.getOrNull() }
+        java.util.concurrent.FutureTask { runCatching { StopModel(phone).also { SpokenFinal.log("small_ear_loaded") } }.onFailure { SpokenFinal.log("small_ear_unavailable cause=load") }.getOrNull() }
     if (ear != null) {
         Thread(ear, "Airhand stop ear load").apply { isDaemon = true; start() }
         readback.listenToo = { ticket -> SmallStopListener(readback, ticket, SystemClock::elapsedRealtime) { SmallStopListener.ears(ear.get(), ticket, readback) } }

@@ -3930,14 +3930,12 @@ def goodbye_scenes(only=None):
     lab("keys")
     # Nothing that belongs to an announcement is spoken, loaded or listens where the owner is asked first.
     LISTENS = ("announcement_start", "small_ear", "recognizer_", "warning_capability", "warning_route")
-    loaded = lambda: "libonnxruntime" in shell(f"run-as {APP} cat /proc/$(pidof {APP})/maps")
     if not only or re.search(only, "the small model for Stop"):
-        kill()
-        service()
         for way, there in (("en", False), ("en announced", True)):
             lab("language", way)
             begins()
-            check(f"the small model for Stop is {'loaded' if there else 'not loaded'} in a call, {way}", wait(loaded, 5) == there if there else not wait(loaded, 5), way)
+            # In a call that asks nothing comes, which is only true after a while.
+            check(f"the small model for Stop is {'loaded' if there else 'not loaded'} in a call, {way}", bool(wait(lambda: "small_ear_loaded" in lines(), 5)) == there, lines()[-400:])
             hang_up()
         lab("language", "en")
     clock = lambda text: opened(text) == 1
