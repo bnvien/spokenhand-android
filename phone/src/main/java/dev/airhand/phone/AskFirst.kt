@@ -24,14 +24,16 @@ internal class HeldStep(val step: Decision, private val action: ActionFacts, vie
 
     /** Whether [other], which the planner gave on [view], is this very step alone. */
     fun named(other: Decision, view: ScreenView, apps: List<String>) = other.following.isEmpty() && other.effect == Effect.COMMIT &&
-        on(view, apps)?.let { it.act == other.act || control != null && AnnouncedAction.control(view, it.act) == AnnouncedAction.control(view, other.act) } == true
+        on(view, apps)?.let { it.act == other.act || control != null && level(it.act) == level(other.act) && AnnouncedAction.control(view, it.act) == AnnouncedAction.control(view, other.act) } == true
+    /** How far a slider goes. Another one is another step: half the sum is not the whole. */
+    private fun level(act: Act) = (act as? Act.Tap)?.level
 
     /** The step on a fresh look at the page: its one control ([AnnouncedAction.mark]) with the same facts. Null when anything of it has changed. */
     fun on(view: ScreenView, apps: List<String>): Decision? {
         if (page != null) return step.takeIf { Hands.sameApproval(page, view) }
         if (control == null) return step
         if (view.app != app || view.window != window) return null
-        return view.items.filter { (it.tappable || it.settable) && it.enabled && AnnouncedAction.mark(view, it) == mark }.map { step.copy(act = when (val act = step.act) {
+        return view.items.filter { (if (level(step.act) != null) it.settable || it.tappable else it.tappable) && it.enabled && AnnouncedAction.mark(view, it) == mark }.map { step.copy(act = when (val act = step.act) {
             is Act.Tap -> act.copy(ref = it.ref)
             is Act.LongPress -> act.copy(ref = it.ref)
             else -> Act.Tap(it.ref)
