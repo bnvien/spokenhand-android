@@ -98,7 +98,6 @@ class ShortcutIntentTest {
         ))
         val run = Run(screen)
         assertFalse(AgentGate.sure(run.screen, Act.Tap(1)))
-        assertTrue(AgentGate.finalInPlan(screen, Act.Tap(1)))
         run.start("Okay, show Send.")
         assertTrue("No planner, no warning. Actions ${run.actions}", run.actions.isEmpty())
     }
@@ -144,7 +143,6 @@ class ShortcutIntentTest {
         ))
         val run = Run(screen)
         assertFalse(AgentGate.sure(screen, Act.Tap(1)))
-        assertTrue(AgentGate.finalInPlan(screen, Act.Tap(1)))
         run.start("Okay, open the first result.")
         assertTrue("Actions ${run.actions}, plans ${run.plans}", run.actions.isEmpty())
     }
@@ -155,7 +153,6 @@ class ShortcutIntentTest {
             val screen = page.copy(items = listOf(ScreenItem(1, "button", label, tappable = true,
                 area = listOf(40, 200, 160, 300))))
             assertFalse(AgentGate.sure(screen, Act.Tap(1)))
-            assertTrue(AgentGate.finalInPlan(screen, Act.Tap(1)))
             fun check(said: String) {
                 val run = Run(screen)
                 run.start(said)

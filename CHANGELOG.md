@@ -9,6 +9,7 @@ Newest first.
 - A swipe that is final, such as one that deletes a mail, is asked about too. After your yes it is made only if the page is still the same. In Vietnamese you had to make it yourself until now. A spot in a picture without a button stays yours to tap, now in English too.
 - The small model on the phone that listened for "Stop" during an announcement no longer runs.
 - "Continue" after a message was sent is an ordinary request again.
+- When mapping an app, SpokenHand uses the page and its picture to decide which buttons to open, even when their names are in another language.
 
 ## 4.32.0 — January 1, 2027
 

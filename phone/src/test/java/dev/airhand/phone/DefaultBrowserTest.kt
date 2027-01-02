@@ -90,7 +90,7 @@ class DefaultBrowserTest {
             assertTrue(app, AgentGate.addressBar(app, field("$app:id/$id")))
             // With another default, Chrome in front searches as before.
             val view = ScreenView(app, "Browser", listOf(field("$app:id/$id")), keyboard = true, browser = "Edge")
-            assertFalse(app, AgentGate.looksFinal(view, Act.Type(1, "coffee", submit = true)))
+            assertEquals(app, AgentGate.Check.Allow, AgentGate.classify(view, emptyList(), Decision(Act.Type(1, "coffee", submit = true), "")))
         }
     }
 }

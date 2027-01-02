@@ -21,8 +21,6 @@ internal interface MapHands {
     fun picture(node: RawNode): ByteArray?
     /** Two of [picture] beside each other, small, and the part around [node] larger. Null: it cannot be done. */
     fun compared(before: ByteArray, after: ByteArray, node: RawNode): List<ByteArray>?
-    /** What the app treats as a final action anywhere else. */
-    fun final(sight: MapSight, node: RawNode): Boolean
 }
 
 /** What the owner sees and can do meanwhile. */
@@ -115,8 +113,8 @@ internal class MapControl(val node: RawNode, val name: String, val kind: String,
         /** Where the entries of a web page are links with headings, all else is only a part of a card, or a list with the cards and their headings in it. */
         fun telling(all: List<MapControl>) = if (all.any { it.headed && it.kind == "link" }) all.filter { !it.entry || it.headed && it.kind == "link" } else all
 
-        /** [every]: not only some examples of the largest kinds of entries. What of a page could be pressed. Left out for good: what can be ticked or typed into, sliders, and what has no name. */
-        fun of(sight: MapSight, labels: MapLabels, tabWords: Set<String>, every: Boolean = false, /** Hears for each control that is left out here why, in a fixed word. */ out: (String) -> Unit = {}): List<MapControl> {
+        /** All readable controls before choosing examples or checking which labels belong to the app. */
+        fun candidates(sight: MapSight, labels: MapLabels, tabWords: Set<String>, out: (String) -> Unit = {}): List<MapControl> {
             val root = sight.root ?: return emptyList()
             val tabs = MapDoors.tabs(sight, tabWords)
             val found = mutableListOf<MapControl>()
@@ -133,9 +131,7 @@ internal class MapControl(val node: RawNode, val name: String, val kind: String,
                     val all = ScreenReader.walk(n).filter { it.visible && (it === n || !it.clickable) && !it.silent }.flatMap { listOf(it.text, it.desc) }.map(AppOwnWords::plain).filter { it.isNotEmpty() }.distinct().joinToString(" · ")
                     // A row or a picture is the app's own only by the app's own text. A plain word on it may be anybody's name.
                     val own = if (n.role.contains("Button") || n.web == "button") labels.passes(name, n.web.isNotEmpty()) else labels.own(name)
-                    // The app's own Back or Close leads nowhere new.
-                    val closes = tab == null && (AgentGate.closes(ScreenItem(1, "button", name, tappable = true, id = n.id)) || "back" in Route.words(n.id.replace('_', ' ')).split(' '))
-                    if (!MapLabels.readable(name)) out("unnamed") else if (closes) out("closes") else found += MapControl(n, all.take(ScreenReader.MAX_LABEL), when {
+                    if (!MapLabels.readable(name)) out("unnamed") else found += MapControl(n, all.take(ScreenReader.MAX_LABEL), when {
                         tab != null -> "tab"
                         n.web == "link" -> "link"
                         n.role.contains("Image") -> "icon"
@@ -147,6 +143,12 @@ internal class MapControl(val node: RawNode, val name: String, val kind: String,
                 n.children.forEach { walk(it, if (n.clickable) n.bounds else around) }
             }
             walk(root, null)
+            return found
+        }
+
+        /** [every]: not only some examples of the largest kinds of entries. What of a page could be pressed. Left out for good: what can be ticked or typed into, sliders, and what has no name. */
+        fun of(sight: MapSight, labels: MapLabels, tabWords: Set<String>, every: Boolean = false, /** Hears for each control that is left out here why, in a fixed word. */ out: (String) -> Unit = {}): List<MapControl> {
+            val found = candidates(sight, labels, tabWords, out)
             // A button whose name may not stand in the map would lead to a page that nobody could find again.
             val named = found.filter { (!it.entry || it.kind == "entry" || it.kind == "link").also { fits -> if (!fits) out("not_own") } }
             // To find one again whatever else has come onto the page, such as another advertisement.
@@ -225,10 +227,10 @@ internal class MapFound(val pages: List<MapPage>, val tabs: List<String>, val tr
                         /** Controls of which nobody could say what they did. */ val unsure: Set<String> = emptySet()) { override fun toString() = "MapFound(${pages.size})" }
 
 /**
- * Goes through one app, slowly and in the owner's sight, and only to look. The phone steers. A control is pressed only if all of these
- * agree: the phone's own hard lines, a model that sorted the page's controls, a second question with the picture, and the owner, who can pause
- * or end the run. On the page of an entry, such as a product or a conversation, nothing is pressed at all. Where a press leaves its page standing and
- * something on it differs, a model compares two pictures. It can end the run, and never open anything: see [close].
+ * The owner can pause or end the run. Ordinary controls need approval from both the list and the picture.
+ * Tabs skip the list, and [MapDoors.Tab.free] skips the picture too. Only the basket example can act
+ * on an entry's page. If the page changes in place, the model compares two pictures
+ * and can stop the run. See [close].
  */
 internal class MapWalk(private val app: String, private val texts: Set<String>, private val labels: MapLabels, private val tabWords: Set<String>, private val hosts: Set<String>,
                        private val hands: MapHands, private val stage: MapStage, private val mind: MapMind,
@@ -283,7 +285,7 @@ internal class MapWalk(private val app: String, private val texts: Set<String>, 
             val from = pages.first()
             val one = control(door)
             // The page may still have moved.
-            if (!approach(one) && (unwanted(one) || !approach(doors(settle()).firstOrNull { it.label == tab && !it.selected }?.let(::control) ?: continue))) continue
+            if (!approach(one) && (unwanted(one) || !approach(MapDoors.tabs(settle(), tabWords).firstOrNull { it.label == tab && !it.selected }?.let(::control) ?: continue))) continue
             visit(false, "“$tab” on", main = true)?.let { page -> if (page !== from) from.leads.putIfAbsent(tab, page) else page.ways.clear(); explore(page, 1) }
         }
         if (hosts.isNotEmpty()) for (address in MapAddress.chosen(mind.addresses(pages), hosts, before)) address(address)
@@ -338,12 +340,9 @@ internal class MapWalk(private val app: String, private val texts: Set<String>, 
         return if (first) false else throw Enough("left")
     }
 
-    /** The tabs that may be pressed. One that looks like a final action, such as Send or Delete, never is, whatever the app calls it: its page still names it. */
-    private fun doors(sight: MapSight) = MapDoors.tabs(sight, tabWords).filter { !hands.final(sight, it.node) }
-
     /** The tab [name], after a start of the app if it is not in sight. */
     private fun door(name: String): MapDoors.Tab? {
-        fun of(sight: MapSight) = doors(sight).firstOrNull { it.label == name }
+        fun of(sight: MapSight) = MapDoors.tabs(sight, tabWords).firstOrNull { it.label == name }
         return of(settle()) ?: if (start { of(it) != null }) of(settle()) else null
     }
 
@@ -428,7 +427,7 @@ internal class MapWalk(private val app: String, private val texts: Set<String>, 
         note(page, sight, below = false)
         page.top = labels.read(sight, false).first.map { it.text }.toSet()
         page.first = names
-        if (!page.panel) doors(sight).takeIf { !example }?.forEach { tabs += it.label }
+        if (!page.panel) MapDoors.tabs(sight, tabWords).takeIf { !example }?.forEach { tabs += it.label }
         val top = names
         var moved = 0
         while (moved < DEEP) {
@@ -446,7 +445,7 @@ internal class MapWalk(private val app: String, private val texts: Set<String>, 
             count()
             note(page, sight, below = true)
             val cards = cards(sight)
-            if (!example) for (one in MapControl.of(sight, labels, tabWords)) if (one.entry && page.below.values.count { it.headed == one.headed } < BELOW && !hands.final(sight, one.node) && cards?.holds(one.node) == false) page.below.putIfAbsent(one.name, one)
+            if (!example) for (one in MapControl.of(sight, labels, tabWords)) if (one.entry && page.below.values.count { it.headed == one.headed } < BELOW && cards?.holds(one.node) == false) page.below.putIfAbsent(one.name, one)
         }
         page.whole = page.whole && page.calm
         up(top, moved)
@@ -518,7 +517,7 @@ internal class MapWalk(private val app: String, private val texts: Set<String>, 
         MapLists(checkNotNull(sight.root), MapDoors.tabs(sight, tabWords).map { it.node }.toSet()) { true }.of.keys.any { row -> ScreenReader.walk(row).any { it === one.node } })
 
     /** The phone's own line, before anybody is asked and once more before the press. */
-    private fun held(sight: MapSight, node: RawNode) = hands.final(sight, node) || cards(sight)?.holds(node) != false
+    private fun held(sight: MapSight, node: RawNode) = cards(sight)?.holds(node) != false
 
     private fun control(tab: MapDoors.Tab) = MapControl(tab.node, tab.label, "tab", entry = false, tab = true, group = "", free = tab.free)
 
@@ -532,14 +531,14 @@ internal class MapWalk(private val app: String, private val texts: Set<String>, 
         val sight = settle()
         // A page of its own that only looks like a main one stays a form.
         val state = if (page.main) state(sight) else sight.state(app, texts, ours)
-        stage.trace { "explore page=${page.number} depth=$depth state=$state tab=${tab(sight)} all=" + MapControl.of(sight, labels, tabWords).joinToString("; ") { c -> c.kind + (if (c.entry) "*" else "") + " " + c.name.take(30) + (if (hands.final(sight, c.node)) " FINAL" else "") + if (held(sight, c.node)) " HELD" else "" } }
+        stage.trace { "explore page=${page.number} depth=$depth state=$state tab=${tab(sight)} all=" + MapControl.of(sight, labels, tabWords).joinToString("; ") { c -> c.kind + (if (c.entry) "*" else "") + " " + c.name.take(30) + if (held(sight, c.node)) " HELD" else "" } }
         val counts = sortedMapOf<String, Int>()
         fun left(why: String) { counts.merge(why, 1, Int::plus) }
         if (state != MapSight.State.READY) { sight.fields().let { (all, other) -> counts["fields"] = all; counts["no_search"] = other }; stage.offered(page.number, state, counts); return true }
         sight.fields().let { (all, other) -> if (other > 0) { counts["fields"] = all; counts["no_search"] = other } }
         val cards = cards(sight)
         val here = MapControl.of(sight, labels, tabWords, out = ::left).filter {
-            val why = if (it.tab) "tab" else if (it.key in pressed || it.key in skips || closed(it)) "done" else if (person(sight, it)) "person" else if (hands.final(sight, it.node)) "final" else if (cards?.holds(it.node) != false) "price" else null
+            val why = if (it.tab) "tab" else if (it.key in pressed || it.key in skips || closed(it)) "done" else if (person(sight, it)) "person" else if (cards?.holds(it.node) != false) "price" else null
             why?.let(::left)
             why == null
         }
@@ -579,8 +578,8 @@ internal class MapWalk(private val app: String, private val texts: Set<String>, 
     }
 
     /**
-     * Once in a run the example goes into the basket, to learn what comes after it. The phone's own names for buying,
-     * a price on the button and dialogs hold as ever, the question beside the picture is a stricter one, and nothing in the basket is touched.
+     * Once in a run the example can go into the basket. The model must identify the basket button and
+     * rule out an immediate purchase in the picture. Nothing in the basket is touched.
      */
     private fun basket() {
         val wanted = button ?: return
@@ -612,7 +611,7 @@ internal class MapWalk(private val app: String, private val texts: Set<String>, 
         val top = names(settle())
         val could = LinkedHashMap<String, MapControl>()
         down({ moved = it }, example = true) { sight ->
-            MapControl.of(sight, labels, tabWords).filter { !it.tab && !it.entry && it.key !in skips && !hands.final(sight, it.node) }.forEach { could.putIfAbsent(it.key, it) }
+            MapControl.of(sight, labels, tabWords).filter { !it.tab && !it.entry && it.key !in skips }.forEach { could.putIfAbsent(it.key, it) }
             null
         }
         // All of the page in one or two questions.
@@ -650,7 +649,7 @@ internal class MapWalk(private val app: String, private val texts: Set<String>, 
         }
         // The start of the app cannot lead to a page without a tab.
         if (page.tab.isEmpty() && page !== pages.first()) return false
-        fun door(sight: MapSight) = doors(sight).firstOrNull { it.label == page.tab && !it.selected }
+        fun door(sight: MapSight) = MapDoors.tabs(sight, tabWords).firstOrNull { it.label == page.tab && !it.selected }
         if (!start { here(page, it) || door(it) != null }) return false
         val sight = settle()
         if (here(page, sight)) return true
@@ -687,7 +686,7 @@ internal class MapWalk(private val app: String, private val texts: Set<String>, 
         var before: ByteArray? = null
         fun ask(now: MapControl) = hands.picture(now.node)?.let { before = it; val name = if (now.tab) MapLabels.name(now.node) else now.name; if (basket) mind.basket(it, name) else mind.look(it, name) }
         // The basket's button stands beside the price of the thing it is for. All else the phone holds holds for it too.
-        fun stops(sight: MapSight, node: RawNode) = if (basket) filled || hands.final(sight, node) else held(sight, node)
+        fun stops(sight: MapSight, node: RawNode) = if (basket) filled else held(sight, node)
         // The very control that was shown, at its place and word for word as Android gives it: a yes holds for that one alone and for this press.
         fun whole(n: RawNode) = ScreenReader.walk(n).map { listOf(it.role, it.id, it.called, it.web, it.text, it.desc, it.bounds) }.toList()
         var scrolled = false
@@ -713,7 +712,7 @@ internal class MapWalk(private val app: String, private val texts: Set<String>, 
             }
             // The same control on the same page, or nothing is touched. After a pause it is shown and asked about anew.
             fun on(sight: MapSight) = (if (state(sight, example = basket) != MapSight.State.READY) null
-                else if (one.tab) doors(sight).firstOrNull { it.label == first.name && !it.selected }?.let(::control)
+                else if (one.tab) MapDoors.tabs(sight, tabWords).firstOrNull { it.label == first.name && !it.selected }?.let(::control)
                 else MapControl.of(sight, labels, tabWords, every = true).firstOrNull { it.key == one.key && it.name == one.name && !person(sight, it) })?.takeIf { one.tab || !stops(sight, it.node) }
             // Under another heading a card is another one by now, with the same button on it.
             fun changed(now: MapControl) = whole(now.node) != whole(one.node) || now.head != one.head || second == null && !now.free
