@@ -48,7 +48,9 @@ internal data class ScreenItem(
     val held: Boolean = false,
     /** Local only. An identifier of this phone may stand in it, such as its IMEI ([DeviceIdentifiers]). The planner reads it like any
      * row; the voice is not told of it by itself ([PhoneNow]). */
-    val unspoken: Boolean = false
+    val unspoken: Boolean = false,
+    /** Local Android editor metadata, for following a field which takes the input focus. */
+    val focused: Boolean = false, val editorClass: String = ""
 )
 
 internal data class RowInfo(val text: String, val hint: String, val id: String, val popup: Boolean)

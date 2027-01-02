@@ -826,6 +826,10 @@ internal object AgentGate {
         owner.lastOrNull { aboutSending.containsMatchIn(Route.words(it)) }?.let { draftOnly(listOf(it)) } == true
 
 
+    /** Only editor metadata. The planner did not choose Enter in a different message box. */
+    fun messageEditor(item: ScreenItem) = !SearchBox.field(item) &&
+        (chat.containsMatchIn(controlId(item)) || chat.containsMatchIn(controlId(item.editorClass.ifEmpty { item.role })))
+
     fun messageField(view: ScreenView, act: Act.Type): Boolean {
         val field = view.items.singleOrNull { it.ref == act.ref } ?: return false
         val hint = Route.words(field.hint)

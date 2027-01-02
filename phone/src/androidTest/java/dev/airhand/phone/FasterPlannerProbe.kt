@@ -1554,6 +1554,18 @@ internal class FasterPlannerProbe(private val host: Instrumentation, private val
     /** Pages that open empty and fill late, never, or at once, each as it was before and as it is now. The wait is the time
      *  from the planner's answer to its next question. */
     private fun pageScenes() = with(LineAnswers) {
+        for (kind in listOf("bar", "swap")) {
+            val edit = step(op("Type", "target" to JSONObject().put("ref", 1), "text" to "hoa tím", "submit" to false))
+            scene("editor: $kind", listOf(answer(edit, finish("hoa tím"))), start = ".SwipeActivity --es scene editor-$kind") {
+                say("Find violet flowers"); ended()
+                val page = PhoneHands(service, { true }).observe()
+                expect("only the new editor was filled", page?.items?.singleOrNull { it.editable }?.let {
+                    it.hint == "Tìm tranh" && it.text == "hoa tím"
+                } == true, acts())
+                expect("one answer", state() == "FINISH" && far.questions.size == 1, far.questions.size)
+                expect("one edit", acts().count { it.startsWith("Type:") } == 1 && acts().size == if (kind == "bar") 2 else 1, acts())
+            }
+        }
         fun slow(ms: Int) = ".SlowActivity --ei ms $ms"
         fun waits() = shell("logcat -d -v brief -s AirhandTiming").lines().filter { "page_load" in it }.map { it.substringAfter("page_load ").trim() }
         fun page(name: String, ms: Int, full: Boolean, waited: Boolean, both: Boolean = true) = listOfNotNull(true.takeIf { both }, false).forEach { off ->

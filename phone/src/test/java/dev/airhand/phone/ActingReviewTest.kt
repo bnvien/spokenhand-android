@@ -79,7 +79,7 @@ class ActingReviewTest {
         var value = ""
         // PhoneHands reads the field again when it calls itself something else.
         val was = RawNode("EditText", editable = true, hint = search.hint)
-        FieldSwap.type(landed, submit = true, final = false,
+        FieldSwap.type(node, landed, resolve = { error("same node") }, submit = true, final = false,
             turned = { FieldSwap.check(was, "", "EditText", field.hint, "") },
             write = { FieldEdit.sameValue(search, value, false).also { if (it) { actions += "write ${field.hint}"; value = typing.text } } },
             seen = { value == typing.text }, enter = { if (node.focused && value == typing.text) actions += "Enter" })

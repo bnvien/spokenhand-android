@@ -90,6 +90,27 @@ class SwipeActivity : Activity() {
 
     override fun onCreate(saved: Bundle?) {
         super.onCreate(saved)
+        if (scene() == "editor-bar" || scene() == "editor-swap") return setContentView(LinearLayout(this).apply {
+            isFocusableInTouchMode = true
+            setPadding(60, 130, 60, 130)
+            val editor = android.widget.EditText(context).apply {
+                id = R.id.shop_search
+                hint = "Tìm tranh"
+                isSingleLine = true
+                visibility = View.GONE
+            }
+            val bar = if (scene() == "editor-bar") android.widget.Button(context).apply {
+                text = "Tìm tranh"
+                id = R.id.shop_search
+            } else android.widget.EditText(context).apply { hint = "Bộ sưu tập" }
+            bar.setOnClickListener {
+                bar.visibility = View.GONE
+                editor.visibility = View.VISIBLE
+                editor.requestFocus()
+            }
+            addView(bar, -1, -2)
+            addView(editor, -1, -2)
+        })
         if (scene() == "album") return setContentView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             isFocusableInTouchMode = true

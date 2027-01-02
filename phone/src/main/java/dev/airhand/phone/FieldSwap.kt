@@ -1,6 +1,6 @@
 package dev.airhand.phone
 
-/** Follow the field the planner chose. A replacement needs a new look, even in the same app. */
+/** Follow the input focus only to an identified editor in the same app. */
 internal object FieldSwap {
     /** How long to wait after the focus action for the input focus to settle. Most fields take it at once. */
     const val FOCUS_WAIT = 500L
@@ -25,7 +25,16 @@ internal object FieldSwap {
         fun same(other: Field): Boolean
     }
 
-    enum class Target { Chosen, Moved, Secret, Unclear }
+    sealed interface Target {
+        /** Type into the field the planner chose, as before. */
+        data object Chosen : Target
+        /** The focus action handed the input to this one other field of the same app. */
+        data class Moved(val field: Field) : Target
+        /** The input went to a password, code or card field. */
+        data object Secret : Target
+        /** The chosen field is gone or unusable and the input focus does not name one field: do not guess. */
+        data object Unclear : Target
+    }
 
     /** [before] had the input focus before the focus action, [now] has it now. */
     fun choose(chosen: Field, before: Field?, now: Field?): Target {
@@ -37,7 +46,7 @@ internal object FieldSwap {
             return if (usable) Target.Chosen else Target.Unclear
         if (now.app != chosen.app) return Target.Unclear
         if (now.secret) return Target.Secret
-        return Target.Moved
+        return if (now.visible && now.enabled && now.focused) Target.Moved(now) else Target.Unclear
     }
 
     /** Polls [input] for up to [limit] ms after the focus action, until the chosen field has the focus or the focus moved. */
@@ -46,11 +55,17 @@ internal object FieldSwap {
         val until = clock() + limit
         while (true) {
             val target = choose(chosen, before, input())
-            val settled = target == Target.Moved || target == Target.Secret || target == Target.Chosen && chosen.focused
+            val settled = target is Target.Moved || target == Target.Secret || target == Target.Chosen && chosen.focused
             val left = until - clock()
             if (settled || left <= 0) return target
             sleep(minOf(STEP, left))
         }
+    }
+
+    /** The moved field found on a fresh read of the screen, or why it may not be typed into. */
+    sealed interface Found<out P> {
+        data class At<P>(val place: P) : Found<P>
+        data class No(val reason: String) : Found<Nothing>
     }
 
     sealed interface Outcome {
@@ -60,25 +75,34 @@ internal object FieldSwap {
         data class Acted(val accepted: Boolean) : Outcome
     }
 
-    /** A reused node can change identity both on focus and after the edit, before Enter. */
-    fun type(landed: Target, submit: Boolean, final: Boolean, turned: () -> String?,
-             write: () -> Boolean, seen: () -> Boolean, enter: () -> Unit): Outcome {
-        when (landed) {
-            Target.Chosen -> Unit
+    /**
+     * One Type once its field was focused: into the chosen [place] or the field the focus moved to ([resolve] finds it on
+     * the screen), then read back, then Enter once when [submit] and only after the text was seen in that same field.
+     * [turned]: why the field, as it is now, may not take the text or Enter: the same one can have become another, such as a search box that
+     * is a message box once it has the focus. Asked before each of the two, for a step nobody announced.
+     */
+    fun <P> type(place: P, landed: Target, resolve: (Field) -> Found<P>, submit: Boolean, final: Boolean,
+                 turned: (P) -> String?, write: (P) -> Boolean, seen: (P) -> Boolean, enter: (P) -> Unit): Outcome {
+        val field = when (landed) {
+            Target.Chosen -> place
             Target.Secret -> return Outcome.Refused(SECRET, untouched = true)
-            Target.Unclear, Target.Moved -> return Outcome.Refused(CHANGED, untouched = true)
+            Target.Unclear -> return Outcome.Refused(CHANGED, untouched = true)
+            is Target.Moved -> if (final) return Outcome.Refused(CHANGED, untouched = true) else when (val found = resolve(landed.field)) {
+                is Found.At -> found.place
+                is Found.No -> return Outcome.Refused(found.reason, untouched = true)
+            }
         }
-        if (!final) turned()?.let { return Outcome.Refused(it, untouched = true) }
-        val typed = write()
-        val observed = typed && seen()
+        if (!final) turned(field)?.let { return Outcome.Refused(it, untouched = true) }
+        val typed = write(field)
+        val observed = typed && seen(field)
         // A final step (a message) keeps its own words. Any other Type tells the planner plainly and lets it decide: the
         // text may be in a field, so it is not an untouched refusal, and nothing is asked of the owner.
         if (typed && submit && !observed) return if (final) Outcome.Refused(Hands.TYPED, untouched = true)
             else Outcome.Refused(UNCONFIRMED, untouched = false)
         // If Enter is unavailable, the edit stays for the planner to inspect.
         if (typed && submit) {
-            if (!final && turned() != null) return Outcome.Refused(UNCONFIRMED, untouched = false)
-            enter()
+            if (!final && turned(field) != null) return Outcome.Refused(UNCONFIRMED, untouched = false)
+            enter(field)
         }
         return Outcome.Acted(typed)
     }

@@ -491,6 +491,23 @@ internal class AgentExecutor(
             val target = resolveTarget(view, apps, step, ownerWords)
             if (target != step) return execute(goal, view, apps, target, ownerWords, more,
                 openOnly = openOnly, current = current)
+            // The tap and the resulting field each need their own screen check.
+            if (step.effect != Effect.COMMIT && words.isNotBlank()) SearchBox.bar(view, step.act)?.let { tap ->
+                fun search(screen: ScreenView, act: Act): Done {
+                    val next = step.copy(act = act)
+                    return execute(goal, screen, apps, next, ownerWords, more, exact = true, current = current)
+                }
+                val opened = when (val result = search(view, tap)) {
+                    is Done.Refused -> return result
+                    is Done.Changed -> result.view
+                    is Done.Unchanged -> result.view // Only the input focus may have changed.
+                }
+                val typing = SearchBox.typing(view, opened, step.act as Act.Type)
+                    ?: return Done.Refused(FieldSwap.CHANGED, untouched = false)
+                val typed = search(opened, typing)
+                // The bar was tapped, so the screen is no longer the one the planner saw.
+                return if (typed is Done.Refused && typed.untouched) typed.copy(untouched = false) else typed
+            }
         }
         if (step.act is Act.Remember || step.act is Act.Forget || step.act is Act.SeePhoto || step.act is Act.ReadFile || step.act is Act.ReadText) return Done.Refused("Memory requires the planner.", untouched = true)
         // The planner reads why and says so. It is no failure of the request.

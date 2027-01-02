@@ -566,6 +566,7 @@ internal object ScreenReader {
                 more = n.scrollable && (n.scrollActions?.isEmpty() != true || clipsEntries(n, width, height)),
                 checked = checkable?.checked?.takeIf { checkable.checkable }, selected = n.selected,
                 enabled = n.enabled, area = area, held = n.longClickable && !n.clickable,
+                focused = n.editable && n.focused, editorClass = if (n.editable) n.role else "",
                 // A tab pager or carousel is not the feed: the planner is told which lists move sideways.
                 axis = if (Scrolling.axis(n) == Axis.HORIZONTAL) "horizontal" else ""
             ) to n

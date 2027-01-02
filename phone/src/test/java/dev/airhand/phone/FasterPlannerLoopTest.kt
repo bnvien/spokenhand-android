@@ -99,11 +99,23 @@ class FasterPlannerLoopTest {
         assertEquals(listOf("Pin Birch"), presses)
     }
 
-    @Test fun typingInSearchMustNotPressSendSearchResults() {
+    @Test fun aButtonThatOnlyMentionsTheFieldIsNotTheBar() {
+        val button = item(1, "button", "Send search results", 200)
+        val screen = ScreenView("lab", "Album", listOf(button))
+        val hands = object : Hands {
+            override fun apps() = listOf("Album")
+            override fun observe() = screen
+            override fun perform(act: Act, view: ScreenView): Done = error("Nothing to edit")
+        }
+        val planner = Planner(answer(type("Search", "iris")), answer(finish("Stopped", "Album")))
+        run(planner, hands, "Find iris paintings")
+        assertEquals(2, planner.asked.size)
+    }
+
+    @Test fun aTapThatOpensNoEditorDropsTheRemainingSteps() {
         val presses = mutableListOf<Act>()
-        val button = item(1, "button", "Send search results", 200).copy(id = "send_search_results")
+        val button = item(1, "button", "Tìm tranh", 200).copy(id = "")
         val screen = ScreenView("example.chat", "Chat", listOf(button))
-        assertTrue(AgentGate.finalInPlan(screen, Act.Tap(1)))
         val hands = object : Hands {
             override fun apps() = listOf("Chat")
             override fun observe() = screen
@@ -113,18 +125,19 @@ class FasterPlannerLoopTest {
             }
         }
         val input = step("""{"op":"Type","target":{"ref":1},"text":"kite","submit":false}""")
-        val planner = Planner(answer(input), answer(finish("Stopped", "Chat")))
+        val planner = Planner(answer(input, finish("Complete", "Chat")), answer(finish("Stopped", "Chat")))
         run(planner, hands, "Search this chat for kite")
-        assertFalse("Unexpected presses $presses", Act.Tap(1) in presses)
+        assertEquals(listOf(Act.Tap(1)), presses)
+        assertEquals(2, planner.asked.size)
     }
 
     @Test fun thePlannerCanNameTheBarAndItsNewFieldInOneAnswer() {
-        for (label in listOf("Tìm tranh", "Search paintings")) {
+        for (label in listOf("Tìm tranh", "Search paintings")) for (open in listOf(true, false)) {
             val acts = mutableListOf<Act>()
             val hands = object : Hands {
                 override fun apps() = listOf("Album")
                 override fun observe() = ScreenView("lab.album", "Album", listOf(when (acts.size) {
-                    0 -> item(1, "button", label, 50)
+                    0 -> item(1, "button", label, 50).copy(id = "")
                     1 -> item(2, "field", "", 50, editable = true, hint = label).copy(id = "search_input")
                     else -> item(3, "text", "Iris", 50, tappable = false)
                 }))
@@ -133,7 +146,8 @@ class FasterPlannerLoopTest {
                     return Done.Changed(observe())
                 }
             }
-            val planner = Planner(answer(tap(label), type(label, "iris"), finish("Iris", "Iris")))
+            val planner = Planner(if (open) answer(tap(label), type(label, "iris"), finish("Iris", "Iris"))
+                else answer(type(label, "iris"), finish("Iris", "Iris")))
             assertEquals(AgentState.FINISH, run(planner, hands, "Find iris paintings").state)
             assertEquals(1, planner.asked.size)
             assertEquals(listOf(Act.Tap(1), Act.Type(2, "iris")), acts)

@@ -25,7 +25,8 @@ class FieldSwapTest {
     private val writes = mutableListOf<String>()
     private val enters = mutableListOf<String>()
     private var turned: (FakeField) -> String? = { null }
-    private fun field(name: String, block: FakeField.() -> Unit = {}) = FakeField(name).apply(block)
+    private val fields = mutableMapOf<FieldSwap.Field, FakeField>()
+    private fun field(name: String, block: FakeField.() -> Unit = {}) = FakeField(name).apply(block).also { fields[it.asField] = it }
 
     /** The browser's new-tab box: once clicked it goes invisible and the address bar takes the input focus. */
     private fun swapping(standIn: FakeField, real: FakeField?, after: Int = 2): () -> FieldSwap.Field? {
@@ -38,17 +39,24 @@ class FieldSwapTest {
     private fun await(chosen: FakeField, before: FakeField?, input: () -> FieldSwap.Field?) =
         FieldSwap.await(chosen.asField, before?.asField, input, { now }, { now += it })
 
-    private fun type(chosen: FakeField, landed: FieldSwap.Target, text: String, submit: Boolean = true, final: Boolean = false) =
-        FieldSwap.type(landed, submit, final, turned = { turned(chosen) },
-            write = { writes += chosen.name; chosen.text = text; true },
-            seen = { chosen.text == text },
-            enter = { enters += chosen.name })
+    private fun type(chosen: FakeField, landed: FieldSwap.Target, text: String, submit: Boolean = true, final: Boolean = false,
+                     placed: (FakeField) -> FieldSwap.Found<FakeField> = { FieldSwap.Found.At(it) }) =
+        FieldSwap.type(chosen, landed, resolve = { placed(fields.getValue(it)) }, submit = submit, final = final, turned = { turned(it) },
+            write = { writes += it.name; it.text = text; true },
+            seen = { it.text == text },
+            enter = { enters += it.name })
 
     @Test fun aSearchCannotSubmitInTheChatComposerThatTookFocus() {
         val search = field("Tìm")
         val chat = field("Tin nhắn")
         val landed = await(search, null, swapping(search, chat))
-        assertEquals(FieldSwap.Outcome.Refused(FieldSwap.CHANGED, true), type(search, landed, "kite"))
+        val composer = ScreenItem(2, "field", hint = chat.name, id = "message_input", editable = true, focused = true)
+        val view = ScreenView("lab", "Lab", listOf(composer))
+        val result = type(search, landed, "kite") {
+            if (SearchBox.typing(view, view, Act.Type(1, "kite", submit = true)) == null) FieldSwap.Found.No(FieldSwap.CHANGED)
+            else FieldSwap.Found.At(it)
+        }
+        assertEquals(FieldSwap.Outcome.Refused(FieldSwap.CHANGED, true), result)
         assertTrue(writes.isEmpty() && enters.isEmpty())
     }
 
@@ -75,25 +83,35 @@ class FieldSwapTest {
         assertEquals("What was announced is not asked", listOf("Search"), enters)
     }
 
-    @Test fun aBrowserBarThatTakesFocusNeedsANewDecision() {
+    @Test fun typesIntoTheFieldTheFocusMovedToVerifiesItAndSubmitsOnce() {
         val standIn = field("new-tab box")
         val bar = field("address bar")
         val landed = await(standIn, null, swapping(standIn, bar))
-        assertEquals(FieldSwap.Target.Moved, landed)
+        assertEquals(FieldSwap.Target.Moved(bar.asField), landed)
         assertTrue("the move is seen within one poll", now <= 40)
         val url = "https://example.com/usage"
-        for (submit in listOf(false, true))
-            assertEquals(FieldSwap.Outcome.Refused(FieldSwap.CHANGED, untouched = true), type(standIn, landed, url, submit))
-        assertTrue(writes.isEmpty() && enters.isEmpty())
+        assertEquals(FieldSwap.Outcome.Acted(true), type(standIn, landed, url))
+        assertEquals(listOf("address bar"), writes)
+        assertEquals(url, bar.text)
+        assertEquals("", standIn.text)
+        assertEquals(listOf("address bar"), enters)
     }
 
-    @Test fun aVisibleStandInAlsoReportsThatFocusMoved() {
+    @Test fun aStandInThatStaysVisibleStillHandsOverToTheFocusedField() {
         // The unfolded layout: the box stays on screen, editable and unfocused, and the address bar takes the input.
         val standIn = field("new-tab box")
         val bar = field("address bar")
         val landed = await(standIn, null) { bar.focused = true; bar.asField }
-        assertEquals(FieldSwap.Target.Moved, landed)
+        assertEquals(FieldSwap.Target.Moved(bar.asField), landed)
         assertTrue(standIn.visible)
+    }
+
+    @Test fun aFinalStepNeverFollowsFocus() {
+        val box = field("box")
+        val landed = await(box, null, swapping(box, field("editor")))
+        val result = type(box, landed, "dawn", final = true) { error("no replacement") }
+        assertEquals(FieldSwap.Outcome.Refused(FieldSwap.CHANGED, true), result)
+        assertTrue(writes.isEmpty() && enters.isEmpty())
     }
 
     @Test fun anOrdinaryFieldThatTakesTheFocusIsTypedInto() {
@@ -135,7 +153,7 @@ class FieldSwapTest {
 
     @Test fun anUnconfirmedTypeIsAPlainResultForThePlannerAndNothingIsSubmitted() {
         val box = field("search")
-        val unseen = FieldSwap.type(FieldSwap.Target.Chosen, submit = true, final = false, turned = { null },
+        val unseen = FieldSwap.type(box, FieldSwap.Target.Chosen, resolve = { error("no move") }, submit = true, final = false, turned = { null },
             write = { writes += box.name; true }, seen = { false }, enter = { enters += box.name })
         // Not untouched: the text may be in a field, and the loop records it as typed.
         assertEquals(FieldSwap.Outcome.Refused(FieldSwap.UNCONFIRMED, untouched = false), unseen)
@@ -143,7 +161,7 @@ class FieldSwapTest {
         for (word in listOf("sent", "send", "message", "Repeat", "?")) assertFalse(word, FieldSwap.UNCONFIRMED.contains(word))
         assertTrue(FieldSwap.UNCONFIRMED.contains("nothing was submitted"))
         // A final step, such as a message, keeps the words about sending.
-        val held = FieldSwap.type(FieldSwap.Target.Chosen, submit = true, final = true, turned = { null },
+        val held = FieldSwap.type(box, FieldSwap.Target.Chosen, resolve = { error("no move") }, submit = true, final = true, turned = { null },
             write = { true }, seen = { false }, enter = { enters += box.name })
         assertEquals(FieldSwap.Outcome.Refused(Hands.TYPED, untouched = true), held)
         assertTrue(enters.isEmpty())

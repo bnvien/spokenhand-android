@@ -81,6 +81,9 @@ internal object DescribedTargets {
         }
         if (want.isNotEmpty()) {
             controls.filter { named(it, want) }.let { if (it.isNotEmpty()) return narrow(it) to Way.LABEL }
+            // A Type may name a bar directly. A partial name or a nearby point still looks only for editors.
+            if (op == "Type") view.items.filter { SearchBox.bar(it) && named(it, want) }
+                .let { if (it.isNotEmpty()) return narrow(it) to Way.LABEL }
             controls.filter { mentions(it, want) }.let { if (it.isNotEmpty()) return narrow(it) to Way.LABEL }
             // A label that is its own text inside a row or card: the control that holds it.
             val texts = view.items.filter { !it.secret && named(it, want) }

@@ -45,13 +45,64 @@ class MapsSearchTest {
         assertEquals("Pike Place Market", field(typed).text)
     }
 
-    @Test fun typingOnAClosedBarDoesNotInventATap() {
-        val phone = Phone(closed) { _, _ -> closed }
+    @Test fun phoneTapsTheClosedBarThenTypesIntoTheFieldItOpened() {
         val bar = closed.items.single { it.text == "Search here" }
-        val step = type(bar.ref)
-        assertTrue(AgentGate.classify(closed, phone.apps(), step) is AgentGate.Check.Retry)
+        assertEquals(Act.Tap(bar.ref), SearchBox.bar(closed, type(bar.ref).act))
+        val words = type(bar.ref).act as Act.Type
+        assertEquals("Enter is a search", Act.Type(field(open).ref, words.text, submit = true), SearchBox.typing(closed, open, words.copy(submit = true)))
+        val phone = Phone(closed) { act, _ -> if (act is Act.Tap) open else typed }
+        val result = executor(phone)
+        val done = result.execute(goal, closed, phone.apps(), type(bar.ref), listOf(goal))
+        assertTrue(done.toString(), done is Done.Changed)
+        assertEquals(listOf(Act.Tap(bar.ref), Act.Type(field(open).ref, "Pike Place Market", submit = true)), phone.acts)
+    }
+
+    @Test fun onlyOneEditorOrOneWithInputFocusInTheSameApp() {
+        val input = Act.Type(1, "mực", submit = true)
+        val one = ScreenItem(2, "field", hint = "Tìm ở đây", editable = true)
+        val two = one.copy(ref = 3, focused = true)
+        fun into(vararg fields: ScreenItem) = SearchBox.typing(closed, open.copy(items = fields.toList()), input)
+        assertEquals(input.copy(ref = 2), into(one))
+        assertEquals(input.copy(ref = 3), into(one, two))
+        assertNull(into(one, two.copy(focused = false)))
+        assertNull(into(one.copy(focused = true), two))
+        assertNull(into(one, two.copy(secret = true)))
+        assertNull(into(two.copy(enabled = false)))
+        assertNull(into(two.copy(overlay = true)))
+        assertNull(into(two.copy(id = "composeMessage")))
+        assertNull(into(two.copy(editorClass = "ReplyEditText")))
+        assertNull(SearchBox.typing(closed, open.copy(app = "another"), input))
+        assertNull(SearchBox.typing(closed, open.copy(secret = true), input))
+        val composer = open.copy(items = listOf(two.copy(id = "message_input")))
+        assertEquals(input.copy(ref = 3, submit = false), SearchBox.typing(closed, composer, input.copy(submit = false)))
+        val button = ScreenItem(4, "button", "Send", tappable = true)
+        assertEquals(input.copy(ref = 2), into(one.copy(hint = "Message"), button))
+    }
+
+    @Test fun onlyFocusChangesWhenTheEditorIsAlreadyOnScreen() {
+        val bar = ScreenItem(1, "button", "Tìm trà", tappable = true)
+        val first = ScreenItem(2, "field", editable = true)
+        val other = first.copy(ref = 3)
+        val page = open.copy(items = listOf(bar, first, other))
+        val acts = mutableListOf<Act>()
+        val hands = object : Hands {
+            override fun apps() = listOf("Maps")
+            override fun observe() = page
+            override fun perform(act: Act, view: ScreenView): Done {
+                acts += act
+                return if (act is Act.Tap) Done.Unchanged(page.copy(items = listOf(bar, first, other.copy(focused = true))))
+                    else Done.Changed(typed)
+            }
+        }
+        executor(hands).execute(goal, page, hands.apps(), type(1), listOf(goal))
+        assertEquals(listOf(Act.Tap(1), type(3).act), acts)
+    }
+
+    @Test fun aFinalStepCannotOpenABar() {
+        val phone = Phone(closed) { _, _ -> open }
+        val step = type(closed.items.single { it.text == "Search here" }.ref).copy(effect = Effect.COMMIT)
         executor(phone).execute(goal, closed, phone.apps(), step, listOf(goal))
-        assertEquals(listOf(step.act), phone.acts)
+        assertTrue(phone.acts.none { it is Act.Tap })
     }
 
     @Test fun thePlannerCanOpenTheBarAndTypeIntoItsField() {

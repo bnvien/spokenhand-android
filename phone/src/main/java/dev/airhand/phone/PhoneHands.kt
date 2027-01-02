@@ -1751,13 +1751,13 @@ internal class PhoneHands(
                 } || !PassingPanel.covers(fresh, PassingPanel.centre(item.area)) && tap(item.area, 60)
                 // Focus itself may load a draft. Check its value inside type(), immediately before writing.
                 if (!mayDispatch()) return changed
-                // A different field needs a new decision, even if it took focus immediately.
+                // A stand-in can hand the input focus to the actual editor.
                 val waitStart = SystemClock.uptimeMillis()
                 val landed = if (!focusing) FieldSwap.Target.Chosen else FieldSwap.await(LiveField(node), inputBefore?.let(::LiveField),
                     { service.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)?.let(::LiveField) }, SystemClock::uptimeMillis, SystemClock::sleep)
                 if (landed != FieldSwap.Target.Chosen) {
                     // Content-free: the kind of field the input went to and the wait for it.
-                    val kind = landed.name
+                    val kind = landed.javaClass.simpleName
                     val waited = SystemClock.uptimeMillis() - waitStart
                     TimingLog.i("AirhandHands", "Type field=$kind wait_ms=$waited")
                 }
@@ -1767,21 +1767,37 @@ internal class PhoneHands(
                         if (!Hands.sameApproval(view, focused) || !current(focused) || !mayDispatch()) return moved
                     }
                 }
-                val was = before.summary.sources[fresh.items.indexOf(item)]
-                fun changedField(): String? {
-                    if (!node.refresh()) return FieldSwap.CHANGED
-                    if (LiveScreen.secret(node) || imePassword(node)) return FieldSwap.SECRET
-                    return FieldSwap.check(was, node.viewIdResourceName.orEmpty(), node.className?.toString()?.substringAfterLast('.').orEmpty(),
-                        node.hintText?.toString().orEmpty(), node.contentDescription?.toString().orEmpty(),
-                        node.extras?.getCharSequence(LiveScreen.WEB_ROLE)?.toString().orEmpty())
+                class Into(val node: AccessibilityNodeInfo, val item: ScreenItem, val look: Look)
+                fun placed(other: FieldSwap.Field): FieldSwap.Found<Into> {
+                    val changedField = FieldSwap.Found.No(FieldSwap.CHANGED)
+                    if (typing == null || personalType != null || !mayDispatch()) return changedField
+                    val now = look() ?: return changedField
+                    val page = now.summary.view
+                    if (page.secret) return FieldSwap.Found.No(FieldSwap.SECRET)
+                    val edit = SearchBox.typing(fresh, page, typing) ?: return changedField
+                    val field = page.items.single { it.ref == edit.ref }
+                    val raw = now.summary.sources[page.items.indexOf(field)]
+                    val editor = now.nodes[raw] ?: return changedField
+                    if (!field.focused || editor != (other as LiveField).node || !mayDispatch()) return changedField
+                    return FieldSwap.Found.At(Into(editor, field, now))
                 }
-                val outcome = FieldSwap.type(landed, submit = typing?.submit == true, final = finalStep, turned = ::changedField,
+                fun changedField(into: Into): String? {
+                    val editor = into.node
+                    val was = into.look.summary.sources[into.look.summary.view.items.indexOf(into.item)]
+                    if (!editor.refresh()) return FieldSwap.CHANGED
+                    if (LiveScreen.secret(editor) || imePassword(editor)) return FieldSwap.SECRET
+                    return FieldSwap.check(was, editor.viewIdResourceName.orEmpty(), editor.className?.toString()?.substringAfterLast('.').orEmpty(),
+                        editor.hintText?.toString().orEmpty(), editor.contentDescription?.toString().orEmpty(),
+                        editor.extras?.getCharSequence(LiveScreen.WEB_ROLE)?.toString().orEmpty())
+                }
+                val outcome = FieldSwap.type(Into(node, item, before), landed, resolve = ::placed,
+                    submit = typing?.submit == true, final = finalStep, turned = ::changedField,
                     write = { typeChanged = false
-                        if (typing == null) paste(node, item, (act as Act.Paste).where, focusing)
-                        else type(node, item, typing.text, focusing && !finalStep && personalType == null &&
-                            !AgentGate.messageField(view, typing)) },
-                    seen = { if (typing == null) pastedInto(before, node) else typedInto(before, node, typing.text) },
-                    enter = { press(Key.ENTER, node, checkNotNull(typing).text) })
+                        if (typing == null) paste(it.node, it.item, (act as Act.Paste).where, focusing)
+                        else type(it.node, it.item, typing.text, focusing && !finalStep && personalType == null &&
+                            !AgentGate.messageField(it.look.summary.view, typing.copy(ref = it.item.ref))) },
+                    seen = { if (typing == null) pastedInto(it.look, it.node) else typedInto(it.look, it.node, typing.text) },
+                    enter = { press(Key.ENTER, it.node, checkNotNull(typing).text) })
                 when (outcome) {
                     is FieldSwap.Outcome.Refused -> return if (outcome.reason == FieldSwap.SECRET) secretField()
                         else Done.Refused(outcome.reason, untouched = outcome.untouched)
