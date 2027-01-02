@@ -9,6 +9,7 @@ import org.junit.Test
  * recorder are real. Only the transport, the clock, the screen and the planner's answers are simulated.
  */
 class ContinueAfterQuestionTest {
+    @get:org.junit.Rule val announced: org.junit.rules.TestRule = Announcing()
     private class Asked(val goal: String, val app: String, val history: List<Turn>, val run: String)
 
     private inner class Room(vararg script: Act) :

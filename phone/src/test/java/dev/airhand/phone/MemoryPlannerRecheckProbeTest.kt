@@ -14,6 +14,7 @@ import org.junit.rules.TemporaryFolder
  * Probes that collect a list fail with every offending case named.
  */
 class MemoryPlannerRecheckProbeTest {
+    @get:org.junit.Rule val announced: org.junit.rules.TestRule = Announcing()
     @get:Rule val folder = TemporaryFolder()
     private fun c(name: String, n: Int) = SavedContact("lookup-" + name.lowercase().replace(' ', '-'), name, "+120255502" + (10 + n))
     private val lan = c("Lan Nguyen", 1)

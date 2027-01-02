@@ -6,6 +6,7 @@ import org.junit.Test
 /** Real ticket, playback timing and word decisions. Only platform callbacks, clock
  * and dispatch are synthetic. No Android service, provider, call or message. */
 class StopWordTest {
+    @get:org.junit.Rule val announced: org.junit.rules.TestRule = Announcing()
     private class Trial {
         var now = 0L
         var drained = 0L

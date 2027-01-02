@@ -373,7 +373,7 @@ internal class SpokenFinal(
         ticket.kind = kind
         ticket.modelVoice = runCatching(modelVoice).getOrDefault(false)
         // The local path keeps its 1.6.0 log lines exactly.
-        if (ticket.modelVoice) timing("warning_route voice=model")
+        if (ticket.modelVoice && !agreed) timing("warning_route voice=model")
         window.resume?.announcing(words)
         // Never a reason to fail: without it the present way listens alone.
         ticket.second = try { window.listenToo?.invoke(ticket) } catch (_: Throwable) { null }
@@ -552,7 +552,7 @@ internal class SpokenFinal(
             runCatching { TimingLog.i("AirhandTiming", "spoken_final $event") }
         }
 
-        const val FAILED = "I stopped because I couldn’t play the announcement. Check mute, audio output and speech settings."
+        const val FAILED = "I stopped because I couldn’t tell you out loud first. Check mute, audio output and speech settings."
 
         /** In a language without announcements, where the owner can't be asked either. */
         const val LAST_TAP = "Everything is ready. Please make the last tap yourself."
@@ -572,7 +572,7 @@ internal class SpokenFinal(
         }
         /** The same without the stop: only what happened. */
         fun already(kind: AgentGate.Kind, done: Boolean) = tooLate(kind, done).substringAfter(": ").replaceFirstChar(Char::uppercase)
-        const val INTERRUPTED = "The announcement was interrupted. I stopped before the final step."
+        const val INTERRUPTED = "I was interrupted and stopped before the final step."
 
         /** Only from what the screen shows. A screen may show no name, or several: the announcement then says
          * what it can and never fails, because the Stop window depends on it being spoken. */

@@ -23,6 +23,7 @@ internal fun announceSend(approval: LiveApproval?, words: String, name: String, 
 }
 
 class RecipientPositionReviewTest {
+    @get:org.junit.Rule val announced: org.junit.rules.TestRule = Announcing()
     private fun checkSend(words: String, name: String, body: String, app: String = "Messages", first: String? = null) {
         val live = LiveApproval().apply {
             if (first != null) input(first, false, false)

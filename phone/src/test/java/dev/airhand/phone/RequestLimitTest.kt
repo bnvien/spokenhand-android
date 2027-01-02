@@ -6,6 +6,7 @@ import org.junit.Test
 
 /** No request grows past [RequestLimit], and tidying up loses nothing and does nothing twice. The token counts are made up. */
 class RequestLimitTest {
+    @get:org.junit.Rule val announced: org.junit.rules.TestRule = Announcing()
     @get:Rule val pictures: org.junit.rules.TestRule = PicturesOn()
     private val permit = AccessWindow.agent({ 0L }) { true }
     private val companies = listOf<LineProfile>(OpenAiProfile.SOL_LOW_ULTRAFAST, ClaudeProfile.SONNET)

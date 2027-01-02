@@ -5,6 +5,7 @@ import org.junit.Test
 
 /** The session can cancel the action worker before, during or after the local Stop line. */
 class VoiceStopFeedbackTest {
+    @get:org.junit.Rule val announced: org.junit.rules.TestRule = Announcing()
     @Test fun stopClosesAccessBeforeFeedback() = trial("early")
     @Test fun stopDuringFeedbackDoesNotWithdrawIt() = trial("during")
     @Test fun stopQueuedBeforeDeliveryPreservesTheUntouchedResult() = trial("delivery")

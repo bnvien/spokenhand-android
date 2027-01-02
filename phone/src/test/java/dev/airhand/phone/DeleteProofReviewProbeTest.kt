@@ -5,6 +5,7 @@ import org.junit.Test
 
 /** What proves a deletion. The actual gate, executor and action record with scripted screens. */
 class DeleteProofReviewProbeTest {
+    @get:org.junit.Rule val announced: org.junit.rules.TestRule = Announcing()
     private fun text(ref: Int, value: String, id: String = "") = ScreenItem(ref, "text", value, id = id)
     private fun button(ref: Int, value: String) = ScreenItem(ref, "button", value, tappable = true)
     private fun title(value: String) = ScreenItem(2, "heading", value)

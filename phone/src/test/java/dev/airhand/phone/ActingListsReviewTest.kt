@@ -123,7 +123,6 @@ class ActingListsReviewTest {
         val before = live(0)
         val button = buttons(before).first()
         val tap = Act.Tap(button.ref)
-        assertFalse(AgentGate.finalInPlan(before, tap))
         var attempts = 0
         var pressed = false
         val hands = object : Hands {

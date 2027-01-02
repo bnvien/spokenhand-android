@@ -6,6 +6,7 @@ import org.junit.Test
 
 /** GPT Live 1.2 is the only voice model. Whatever a phone has stored, a call starts with it and with a voice it has. */
 class VoiceModelTest {
+    @get:org.junit.Rule val announced: org.junit.rules.TestRule = Announcing()
     @Test fun everyStoredModelAndNoneStartsWithLive() {
         for (stored in listOf("gpt-realtime-2.1", null, "", "android", "gpt-live-1.1", "gpt-live-1.2", "unknown")) {
             val model = VoiceAgents.stored(stored)
@@ -21,8 +22,8 @@ class VoiceModelTest {
     // Change this only together with a change of what Live is told.
     @Test fun aCallStartsWithTheSameBytesAsBefore() {
         fun hash(text: String) = java.security.MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
-        assertEquals("8bcbd6a0603d18c7a717aa05c2dee84744b4769191b9dbd21545e0ce808b79ad", hash(LiveVoiceWire(24_000).start()))
-        assertEquals("8023ef0fd47109851ad684c7b752a321bbb75f9d94bb8e4ff72ffb9be57c5b4d", hash(LiveVoiceWire(16_000).start("cedar", "\nThe owner likes tea.", "high")))
+        assertEquals("7195069e0384a95ebff3cb9a01e23ca1f07f71fe19612d5ad5265881dbcc1605", hash(LiveVoiceWire(24_000).start()))
+        assertEquals("c3331b1900c3e9dbec7d74aa7ddefeb9bcd41e474eebec661c60b7b39435deac", hash(LiveVoiceWire(16_000).start("cedar", "\nThe owner likes tea.", "high")))
     }
 
     @Test fun theAppReadsWhatIsStoredThroughThem() {

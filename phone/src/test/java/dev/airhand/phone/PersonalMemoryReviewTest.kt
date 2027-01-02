@@ -9,6 +9,7 @@ import org.junit.rules.TemporaryFolder
 /** Offline review. Synthetic contacts and a reversible test sealer only.
  * A tap means a simulated dispatch after the real gate, executor, live guard and notice. */
 class PersonalMemoryReviewTest {
+    @get:org.junit.Rule val announced: org.junit.rules.TestRule = Announcing()
     @get:Rule val folder = TemporaryFolder()
     private val lan = SavedContact("lookup-lan", "Lan Nguyen", "+12025550132")
     private val mai = SavedContact("lookup-mai", "Mai Tran", "+12025550133")

@@ -6,6 +6,7 @@ import org.junit.Test
 /** The shared warning flow for GPT Live 1.2, through SpokenFinal, with a
  *  scripted model, recogniser, microphone and playback. Fake calls and messages only. */
 class ModelWarningTest {
+    @get:org.junit.Rule val announced: org.junit.rules.TestRule = Announcing()
     private val rate = Speech.RATE
     private var clock = 0L
     private val window = ReadbackWindow()

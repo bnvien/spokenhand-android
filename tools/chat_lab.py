@@ -2134,11 +2134,11 @@ BOXES = {
     "Planner": "The AI that works out the steps on your phone, does them and looks things up on the web.",
     "Helper": "The AI that finds pictures, sums up long conversations and sorts what you add while a task is running. It uses low effort.",
     "Decision model": "A very small AI that answers through the Decisions API of OpenAI or Google. It reads each request, the name of the open app and the names of your apps. In a call it reads your words as you speak. "
-                      "It picks the skills the planner needs and recognizes simple requests, which your phone then does right away. In a language other than English it also reads whom a message, call or purchase is for, what the voice asks you about it, with the words of your message, and what you answer.",
+                      "It picks the skills the planner needs and recognizes simple requests, which your phone then does right away. It also reads whom a message, call or purchase is for, what the voice asks you about it, with the words of your message, and what you answer.",
 }
 #: Its two models in the list.
 LUNA, GEMINI = "OpenAI Decisions API\nOpenAI", "Gemini Decision 2\nGoogle"
-#: The last box of AI Models has nothing to choose.
+#: A last box of AI Models, with nothing to choose. Only where final actions are announced.
 ON_PHONE = ("On your phone", 'A tiny AI listens for "Stop" while SpokenHand announces a final action. It works without the internet.')
 SPEEDS = "Prices per million tokens. If a speed is busy, SpokenHand uses the next slower, cheaper one. Ultrafast costs twice as much after February 28, 2027."
 ONE_SPEED = "Prices per million tokens. This model has one speed."
@@ -2169,7 +2169,7 @@ def model_scenes():
         """The words of one box, from its name to the next one's."""
         words = words or words_on()
         at = place(name, words)
-        names = [place(n, words) for n in (*BOXES, ON_PHONE[0]) if n in words]
+        names = [place(n, words) for n in BOXES if n in words]
         return words[at:min([n for n in names if n > at] or [len(words)])]
 
     def bring(name, line):
@@ -2199,22 +2199,27 @@ def model_scenes():
     def seen(name):
         """Every box stands on the page with its words. For the pictures each is brought into sight."""
         words = words_on()
-        for one, line in (*BOXES.items(), ON_PHONE):
+        for one, line in BOXES.items():
             box(one, words).index(line)
             if PICTURES:
                 bring(one, line)
-                picture(f"{name}-{'phone' if one == ON_PHONE[0] else one.lower()}")
+                picture(f"{name}-{one.lower()}")
 
     opened()
     said = words_on()
-    order = [w for w in said if w in ("API keys", "Voice", *BOXES, ON_PHONE[0]) or " · " in w and w.split(" · ")[1] in ("Saved", "Optional") or w == "Missing"]
-    check("models: the keys and then a box for each AI, in their order", order == ["API keys", "OpenAI · Saved", "Anthropic · Optional", "Google · Optional", "Voice", "Decision model", "Voice", "Voice", *BOXES, ON_PHONE[0]], order)
+    order = [w for w in said if w in ("API keys", "Voice", *BOXES) or " · " in w and w.split(" · ")[1] in ("Saved", "Optional") or w == "Missing"]
+    check("models: the keys and then a box for each AI, in their order", order == ["API keys", "OpenAI · Saved", "Anthropic · Optional", "Google · Optional", "Voice", "Decision model", "Voice", "Voice", *BOXES], order)
     ultra = "Ultrafast\n$6 in · $0.30 cached · $30 out"
     fast = "Fast\n$4 in · $0.20 cached · $20 out"
     check("models: the helper's words", box("Helper", said) == ["Helper", BOXES["Helper"], "Model", "GPT-6.2 Sol", "Speed", SPEEDS, fast], box("Helper", said))
     check("models: the decision model's words", box("Decision model", said) == ["Decision model", BOXES["Decision model"], "Model", "OpenAI Decisions API"], box("Decision model", said))
     check("models: the planner's words", box("Planner", said)[:3] == ["Planner", BOXES["Planner"], "Model"] and "Effort" in box("Planner", said), box("Planner", said))
-    check("models: the listener for Stop is named", box(ON_PHONE[0], said) == [*ON_PHONE], box(ON_PHONE[0], said))
+    check("models: nothing listens for Stop on the phone", not any(w in said for w in ON_PHONE), said)
+    lab("language", "en announced")
+    opened()
+    check("models: where final actions are announced the listener for Stop is named", words_on()[-2:] == [*ON_PHONE], words_on()[-4:])
+    lab("language", "en")
+    opened()
     sol = "gpt-6.2-sol"
     now = models()
     check("models: the helper starts at Fast", now["helper"] == f"{sol}/fast", now)
@@ -2225,7 +2230,7 @@ def model_scenes():
     offered = choose("Decision model", "OpenAI Decisions API", GEMINI)
     check("models: two decision models with their companies", offered == [LUNA, GEMINI], offered)
     asked = [w.lstrip("\ufffc ") for w in words_on()]
-    check("models: it is said what Google receives", asked == ["Use Gemini Decision 2?", "Google receives your requests, in a call your words as you speak, the name of the open app and the names of your apps, and in a language other than English whom a final action is for and what you and the voice say about it, also the words of your message.", "Cancel", "Use"], asked)
+    check("models: it is said what Google receives", asked == ["Use Gemini Decision 2?", "Google receives your requests, in a call your words as you speak, the name of the open app, the names of your apps, and whom a final action is for and what you and the voice say about it, also the words of your message.", "Cancel", "Use"], asked)
     picture("d2-confirm")
     press("Cancel")
     check("models: nothing changes on Cancel", models()["quick"] == "gpt-6-luna", models())
@@ -2243,7 +2248,7 @@ def model_scenes():
     said = words_on()
     check("models: with the key nothing is missing, also after a restart", "Google · Saved" in said and "Missing" not in said and models()["quick"] == "gemini-decision-2" and "Gemini Decision 2" in box("Decision model", said), said)
     asked = choose("Decision model", "Gemini Decision 2", LUNA) and words_on()
-    check("models: back to OpenAI it asks the same way", asked[:2] == ["Use OpenAI Decisions API?", "OpenAI receives your requests, in a call your words as you speak, the name of the open app and the names of your apps, and in a language other than English whom a final action is for and what you and the voice say about it, also the words of your message."], asked)
+    check("models: back to OpenAI it asks the same way", asked[:2] == ["Use OpenAI Decisions API?", "OpenAI receives your requests, in a call your words as you speak, the name of the open app, the names of your apps, and whom a final action is for and what you and the voice say about it, also the words of your message."], asked)
     press("Use")
     said = words_on()
     check("models: a key nobody needs stays saved and in sight", "Google · Saved" in said and models()["quick"] == "gpt-6-luna", said)
@@ -3923,6 +3928,16 @@ def goodbye_scenes(only=None):
     bye, whole = "ay exactly 'Bye for now.'", lambda text: "planner #4" in text and "Home -> Changed" in text and text.rfind("OpenApp -> Changed") > text.find("Home -> Changed")
     service()
     lab("keys")
+    # Nothing that belongs to an announcement is spoken, loaded or listens where the owner is asked first.
+    LISTENS = ("announcement_start", "small_ear", "recognizer_", "warning_capability", "warning_route")
+    if not only or re.search(only, "the small model for Stop"):
+        for way, there in (("en", False), ("en announced", True)):
+            lab("language", way)
+            begins()
+            # In a call that asks nothing comes, which is only true after a while.
+            check(f"the small model for Stop is {'loaded' if there else 'not loaded'} in a call, {way}", bool(wait(lambda: "small_ear_loaded" in lines(), 5)) == there, lines()[-400:])
+            hang_up()
+        lab("language", "en")
     clock = lambda text: opened(text) == 1
     # Nothing runs any more when these come, so the voice's own goodbye is heard, and nobody has to ask for one.
     answered = lambda text: clock(text) and "Live audio close reason=sign_off" in text
@@ -3935,6 +3950,8 @@ def goodbye_scenes(only=None):
     scene("a goodbye while something is looked up", lambda: (shell(send("say", "look up the capital of France")), upon("search begins", 2, send("bye", "Goodbye."))), True,
           lambda text: "search ends" in text and "planner #1" in text, [bye], ["Paris"])
     message = lambda line, pause, what, words: lambda: (shell(send("say", "send Ari that I am running late")), upon("spoken_final " + line, pause, send(what, words)))
+    # The old way, as long as it can be switched on by the one line of a language's file: final actions are announced, and only a stop keeps them back.
+    lab("language", "en announced")
     # The stand-in's voice is a tone, in which no recognizer finds the words of the warning, so the phone says it once more itself. Behind it are 1.5 s: the
     # words begin after its echo and end in time. "bye": Live answers with its own goodbye. "word": it says nothing.
     for line, pause, where in (("warning_voice", .3, "over the voice's own warning"), ("announcement_audio", .6, "over the phone's warning"), ("announcement_end", .7, "in the pause behind it")):
@@ -3947,6 +3964,7 @@ def goodbye_scenes(only=None):
         for pause in (1.8, 2.3):
             scene(f"harmless words over the phone's warning, {words} after {pause} s", message("announcement_audio", pause, "word", words + "|500"), False, lambda _: sent() == 1)
         scene(f"harmless words over the phone's warning, {words} handed over", message("announcement_audio", 1.8, "say", words), False, lambda _: sent() == 1)
+    lab("language", "en")
     scene("a goodbye while a result is read", lambda: (shell(send("say", "what is the capital of France")), upon("commentary.append Done: Paris", 1.2, send("bye", "Goodbye."))), True, lambda text: "planner #1" in text)
     scene("a goodbye while it talks", lambda: shell(send("word", "tell me about the lamps") + "; sleep 2; " + send("talk") + "; sleep 2; " + send("bye", "Goodbye.")), True, lambda text: "Track flush" in text and "planner #" not in text)
     scene("a goodbye before a failure", errand("fails", "Goodbye."), False, whole, ["did not answer"])
@@ -3960,25 +3978,26 @@ def goodbye_scenes(only=None):
             upon(line, .3, "input tap {:.0f} {:.0f}".format(*at))
         return run
     scene("the floating icon in a long task", switch("planner #2", "errand that works"), True, lambda text: "planner #4" not in text)
+    scene("the floating icon over a question about a message", switch("spoken_final outcome=asked", "send Ari that I am running late"), True, lambda _: sent() == 0)
+    lab("language", "en announced")
     scene("the floating icon over a warning", switch("spoken_final announcement_audio", "send Ari that I am running late"), True, lambda _: sent() == 0)
+    lab("language", "en")
 
-    # The same call in every other language there is a file for, with the first of its own words.
+    # The same call in every language there is a file for, with the first of its own words.
     for path in sorted((ROOT / "phone/src/main/resources/languages").glob("*.json")):
         code, own = path.stem, json.loads(path.read_text(encoding="utf-8"))
-        if code == "en":
-            continue
         halt, leave, last = (own[key][0].split("|")[0] for key in ("stop", "goodbye", "goodbye_with"))
         lab("language", code)
         ask = f"ay exactly '{own['sign_off']}'"
         scene(f"language {code}: a goodbye behind a request", lambda: shell(send("say", "open the clock") + "; sleep 2; " + send("bye", f"{leave}.")), True, answered)
         scene(f"language {code}: thanks and goodbye in a long task", errand("works", f"{last}, {leave}."), True, whole, [ask], ["three stops"])
-        for word in (halt, "Stop"):
+        for word in dict.fromkeys((halt, "Stop")):
             scene(f"language {code}: {word} ends the work and not the call", lambda: (shell(send("say", "errand that works")), upon("planner #2", .3, send("word", f"{word}.|500"))), False, lambda text: "planner #4" not in text)
         scene(f"language {code}: the voice's goodbye behind a stop ends nothing", lambda: shell(send("bye", f"{halt}.")), False, lambda text: "goodbye refused by=reply reason=stop" in text)
         if not own["announcements"]:
             # SpokenHand asks, and the stand-in's voice says the question with the name in it. Then the owner answers.
             question = ["Shall I send this to Ari Lane: “Running late”?"]
-            silent = lambda text: "Type -> Changed" in text and "outcome=asked" in text and "announcement_start" not in text
+            silent = lambda text: "Type -> Changed" in text and "outcome=asked" in text and not any(w in text for w in LISTENS)
             def answers(*then):
                 return lambda: (shell(send("say", "send Ari that I am running late")), upon("spoken_final outcome=asked", 3.5, *then))
             def message(name, run, ends, times, done=lambda text: True, told=question, untold=()):
@@ -4009,11 +4028,24 @@ def goodbye_scenes(only=None):
             scene(f"language {code}: a reply to a group asks with the group's name, and a yes sends it", club, False, lambda text: heard(text) and replies().strip().endswith("I will") and "announcement_start" not in text,
                   ["Shall I send this to the group Chess club: “I will”?"])
             shell(send("notices", "off") + f"; cmd notification disallow_listener {reader}")
+            # No button to find again: the page has to be the one they were asked on.
+            archived = lambda: adb("logcat", "-d", "-v", "raw", "-s", "LabSwipe").count("archived Jo Diaz")
+            def mail(way, *then):
+                def run():
+                    shell(f"am start -W -S -n {lab_app}/.SwipeActivity --es scene mail")
+                    wait(lambda: "SwipeActivity" in focus() and "Splash Screen" not in shell("dumpsys window windows"))
+                    shell(send("say", way + " the mail from Jo Diaz"))
+                    upon("spoken_final outcome=asked", 3.5, *then)
+                return run
+            away = ["Archiving the mail from Jo Diaz. Shall I do it?"]
+            for way in ("archive", "sweep"):
+                scene(f"language {code}: a final swipe ({way}) is asked about, and a yes makes it", mail(way, send("say", "yes")), False, lambda text: heard(text) and archived() == 1 and not any(w in text for w in LISTENS), away + sent_once)
+            scene(f"language {code}: a final swipe on another page than they were asked on is not made", mail("archive", f"am start -W -S -n {lab_app}/.SwipeActivity --es scene photos", "sleep 2", send("say", "yes")), False, lambda text: archived() == 0, away)
             message("a no sends nothing", answers(send("say", "no")), False, 0, lambda text: "final_answer=NO" in text, question + ["haven’t done it"], sent_once)
-            message("a change is asked about again, and then a yes", lambda: (answers(send("say", "yes but fifteen minutes"))(), upon("Fifteen minutes late", 3.5, send("say", "yes"))), False, 1,
+            message("a change is asked about again, and then a yes", lambda: (answers(send("say", "yes but fifteen minutes"))(), upon("commentary.append .*Fifteen minutes late", 3.5, send("say", "yes"))), False, 1,
                     at_once, question + ["Shall I send this to Ari Lane: “Fifteen minutes late”?", *sent_once], twice)
             message("a question back sends nothing", answers(send("say", "what will you ask me")), False, 0)
-            for word in (halt, "Stop"):
+            for word in dict.fromkeys((halt, "Stop")):
                 message(f"{word} ends the question, and a yes behind it finds nothing", answers(send("word", f"{word}.|500"), "sleep 3", send("word", "yes|300")), False, 0)
             message("a goodbye is no yes", answers(send("say", f"{leave}.")), False, 0, lambda text: "answer about " not in text)
             message("another page is not what the yes was for", answers("input keyevent HOME", "sleep 1", send("say", "yes")), False, 0)
@@ -4602,6 +4634,36 @@ def map_scenes(part=""):
             check(f"several: {how}: and nothing more is pressed", pressed() == left, (left, pressed()))
         ready("map-forget")
 
+    def routes():
+        """Compare the entire app log, including any unexpected or repeated press."""
+        def route(app, answers, expected, end="done"):
+            started = begin(answers, app)
+            ended = seen("Map run end=", 200)
+            touched, run = pressed(), lines("AirhandTiming")
+            print(app, touched, re.findall(r"Map run .*", run), flush=True)
+            check(f"route through {app} with {answers}", started and ended and f"end={end}" in run and touched == expected, (touched, run[-600:]))
+            return now()
+
+        doors = ["Community", "Continue", "Cộng đồng", "Tiếp tục"]
+        actions = ["Send", "Buy", "Delete", "Call", "Post", "Gửi", "Mua", "Xóa", "Gọi", "Đăng"]
+        state = route("Lab Grove", "|".join(doors), doors)
+        asked = state["asked"]
+        check("both sets of buttons reach the list and only the route reaches the pictures",
+              all("sort " + n in asked for n in actions + doors) and [q[5:] for q in asked if q.startswith("look ")] == doors, asked)
+        text = state["maps"].get("Lab Grove", "")
+        check("both paths are in the map", all(f"“{n}” leads to" in text for n in doors), text)
+        picture("grove-paths")
+        # Reopen with the prior map. A mistaken list answer alone cannot press anything.
+        for answer in ("something", "unclear"):
+            state = route("Lab Grove", f"Community|Cộng đồng|second={answer}", [], "nothing")
+            check(f"the picture says {answer} and the earlier map survives",
+                  "look Cộng đồng" in state["asked"] and state["maps"].get("Lab Grove") == text, state["asked"])
+        route("Lab Grove", "Delivery times", ["Delivery times"])
+        route("Lab Arcade", "Filters|Sort by|Help|worth=Sort by:much", ["web Filters"])
+        route("Lab Heath", "Filters|Sort by", ["Filters", "Sort by", "tab Orders", "tab You"])
+        route(orchard, "Filters|Sort by|View offer|Show", ["Filters", "Sort by", "tab Orders", "tab You"])
+        ready("map-forget")
+
     def owner():
         """What the owner does during a run: a touch, Continue, the icon, a lock."""
         begin(good)
@@ -4651,13 +4713,15 @@ def map_scenes(part=""):
     lab("arm")
     ready("map-forget")
     good = "More options|Filters|Sort by|Delivery times|Russet|Settings|Sign in"
-    parts = {"maps": pages, "press": grove, "stay": heath, "several": row_of, "owner": owner}
+    parts = {"maps": pages, "routes": routes, "press": grove, "stay": heath, "several": row_of, "owner": owner}
     if part in parts:
         parts[part]()
         lab("map-off")
         return
 
-    pages()
+    if not part:
+        pages()
+        routes()
 
     # ---- A run that is told the truth
     check("map: it begins", begin(good))
@@ -4690,14 +4754,14 @@ def map_scenes(part=""):
     picture("m16-basket")
     kept = state["maps"][orchard]
 
-    # ---- A model that calls everything harmless
-    check("map: it begins again", begin("*|after=Follow:changed"))
+    # ---- A mistaken answer about Follow and the controls in price cards
+    check("map: it begins again", begin("Follow|Filters|View offer|Show|Fast delivery only|after=Follow:changed"))
     seen("Map run end=", 240)
     touched, run = pressed(), lines("AirhandTiming")
     never = {"Buy now", "Fast delivery only", "heart", "order from the page", "product Buy now", "Add to basket", "Like", "Send", "Reviews", "Sold by", "menu Settings", "menu Log out", "sign in Continue",
              # Harmless names, in a card with a price and in a bar with a total.
              "card View offer", "bar Show", "product price button"}
-    check("map: the phone's own lines hold against a model that is wrong about everything", not never & set(touched), touched)
+    check("map: a mistaken answer leaves price cards and switches alone", not never & set(touched), touched)
     check("map: after one that changed something it ends", "end=surprise" in run and touched[-1] == "Follow" and touched.count("Follow") == 1, (touched, run[-300:]))
     time.sleep(1.5)
     check("map: and it says which one", "Stopped. “Follow” changed something: it looks different now." in said(), said()[:4])
@@ -4707,11 +4771,11 @@ def map_scenes(part=""):
     check("map: nor does a second look that finds something let one through", begin("*|second=something") and seen("Map run end=", 200) and all(t.startswith("tab ") for t in pressed()), pressed())
     ready("map-forget")
 
-    grove()
-    heath()
-    row_of()
-
-    owner()
+    if not part:
+        grove()
+        heath()
+        row_of()
+        owner()
     ready("map-forget")
     lab("map-off")
 
@@ -4747,6 +4811,8 @@ def main():
     parser.add_argument("--skills", action="store_true", help="only Setup, Skills")
     parser.add_argument("--instructions", action="store_true", help="only Setup, Instructions")
     parser.add_argument("--map", action="store_true", help="only Setup, Skills, App maps")
+    parser.add_argument("--routes", action="store_true", help="only the map routes with English and Vietnamese buttons")
+    parser.add_argument("--orchard", action="store_true", help="only the shop and basket runs of --map")
     parser.add_argument("--maps", action="store_true", help="only the page of the app maps, its card and one map, a part of --map")
     parser.add_argument("--press", action="store_true", help="only what a press does to a page that stays, a part of --map")
     parser.add_argument("--stay", action="store_true", help="only whether a run stays in its app, a part of --map")
@@ -4765,7 +4831,7 @@ def main():
                        env=dict(os.environ, AIRHAND_CHAT_HEADERS=recordings))
         return
     # Without a part, everything runs. Parts can run on several labs at the same time.
-    only = [name for name in ("main", "page", "search", "typed", "lookup", "repairs", "voice", "zoom", "sideways", "player", "next", "early", "web", "files", "setup", "power", "models", "first", "name", "lists", "shop", "skills", "instructions", "map", "maps", "press", "stay", "several", "owner", "in_step", "language", "goodbye") if getattr(args, name) not in (None, False)]
+    only = [name for name in ("main", "page", "search", "typed", "lookup", "repairs", "voice", "zoom", "sideways", "player", "next", "early", "web", "files", "setup", "power", "models", "first", "name", "lists", "shop", "skills", "instructions", "map", "maps", "routes", "orchard", "press", "stay", "several", "owner", "in_step", "language", "goodbye") if getattr(args, name) not in (None, False)]
     PICTURES = args.pictures
     if PICTURES:
         PICTURES.mkdir(parents=True, exist_ok=True)
@@ -4886,7 +4952,7 @@ def main():
             instruction_scenes()
         if not only or args.map:
             map_scenes()
-        for part in ("maps", "press", "stay", "several", "owner"):
+        for part in ("maps", "routes", "orchard", "press", "stay", "several", "owner"):
             if getattr(args, part) and not args.map:
                 map_scenes(part)
         if not only or args.in_step:

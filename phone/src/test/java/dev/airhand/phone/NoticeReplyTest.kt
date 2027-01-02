@@ -10,6 +10,7 @@ import org.junit.Test
  * one without the permit that guard gives. Synthetic people and apps only.
  */
 class NoticeReplyTest {
+    @get:org.junit.Rule val announced: org.junit.rules.TestRule = Announcing()
     private val permit = AccessWindow.agent({ 0L }) { true }
     private val words = "Tell Ari I'm on my way"
 
@@ -82,7 +83,7 @@ class NoticeReplyTest {
 
     /** Where the phone asks first. A group is named as what it is, never by who wrote in it last. */
     @Test fun aReplyToAGroupAsksWithTheGroup() {
-        Languages.now = Languages.all.first { !it.announces }
+        Languages.now = Languages.english
         try {
             val club = chat(who = "Nell Ford").copy(title = "Chess club",
                 messages = listOf(Notices.Line("Juno Hale", "Who brings the clock?", 800), Notices.Line("Nell Ford", "Not me", 900)))

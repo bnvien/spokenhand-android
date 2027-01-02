@@ -5,6 +5,7 @@ import org.junit.Test
 
 /** The wrong person or the wrong words must never get through. */
 class RecipientGeneralReviewTest {
+    @get:org.junit.Rule val announced: org.junit.rules.TestRule = Announcing()
     private fun chat(app: String, heading: String, vararg extra: ScreenItem, hint: String = "Message") =
         ScreenView("dev.airhand.lab", app, listOf(
             ScreenItem(1, "button", "Send", tappable = true, area = listOf(820, 910, 980, 955)),

@@ -4,6 +4,7 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class DragDropTest {
+    @get:org.junit.Rule val announced: org.junit.rules.TestRule = Announcing()
     private val item = ScreenItem(1, "row", "Photo", tappable = true, area = listOf(100, 180, 290, 340))
     private val folder = item.copy(ref = 2, text = "Album", area = listOf(540, 575, 840, 760))
     private val page = ScreenView("viewer", "Viewer", listOf(item, folder), window = "viewer#1")

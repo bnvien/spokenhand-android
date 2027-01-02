@@ -4,6 +4,7 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ActionPolicyTest {
+    @get:org.junit.Rule val announced: org.junit.rules.TestRule = Announcing()
     private val page = ScreenView("lab", "Notes", listOf(ScreenItem(1, "button", "Save", tappable = true)))
     private val permit get() = AccessWindow.agent({ 0L }) { true }
 

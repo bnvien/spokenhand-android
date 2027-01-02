@@ -5,6 +5,7 @@ import org.junit.Test
 
 /** What the owner hears after a step was refused and the planner then ended the request. */
 class RefusedChangeTest {
+    @get:org.junit.Rule val announced: org.junit.rules.TestRule = Announcing()
     private val page = ScreenView("fixture.lights", "Lights", listOf(ScreenItem(1, "switch", "Porch", tappable = true, checked = true, area = listOf(0, 100, 1000, 200)),
         ScreenItem(2, "button", "Send", tappable = true, area = listOf(0, 300, 1000, 400)), ScreenItem(3, "button", "Rooms", tappable = true, area = listOf(0, 500, 1000, 600))), window = "w1")
     private val porch = Decision(Act.Tap(1), "Switching", Effect.CHANGE)

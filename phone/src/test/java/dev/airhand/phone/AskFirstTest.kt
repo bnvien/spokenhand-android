@@ -8,10 +8,8 @@ import dev.airhand.phone.FinalAnswer.Said.*
 
 /** A final action in a language in which the phone can't announce one: the owner is asked, and only their yes does it. */
 class AskFirstTest {
-    private val english = EngineJson.read(java.io.File("src/main/resources/languages/en.json").readText())!!
-
-    /** English words, and a file that says false: the line of the file is all it takes. */
-    @Before fun trial() { Languages.now = Language("en", english + ("announcements" to false)) }
+    /** English as it comes with the app. */
+    @Before fun trial() { Languages.now = Languages.english; assertFalse(Languages.now.announces) }
     @After fun back() { Languages.now = Languages.english }
 
     private var time = 0L
@@ -571,6 +569,113 @@ class AskFirstTest {
         }
     }
 
+    /** "Text Mira and Ben": each message has its own question, and the yes to the first is none to the second. */
+    @Test fun eachOfTwoMessagesInOneRequestIsAskedAbout() {
+        plan += send
+        val loop = loop()
+        assertEquals("Shall I send this to Mira: “See you at six”?", loop.start("Tell Mira and Ben that I will be there at six", "run").summary)
+        read = { YES }
+        comes = { screen = chat("See you at six", "Ben"); Done.Changed(screen) }
+        then(send.copy(recipient = "Ben"))
+        val second = loop.spoken("Yes")
+        assertEquals(AgentState.ASK to "Shall I send this to Ben: “See you at six”?", second.state to second.summary)
+        assertEquals(1, did.size)
+        assertEquals("The first is confirmed by itself", 1, told.count { it == TaskStep.Confirmed })
+        then(sent)
+        loop.spoken("Yes")
+        assertEquals(2, did.size)
+        assertEquals(2, told.count { it == TaskStep.Confirmed })
+    }
+
+    /** A final swipe or drag has no button to find again. So after the yes the whole page has to be the one they were asked on. */
+    @Test fun aFinalSwipeOrDragIsAskedAboutAndNeedsTheSamePage() {
+        val mail = ScreenView("mail", "Mail", listOf(ScreenItem(1, "list", scrollable = true, area = listOf(0, 100, 1000, 900)), ScreenItem(2, "text", "Jo Diaz · Invoice", within = 1, area = listOf(0, 300, 1000, 400)),
+            ScreenItem(3, "text", "Bin", area = listOf(0, 910, 1000, 990))), window = "w").pictured()
+        val fewer = mail.copy(items = mail.items.map { if (it.ref == 2) it.copy(text = "Ada Reed · Lunch") else it })
+        val swipe = Decision(Act.Swipe(DropSpot(800, 350), DropSpot(100, 350)), "Deleting the mail from Jo Diaz", Effect.COMMIT)
+        for (step in listOf(swipe, swipe.copy(act = Act.DragDrop(2, 3)), swipe.copy(act = Act.Scroll(2, Direction.RIGHT)))) for (decides in listOf(YES, null, NO)) for (later in listOf(mail, fewer)) {
+            val case = "${step.act} $decides ${later === mail}"
+            plan.clear(); did.clear(); told.clear()
+            screen = mail
+            plan += step
+            val loop = AgentLoop(brain, phone, AccessWindow.agent({ time }) { true }, approval, onSay = { told += it }, readAnswer = { _, _, _ -> decides })
+            assertEquals(case, AgentState.ASK to "Deleting the mail from Jo Diaz. Shall I do it?", loop.start("Delete the mail from Jo Diaz", "run").let { it.state to it.summary })
+            assertTrue(case, did.isEmpty())
+            screen = later
+            // The planner is asked only when it has to tell, and afterwards.
+            if (decides == null && later === mail) then(step)
+            then(Decision(Act.Finish("That is all.", ""), "Answering"))
+            loop.spoken("Yes")
+            val done = decides != NO && later === mail
+            assertEquals(case, if (done) listOf(step.act) else emptyList(), did)
+            assertEquals(case, done, TaskStep.Confirmed in told)
+        }
+    }
+
+    /** Nobody can press a slider that takes a level, and it is still a control of its own that is found again. */
+    @Test fun aSliderThatPaysIsAskedAbout() {
+        fun page(more: Int = 0, price: String = "12 credits") = ScreenView("ferry", "Ferry", (0 until more).map { ScreenItem(it + 1, "image", area = listOf(0, 50 * it, 1000, 50 * it + 40)) } +
+            ScreenItem(more + 1, "slider", "Slide to pay $price", settable = true, value = "0%", area = listOf(50, 700, 950, 780)), window = "w").pictured()
+        val pay = Decision(Act.Tap(1, level = "100%"), "Paying for the ticket", Effect.COMMIT, kind = AgentGate.Kind.BUY)
+        for ((later, done) in listOf(page() to listOf(pay.act), page(more = 2) to listOf(Act.Tap(3, level = "100%")), page(price = "90 credits") to emptyList())) {
+            plan.clear(); did.clear()
+            screen = page()
+            plan += pay
+            val loop = AgentLoop(brain, phone, AccessWindow.agent({ time }) { true }, approval, readAnswer = { _, _, _ -> YES })
+            assertEquals(AgentState.ASK, loop.start("Pay for the ticket", "run").state)
+            screen = later
+            then(Decision(Act.Finish("That is all.", ""), "Answering"))
+            loop.spoken("Yes")
+            assertEquals(done, did)
+        }
+    }
+
+    /** "No, only pay half" is another step, asked about anew, and never a yes to the whole. */
+    @Test fun anotherLevelOfTheSameSliderIsAskedAboutAnew() {
+        val half = paying("50%")
+        for ((next, done) in listOf(half to emptyList(), paying("100%") to listOf(paying("100%").act))) with(AskFirstTest()) {
+            screen = slider
+            val loop = asked(paying("100%"))
+            then(next, Decision(Act.Finish("That is all.", ""), "Answering"))
+            val result = loop.spoken("No, only pay half")
+            assertEquals(done, did)
+            if (next == half) {
+                assertEquals(AgentState.ASK, result.state)
+                plan.clear()
+                then(half, Decision(Act.Finish("That is all.", ""), "Answering"))
+                loop.spoken("Yes")
+                assertEquals(listOf(half.act), did)
+            }
+        }
+    }
+
+    /** It takes a level and no press. A yes to a press could never be carried out. */
+    @Test fun aPressOnASliderThatOnlyTakesALevelIsNotAskedAbout() {
+        screen = slider
+        then(paying(null), Decision(Act.Finish("That is all.", ""), "Answering"))
+        assertNotEquals(AgentState.ASK, loop().start("Pay for the ticket", "run").state)
+        assertTrue("$did", did.isEmpty())
+    }
+    private val slider = ScreenView("ferry", "Ferry", listOf(ScreenItem(1, "slider", "Slide to pay 12 credits", settable = true, value = "0%", area = listOf(50, 700, 950, 780))), window = "w").pictured()
+    private fun paying(level: String?) = Decision(Act.Tap(1, level = level), "Paying for the ticket", Effect.COMMIT, kind = AgentGate.Kind.BUY)
+
+    /** A spot inside a row, such as an icon that Android doesn't list, stays that spot and never becomes a tap on the row. */
+    @Test fun aSpotInsideARowIsTappedThereAndNotTheRow() {
+        val albums = ScreenView("photos", "Albums", listOf(ScreenItem(1, "row", "Harbor walk", tappable = true, area = listOf(0, 250, 1000, 350)), ScreenItem(2, "text", "4 albums", area = listOf(0, 900, 1000, 950))), window = "w").pictured()
+        val spot = Decision(Act.TapAt(925, 300), "Deleting the album Harbor walk", Effect.COMMIT, kind = AgentGate.Kind.DELETE)
+        for ((later, done) in listOf(albums to listOf<Act>(spot.act), albums.copy(items = albums.items.map { if (it.ref == 2) it.copy(text = "3 albums") else it }) to emptyList())) {
+            plan.clear(); did.clear()
+            screen = albums
+            plan += spot
+            val loop = AgentLoop(brain, phone, AccessWindow.agent({ time }) { true }, approval, readAnswer = { _, _, _ -> YES })
+            assertEquals(AgentState.ASK, loop.start("Delete the album Harbor walk", "run").state)
+            screen = later
+            then(Decision(Act.Finish("That is all.", ""), "Answering"))
+            loop.spoken("Yes")
+            assertEquals(done, did)
+        }
+    }
+
     /** Two numbers of one person are two calls, though the question sounds the same. */
     @Test fun anotherNumberOfTheSamePersonIsAskedAbout() {
         fun call(number: String) = Decision(Act.Request("android.intent.action.CALL", "tel:$number", "", "", emptyList(), true), "Calling", Effect.COMMIT, kind = AgentGate.Kind.CALL)
@@ -599,8 +704,8 @@ class AskFirstTest {
         }
     }
 
-    @Test fun inEnglishTheContactIsLookedUpOnce() {
-        Languages.now = Languages.english
+    @Test fun whereItIsAnnouncedTheContactIsLookedUpOnce() {
+        Languages.now = announcingEnglish()
         val asks = mutableListOf<String>()
         val dialer = ScreenView("dialer", "Phone", listOf(ScreenItem(1, "button", "Call 555-014-2071", tappable = true, area = listOf(0, 800, 900, 880))), window = "w").pictured()
         val hands = object : Hands {

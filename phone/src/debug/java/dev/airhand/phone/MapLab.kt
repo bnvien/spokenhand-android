@@ -172,7 +172,7 @@ internal object MapLab {
                 val summary = ScreenReader.summarize(sight.windows, sight.width, sight.height, { it }).first
                 sight.root?.let { root -> ScreenReader.walk(root).filter { it.visible && (it.clickable || it.field || it.checkable) }.forEach { n ->
                     val at = summary?.sources?.indexOfFirst { it === n } ?: -1
-                    out += listOf(could[n]?.let { if (it.entry) "ENTRY" else "could" } ?: "-", if (at < 0) "unlisted" else if (touch.final(sight, n)) "final" else "", n.role, "web=" + n.web, "id=" + n.id, "asks=" + n.asks, n.bounds, MapLabels.name(n).take(80)).joinToString(" ")
+                    out += listOf(could[n]?.let { if (it.entry) "ENTRY" else "could" } ?: "-", if (at < 0) "unlisted" else "", n.role, "web=" + n.web, "id=" + n.id, "asks=" + n.asks, n.bounds, MapLabels.name(n).take(80)).joinToString(" ")
                 } }
                 fun tree(n: RawNode): Map<String, Any?> = linkedMapOf<String, Any?>("r" to n.role, "b" to n.bounds).apply {
                     if (n.id.isNotEmpty()) put("i", n.id); if (n.text.isNotEmpty()) put("t", n.text); if (n.desc.isNotEmpty()) put("d", n.desc); if (n.web.isNotEmpty()) put("w", n.web); if (n.hint.isNotEmpty()) put("h", n.hint)

@@ -11,7 +11,8 @@ class LanguageTest {
 
     @After fun english() { Languages.now = Languages.english }
 
-    private fun each(check: (Language) -> Unit) = Languages.all.forEach { Languages.now = it; check(it) }
+    /** Every language there is, and English as it was, with its final actions announced. */
+    private fun each(check: (Language) -> Unit) = (Languages.all + announcingEnglish()).forEach { Languages.now = it; check(it) }
     private fun other(check: (Language) -> Unit) = each { if (!it.isEnglish) check(it) }
 
     /** What a translator has to fill in, said by name. */
@@ -21,7 +22,7 @@ class LanguageTest {
         for ((code, file) in files) {
             assertEquals("$code.json has other lines than en.json", lines, file.keys)
             for (key in listOf("name", "english", "speech", "sign_off")) assertTrue("$code.json: $key is empty", (file[key] as? String)?.isNotBlank() == true)
-            for (key in listOf("stop", "stop_not", "goodbye", "goodbye_with", "secrets")) {
+            for (key in listOf("stop", "stop_not", "goodbye", "goodbye_with", "secrets", "password_managers")) {
                 val words = file[key] as? List<*>
                 assertTrue("$code.json: $key needs words", !words.isNullOrEmpty() && words.all { it is String && it.split('|').all(String::isNotBlank) })
             }
@@ -31,6 +32,11 @@ class LanguageTest {
         }
         assertEquals("Two languages with one name", files.size, Languages.all.map { it.name }.distinct().size)
         assertEquals("English", Languages.all.first().name)
+    }
+
+    @Test fun theLanguagesOfPrivateFieldsAreIndependentOfTheOneSpoken() = each { spoken ->
+        for ((code, file) in files) for (entry in file.getValue("secrets") as List<*>)
+            for (word in (entry as String).split('|')) assertTrue("$spoken, $code, $word", PrivateScreens.named(word))
     }
 
     @Test fun everyWordDoesWhatSetupSaysOfIt() = each { language ->
@@ -73,7 +79,7 @@ class LanguageTest {
         for (said in listOf("Stop, please.", "  Café ", "Tạm biệt")) assertSame(said, english.plain(said))
         val rules = Instructions.start(Instruction.Reader.VOICE)
         assertSame(rules, english.told(rules))
-        assertEquals("", english.line)
+        assertEquals("No rule about another language", listOf("planner-last-tap"), Instructions.all.filter { english.uses(it) && it.name.startsWith("planner-") }.map { it.name })
         assertEquals("bye for now", LiveVoiceWire.SIGN_OFF)
         assertEquals("en-US", english.speech)
         assertSame(english, Languages.stored(null))
@@ -250,7 +256,7 @@ class LanguageTest {
     /** A made-up language that is written without spaces and with its own full stop: nothing of it is in the code. */
     @Test fun aLanguageIsOnlyItsFile() {
         Languages.now = Language("zz", mapOf("name" to "Zz", "english" to "Zzish", "speech" to "zz-ZZ", "sign_off" to "再会了。", "stop" to listOf("停下|停止"), "stop_not" to listOf("别"),
-            "goodbye" to listOf("再见"), "goodbye_with" to listOf("谢谢"), "secrets" to listOf("密码"), "announcements" to true))
+            "goodbye" to listOf("再见"), "goodbye_with" to listOf("谢谢"), "password_managers" to listOf("密码管理器"), "secrets" to listOf("密码"), "announcements" to true))
         assertTrue(SpokenStop.alone("停止。") && SpokenStop.alone("停下！"))
         assertTrue(Goodbye.closes("谢谢，再见。"))
         assertFalse(Goodbye.closes("跟她说再见"))

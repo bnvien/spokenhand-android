@@ -5,6 +5,7 @@ import org.junit.Test
 
 /** Another app's small popup over the app being used, read through ScreenReader.summarize. Synthetic apps and people. */
 class PopupMergeProbeTest {
+    @get:org.junit.Rule val announced: org.junit.rules.TestRule = Announcing()
     private val messages = "com.google.android.apps.messaging"
     private val whole = listOf(0, 0, 1000, 2000)
     private val small = listOf(100, 1300, 900, 1560)

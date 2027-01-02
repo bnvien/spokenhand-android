@@ -7,6 +7,7 @@ import org.junit.runners.Parameterized
 
 @RunWith(Parameterized::class)
 class MessagesHeadersTest(private val name: String, private val recipient: String, private val group: Boolean) {
+    @get:org.junit.Rule val announced: org.junit.rules.TestRule = Announcing()
     companion object {
         @JvmStatic @Parameterized.Parameters(name = "{0}")
         fun cases() = listOf("", "-cover").flatMap { suffix ->

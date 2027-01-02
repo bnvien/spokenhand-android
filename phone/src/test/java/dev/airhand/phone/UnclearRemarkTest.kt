@@ -6,6 +6,7 @@ import org.junit.Test
 
 /** A remark that cannot be sorted, or one more than before, no longer ends the task. */
 class UnclearRemarkTest {
+    @get:org.junit.Rule val announced: org.junit.rules.TestRule = Announcing()
     private val task = "Find a kettle and write to Sam about it"
     private val page = ScreenView("fixture.shop", "Shop", listOf(
         ScreenItem(1, "button", "Next", tappable = true, area = listOf(0, 100, 400, 200)),

@@ -128,7 +128,7 @@ internal class LiveOverlay(
         // Begin Android's asynchronous bind during planning. Only play() can
         // take the connection and synthesize, after Stop is visible. A model-voice warning
         // that cannot be verified falls back to this voice, so bind it then too.
-        if ((!modelVoice() || ModelWarning.LOCAL_WARNING_FALLBACK) && preparedSpeech.get() == null && !app.muteVoice) {
+        if (Languages.now.announces && (!modelVoice() || ModelWarning.LOCAL_WARNING_FALLBACK) && preparedSpeech.get() == null && !app.muteVoice) {
             runCatching { AndroidReadback.Connection(app) }.getOrNull()?.let {
                 if (!preparedSpeech.compareAndSet(null, it)) it.close()
             }

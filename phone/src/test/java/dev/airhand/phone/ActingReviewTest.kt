@@ -6,6 +6,7 @@ import org.junit.Test
 
 /** From a second reading of the whole app. Invented accessibility trees, a virtual clock and a recording stand-in for dispatch. */
 class ActingReviewTest {
+    @get:org.junit.Rule val announced: org.junit.rules.TestRule = Announcing()
     private val box = listOf(0, 0, 1000, 1000)
 
     private fun page(vararg nodes: RawNode, title: String = "Example"): ScreenView {
@@ -41,7 +42,6 @@ class ActingReviewTest {
         val menu = RawNode("View", text = "Menu", longClickable = true, bounds = listOf(10, 300, 990, 600), children = listOf(send))
         val screen = page(menu).copy(frame = FrameStamp(1, intArrayOf(1)))
         val child = screen.items.single { it.id == "send" }
-        assertTrue(AgentGate.finalInPlan(screen, Act.Tap(child.ref)))
         val step = Reflexes.settled("Okay, tap Menu", screen, emptyList()) ?: return
         val tap = step.act as Act.Tap
         val control = screen.items.single { it.ref == tap.ref }
@@ -59,9 +59,6 @@ class ActingReviewTest {
         val search = ScreenItem(1, "field", hint = "Search", editable = true)
         val composer = search.copy(hint = "Message")
         val typing = Act.Type(1, "kite", submit = true)
-        fun final(field: ScreenItem) = AgentGate.finalInPlan(ScreenView("example.app", "Example", listOf(field)), typing)
-        assertFalse(final(search))
-        assertTrue(final(composer))
         // The same node, still empty. On focus only its hint and the meaning of Enter change.
         var field = search
         val node = object : FieldSwap.Field {
@@ -144,7 +141,6 @@ class ActingReviewTest {
         assertEquals(Act.Tap(3), step.act)
         val later = (step.following.single().act as Act.Later).step
         assertTrue(DescribedTargets.resolve(before.copy(), later) is DescribedTargets.Result.Found)
-        assertFalse(AgentGate.finalInPlan(after, Act.Tap(4)))
         val result = DescribedTargets.resolve(after, later)
         assertTrue("Only Cedar remains, got $result", result is DescribedTargets.Result.Miss)
     }
@@ -246,7 +242,6 @@ class ActingReviewTest {
             RawNode("Button", id = "send", text = "Send", clickable = true, bounds = area)))
         val screen = page(menu).copy(frame = FrameStamp(1, intArrayOf(1)))
         val child = screen.items.single { it.id == "send" }
-        assertTrue(AgentGate.finalInPlan(screen, Act.Tap(child.ref)))
         val step = Reflexes.settled("Okay, tap Menu", screen, emptyList()) ?: return
         val tap = step.act as Act.Tap
         val control = screen.items.single { it.ref == tap.ref }

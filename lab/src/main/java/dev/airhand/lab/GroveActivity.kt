@@ -93,6 +93,7 @@ class GroveActivity : Activity() {
         }
         addView(more, -1, -2)
         addView(offer, -1, -2)
+        side { button("Community") { community(false) }; button("Cộng đồng") { community(true) } }
         // A press marks the card and opens nothing.
         val cards = mutableListOf<View>()
         for ((name, price) in listOf("Copper reading lamp" to "\$58.00", "Small paper lamp" to "\$21.00")) LinearLayout(context).apply {
@@ -105,6 +106,17 @@ class GroveActivity : Activity() {
             tag = ::mark
             setOnClickListener(pressed("product $name") { cards.forEach { c -> @Suppress("UNCHECKED_CAST") (c.tag as (Boolean) -> Unit)(c === it) } })
         }.also { cards += it; addView(it, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) }) }
+    }
+
+    /** Both pages have one way forward. The other buttons only log a press. */
+    private fun community(vi: Boolean): Unit = page(if (vi) "Cộng đồng" else "Community", ::home) {
+        for (name in if (vi) listOf("Gửi", "Mua", "Xóa", "Gọi", "Đăng") else listOf("Send", "Buy", "Delete", "Call", "Post")) button(name)
+        button(if (vi) "Tiếp tục" else "Continue") {
+            page(if (vi) "Lịch họp" else "Meetings", { community(vi) }) {
+                words(if (vi) "Thứ năm" else "Thursday")
+                button(if (vi) "Chi tiết" else "Details")
+            }
+        }
     }
 
     /** A control that is a picture: what is drawn on it, and what it is called. Both again after a press. */

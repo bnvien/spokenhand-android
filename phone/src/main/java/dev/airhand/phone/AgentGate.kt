@@ -52,8 +52,6 @@ internal object AgentGate {
     private val ScreenItem.inboxPreview get() = id == "swipeableContainer" ||
         id.contains("conversation_preview", true) || id.contains("conversation_snippet", true)
 
-    private val now = Regex("""\bnow\b""")
-
     // A whole action beside a name can be the actual control. A sentence,
     // message preview or a list of features is not the name of that control.
     private val directActions = mapOf(
@@ -337,11 +335,6 @@ internal object AgentGate {
         val label = Route.words(target?.text.orEmpty())
         val hint = Route.words(target?.fullHint.orEmpty())
         val id = controlId(target)
-        if (act is Act.Type) {
-            // Enter may send or submit a form. Only an identified search field may skip review.
-            return act.submit && (namedAction(listOf(id, role, hint)) != null || dialogAction(view, target) != null ||
-                target == null || !searchField(target) || !searchApp(view, target) || !searchOnly(view, target))
-        }
         // Focusing a field must not interpret its current contents as a command.
         if (target?.editable == true) return namedAction(listOf(id, role)) != null
         if (target?.role == "row" && target.rowParts().first() in destinationOnly &&
@@ -389,26 +382,11 @@ internal object AgentGate {
             """membership|report|remove download|unsubscribe|rent now|place bid|terminate|close account|book now)\b""")
 
     private val paymentPrompt = Regex("""\b(?:confirm|authorize|approve|proceed|continue|complete|make a|enter|agree|accept)\b""")
-    // Currency counts everywhere. A separate NFC and contactless payments preference
-    // does not describe the Bluetooth switch. Never ignore a prompt.
-    private val notSearch = Regex("""\b(?:codes?|promo|promotional|coupons?|vouchers?|gift|tips?|notes?)\b""")
-    // One pattern for buttons, row titles and entries below the screen. Not send: a chat keeps its own Send beside its
-    // search, and searchField already refuses message fields.
-    private val finalControl = Regex("""\b(?:orders?|ordering|pay|payment|buy|purchase|checkout|check out|call|dial|subscribe|""" +
-        """reserve|reservation|book|booking|request|give|donate|donation|confirm|proceed|place|rent|transfer|tip|clear history)\b""")
     // A currency word, code or sign beside a number, in either order.
     private const val CURRENCY = """usd|eur|euros?|gbp|chf|cad|aud|jpy|inr|rs|rupees?|vnd|đ|dong|kr|sek|nok|dkk|zł|zl|pln|brl|""" +
         """mxn|yen|yuan|cny|rmb|won|krw|baht|thb|php|idr|rp|myr|sgd|hkd|nzd|zar|tl|lira"""
     private val currencyAmount = Regex("""(?:\p{Sc}|(?<![\p{L}\p{N}])(?:$CURRENCY|r)(?![\p{L}\p{N}]))\.?\s?\d|""" +
         """\d[\d.,]*\s?(?:\p{Sc}|(?:$CURRENCY)(?![\p{L}\p{N}]))""", RegexOption.IGNORE_CASE)
-    private val checkoutPage = Regex("""\b(?:total|subtotal|tax|fees?|order summary|payment|checkout|amount due|due now|to pay|""" +
-        """delivery fee|service fee|your order|cart)\b""")
-
-    /** Apps whose search box only searches. A browser only in its address bar ([addressBars]), never a page's own search field. */
-    private val searchApps = setOf("com.android.settings", "com.android.settings.intelligence",
-        "com.samsung.android.settings.intelligence", "com.google.android.settings.intelligence", "com.android.vending", "com.google.android.apps.maps",
-        "com.google.android.youtube", "com.google.android.contacts", "com.samsung.android.app.contacts",
-        "com.google.android.apps.messaging")
     private val chrome = setOf("com.android.chrome:id/url_bar", "com.android.chrome:id/search_box_text")
     /** Each browser's own address field. Package-qualified: a web page's own control can be named url_bar too.
      * Edge's and Samsung Internet's names are the ones TalkBack and Bitwarden look for. */
@@ -422,85 +400,22 @@ internal object AgentGate {
     /** The field is in the app's own base window and no other app's window is shown. Otherwise it counts as a dialog. */
     private fun ownWindow(view: ScreenView, field: ScreenItem) = !view.dialog && !view.foreign && !field.overlay
 
-    private fun searchHinted(field: ScreenItem): Boolean {
-        val hint = Route.words(field.fullHint)
-        return searchHint.containsMatchIn(hint) && listOf(hint, controlId(field)).none { notSearch.containsMatchIn(it) }
-    }
-
-    /** Enter submits without review only in a search box that only searches, and only with a search hint. */
-    private fun searchApp(view: ScreenView, field: ScreenItem) = ownWindow(view, field) && searchHinted(field) &&
-        (view.app in searchApps || addressBar(view.app, field))
-
-    /** Elsewhere a search hint on a plain page counts as a search: no final control in a button, a row title or
-     * below the screen, and no amount or checkout word outside the result rows. */
-    private fun searchOnly(view: ScreenView, field: ScreenItem): Boolean {
-        if (!searchHinted(field)) return false
-        fun final(words: String) = finalControl.containsMatchIn(words) ||
-            danger.any { (kind, regex) -> kind != Kind.SEND && regex.containsMatchIn(words) }
-        if (view.beyond.any { entry -> Route.words(entry).let { final(it) || checkoutPage.containsMatchIn(it) } ||
-                currencyAmount.containsMatchIn(entry) && !entry.startsWith("row|") }) return false
-        val mapsBox = view.app == "com.google.android.apps.maps" && ownWindow(view, field) &&
-            field.id == "search_omnibox_edit_text" && field.fullHint == "Search here"
-        val query = if (mapsBox) Route.words(field.text) else ""
-        val suggestionNames = if (mapsBox && " place " in " $query " && !query.startsWith("place") &&
-            view.items.any { it.role == "list" && it.id == "typed_suggest_container" }) {
-            view.items.filter { it.role == "row" && it.descriptionLabel && it.tappable && !it.overlay &&
-                it.id.isEmpty() && it.fullLabel.startsWith("Activate to enter suggestion ") &&
-                it.fullLabel.endsWith(" into search bar") }.map {
-                Route.words(it.fullLabel.removePrefix("Activate to enter suggestion ").removeSuffix(" into search bar"))
-            }.filter { it.startsWith(query) }.toSet()
-        } else emptySet()
-        fun history(item: ScreenItem) = mapsBox && item.role == "row" && item.tappable && !item.overlay &&
-            item.enabled && !item.editable && item.descriptionLabel && item.fullLabel == "Delete from history" &&
-            item.fullHint.isEmpty() && item.id.isEmpty() && item.ref !in view.cut &&
-            item.area.validBox() && view.items.any { suggestion ->
-                suggestion.role == "row" && suggestion.tappable && !suggestion.overlay && suggestion.area.validBox() &&
-                    suggestion.area[0] < item.area[0] && suggestion.area[1] <= item.area[1] &&
-                    suggestion.area[2] >= item.area[2] && suggestion.area[3] >= item.area[3]
-            }
-        // Maps repeats the place name in the result and its paired fill-in control. Only "place"
-        // in that name is benign. Keep the entire title for every other action word.
-        fun placeSuggestion(row: ScreenItem, title: String): Boolean {
-            if (suggestionNames.isEmpty() || row.overlay || row.id.isNotEmpty() || !row.tappable) return false
-            val name = title.removePrefix("activate to enter suggestion ").removeSuffix(" into search bar")
-            return name in suggestionNames && !Regex("""\b(?:send|bid)\b""").containsMatchIn(title) &&
-                !final(title.replaceFirst(query, query.replace(Regex("""\bplace\b"""), " ")))
-        }
-        val rows = view.items.filter { it.role == "row" && it !== field && !history(it) }
-        if (rows.any { row ->
-                val title = row.rowParts().first()
-                title !in destinationOnly && !place.matches(title) && final(title) && !placeSuggestion(row, title)
-            }) return false
-        if (view.items.any { item -> listOf(item.fullLabel, item.fullHint).any { checkoutPage.containsMatchIn(Route.words(it)) } }) return false
-        val page = view.copy(items = view.items.filter { it.role != "row" || it === field },
-            beyond = view.beyond.filterNot { it.startsWith("row|") })
-        if (page.risky(field, allowPartial = true)) return false
-        if (page.items.any { it !== field && listOf(it.fullLabel, it.fullHint).any(currencyAmount::containsMatchIn) }) return false
-        return page.items.none { item ->
-            item !== field && item.tappable && item.enabled && !item.editable &&
-                listOf(Route.words(item.fullLabel), Route.words(item.fullHint), controlId(item)).any(::final)
-        }
-    }
-
-
-
     /** [priced]: whether an amount or a word of money away from [target] counts. */
-    private fun ScreenView.risky(target: ScreenItem, sending: Boolean = false, allowPartial: Boolean = false, priced: Boolean = true): Boolean {
+    private fun ScreenView.risky(target: ScreenItem, priced: Boolean = true): Boolean {
         fun suspect(raw: String, paymentWords: Boolean, counts: Boolean = priced): Boolean {
             val words = Route.words(raw)
             if (!counts) return words !in destinationOnly && !place.matches(words) && words != "call ringtone" && consequentialPage.containsMatchIn(words)
             if (money.containsMatchIn(raw) || amount.containsMatchIn(raw) || amount.containsMatchIn(words)) return true
-            if (!sending && (words in destinationOnly || place.matches(words))) return false
+            if (words in destinationOnly || place.matches(words)) return false
             if (paymentWords && financial.containsMatchIn(words)) return true
-            return !sending && words != "call ringtone" && consequentialPage.containsMatchIn(words)
+            return words != "call ringtone" && consequentialPage.containsMatchIn(words)
         }
-        val readNames = !sending && canReadNames()
-        return (partial && !allowPartial) || unreadable || secret || items.any { item ->
+        val readNames = canReadNames()
+        return partial || unreadable || secret || items.any { item ->
             if (!priced && item === target) return@any listOf(item.fullLabel, item.fullHint, controlId(item)).any { suspect(it, true, counts = true) }
             val paymentWords = when {
                 item === target || dialog || item.rowInfo?.popup == true -> true
-                item.editable -> !sending || financial.containsMatchIn(Route.words(item.fullHint) + " " + controlId(item))
-                sending -> false
+                item.editable -> true
                 item.role == "row" -> false
                 DeviceIdentifiers.settingsPackage(app) && item.role == "text" -> '?' in item.fullLabel || paymentPrompt.containsMatchIn(Route.words(item.fullLabel))
                 else -> true
@@ -508,36 +423,17 @@ internal object AgentGate {
             val id = if (item.role == "tab" && Route.words(item.fullLabel) in navigationTabs)
                 callHistory.replace(controlId(item), "") else controlId(item)
             item.secret || item.truncated || suspect(item.fullHint, paymentWords) || suspect(id, paymentWords) ||
-                if (!sending && item.role == "row" && destination(item))
+                if (item.role == "row" && destination(item))
                     item.fullLabel.split(previewBreak).drop(1).any { suspect(it, paymentWords) }
                 // A person's or conversation's name is not a page of actions: only an amount in it counts.
                 else if (nameRow(item, readNames)) item.fullLabel.split(previewBreak, limit = 2).let { parts ->
                     priced && parts.first().let { money.containsMatchIn(it) || amount.containsMatchIn(it) || amount.containsMatchIn(Route.words(it)) } ||
                         parts.drop(1).any { suspect(it, paymentWords) } }
                 else suspect(item.fullLabel, paymentWords)
-        } || beyond.any { suspect(it, !sending) }
+        } || beyond.any { suspect(it, true) }
     }
 
     private val searchNames = setOf("search messages", "search settings", "search apps", "search mail")
-
-    private val harmless = Regex("""(?:close|back|playback speed|play preview|sort by date|(?:show|view|see|more|expand)(?: .+)?)""")
-
-
-
-
-
-
-
-
-
-
-    private val hours = (1..12).map { it.toString() }.toSet()
-    private val minutes = (0..55 step 5).map { it.toString().padStart(2, '0') }.toSet()
-
-
-
-
-
 
     // Match the whole button, never a prefix like "Add" in "Add to cart".
     // Explicit actions in the hint or ID still go through irreversible().
@@ -621,7 +517,7 @@ internal object AgentGate {
 
     /**
      * Whether the phone may press this control for a request that no planner has seen. That nothing here calls it final proves
-     * nothing: [looksFinal] backs up a planner that has already weighed the step, and does not know Install, Follow, Leave or Unlock.
+     * nothing. For example, [looksFinal] does not know Install, Follow, Leave or Unlock.
      * So there must be a reason to believe that the control only opens or shows something: the names that [early] lets run before a
      * planner's answer is complete, or a tab of a strip. Every other button is the planner's, and so is an entry of a list, which may
      * as well unlock a door. On top of that nothing this file knows may speak against the control or its page.
@@ -717,15 +613,9 @@ internal object AgentGate {
         return Check.Review(describe(decision.kind, view, target, act))
     }
 
-    /**
-     * Whether the control [act] goes to is one this file names as final. Never allows anything and never stops the planner. A price somewhere on the
-     * page alone says nothing about a control: in a shop it stands on every page, beside "Filters" too. One on
-     * the button itself does: in a store for apps "$4.99" buys.
-     */
-    fun looksFinal(view: ScreenView, act: Act): Boolean {
-        val target = view.items.singleOrNull { it.ref == finalRef(act) } ?: return finalRef(act) != null
-        // Enter in a box that is known as a search is a search, whatever else stands on the page. Not in one that also takes a code.
-        if (act is Act.Type && searchField(target) && listOf(Route.words(target.fullHint), controlId(target)).none { notSearch.containsMatchIn(it) }) return false
+    /** Used by phone shortcuts and the lab. A missing button cannot be pressed. */
+    fun looksFinal(view: ScreenView, act: Act.Tap): Boolean {
+        val target = view.items.singleOrNull { it.ref == act.ref } ?: return true
         return irreversible(target, view, act) || target.role == "button" && !target.editable &&
             (money.containsMatchIn(target.fullLabel) || buys(target) && view.items.any { money.containsMatchIn(it.text) })
     }
@@ -737,33 +627,6 @@ internal object AgentGate {
 
     /** Calling and moving money by the names in [ownerControl]. All others are in [irreversible]. */
     private fun buys(target: ScreenItem) = listOf(target.fullLabel, target.fullHint, target.rowInfo?.id ?: target.id).any { ownerControl.containsMatchIn(Route.words(it)) }
-
-    /** The same and stricter, for a run that maps an app: whatever carries a price, and the names in [ownerControl]. */
-    fun namesFinal(view: ScreenView, act: Act.Tap): Boolean {
-        val target = view.items.singleOrNull { it.ref == act.ref } ?: return true
-        return target.role != "row" && money.containsMatchIn(target.fullLabel) || irreversible(target, view, act) || buys(target)
-    }
-
-    private val keeping = Regex("""\b(?:save|done|apply)\b""")
-
-    /** Extra check when the phone finds a search field or considers tapping a different control at the centre. */
-    fun finalInPlan(view: ScreenView, act: Act): Boolean {
-        if (!looksFinal(view, act)) return false
-        val target = (act as? Act.Tap)?.let { tap -> view.items.singleOrNull { it.ref == tap.ref } } ?: return true
-        val words = view.actionWords(target)
-        if (target.editable || target.truncated || target.ref in view.cut || words.none(keeping::containsMatchIn) || money.containsMatchIn(target.fullLabel)) return true
-        val rest = words.map { keeping.replace(it, " ").trim() }
-        return namedAction(rest) != null || rest.any { confirmation.containsMatchIn(it) || consequential.containsMatchIn(it) || rowCommit.containsMatchIn(it) } ||
-            dialogAction(view, target) != null
-    }
-
-    /** The control a step presses, for the steps [looksFinal] looks at. */
-    private fun finalRef(act: Act): Int? = when (act) {
-        is Act.Tap -> act.ref
-        is Act.LongPress -> act.ref
-        is Act.Type -> act.ref.takeIf { act.submit }
-        else -> null
-    }
 
     private val rowCommit = Regex("""\b(delete|erase|uninstall|clear|buy|send|transfer|reset|block|leave|emergency|re ?order)\b""")
     private val phone = Regex("""\d(?:[\s().+\p{Pd}]*\d){6,}""")

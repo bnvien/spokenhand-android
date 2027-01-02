@@ -146,7 +146,8 @@ internal class CallTrial(private val host: Instrumentation, private val report: 
             pendingAnswer = false
             mark("TASK", "words" to request)
             // As the phone reads it: the answer to a question without a [result] is a change.
-            val plain = asks.getOrNull(asked - 1)?.has("result") == true
+            val before = asks.getOrNull(asked - 1)
+            val plain = before?.has("result") == true || before?.optBoolean("agreed") == true
             if (answers) main.postDelayed({ if (mine == task) agent.step(TaskStep.Answered(plain)) }, 300)
             // What came of it: [result] as the app gives it, after a yes ("agreed"), a no or a failure. Without one the next question follows.
             asks.getOrNull(asked - 1)?.takeIf { answers && it.has("result") }?.let { ask ->
@@ -163,7 +164,10 @@ internal class CallTrial(private val host: Instrumentation, private val report: 
             }
             if (asked < asks.size) {
                 val text = asks[asked++].getString("text")
-                main.postDelayed({ if (mine == task) { pendingAnswer = true; mark("RESULT", "text" to text); done(VoiceOutcome(ASK_FIRST + text, kind = VoiceOutcome.Kind.QUESTION)) } }, works)
+                // Agreed without a result: the step is done, and the same request has another one.
+                val next = answers && before?.optBoolean("agreed") == true
+                if (next) main.postDelayed({ if (mine == task) { mark("CONFIRM"); agent.step(TaskStep.Confirmed) } }, 1_700)
+                main.postDelayed({ if (mine == task) { pendingAnswer = true; mark("RESULT", "text" to text); done(VoiceOutcome(ASK_FIRST + text, kind = VoiceOutcome.Kind.QUESTION)) } }, if (next) 1_700 + works else works)
                 return
             }
             thread(isDaemon = true, name = "Lab task") {
@@ -222,6 +226,9 @@ internal class CallTrial(private val host: Instrumentation, private val report: 
         check(input("script").delete() && input("pcm").delete())
         // Of the assistant, for this process only.
         script.optString("language").takeIf { it.isNotEmpty() }?.let { Languages.now = Languages.stored(it) }
+        // The older way, to compare: final steps are announced.
+        if (script.optBoolean("announces")) Languages.now = Language(Languages.now.code, checkNotNull(javaClass.getResourceAsStream("/languages/${Languages.now.code}.json"))
+            .bufferedReader().use { EngineJson.read(it.readText())!! } + ("announcements" to true))
         // One that has no file yet: the lines that differ from the file named above.
         script.optJSONObject("other")?.let { other ->
             val file = checkNotNull(javaClass.getResourceAsStream("/languages/${Languages.now.code}.json")).bufferedReader().use { EngineJson.read(it.readText())!! }

@@ -18,6 +18,8 @@ internal interface RunningSession {
     fun screenSwitched()
     fun progress(text: String) = Unit
     fun sourceChange(note: String) = Unit
+    /** What was said since the last question ([VoiceAgent.dialogue]). Null where nobody speaks. */
+    val dialogue: Dialogue? get() = null
     fun step(step: TaskStep) = Unit
     fun known(facts: PhoneNow.Facts) = Unit
 }
@@ -35,10 +37,13 @@ internal fun voiceSession(phone: PhoneApp, choice: EngineChoice, host: SessionHo
         handler.post { session.cutReply() }
     }
     readback.listen = { ticket -> AndroidStopListener(phone, readback, ticket) }
-    // Loaded while the call connects, so that the first warning finds it ready.
-    val ear = java.util.concurrent.FutureTask { runCatching { StopModel(phone) }.onFailure { SpokenFinal.log("small_ear_unavailable cause=load") }.getOrNull() }
-    Thread(ear, "Airhand stop ear load").apply { isDaemon = true; start() }
-    readback.listenToo = { ticket -> SmallStopListener(readback, ticket, SystemClock::elapsedRealtime) { SmallStopListener.ears(ear.get(), ticket, readback) } }
+    // Loaded while the call connects, so that the first warning finds it ready. Not where the owner is asked first: then nothing is announced.
+    val ear = if (!Languages.now.announces) null else
+        java.util.concurrent.FutureTask { runCatching { StopModel(phone).also { SpokenFinal.log("small_ear_loaded") } }.onFailure { SpokenFinal.log("small_ear_unavailable cause=load") }.getOrNull() }
+    if (ear != null) {
+        Thread(ear, "Airhand stop ear load").apply { isDaemon = true; start() }
+        readback.listenToo = { ticket -> SmallStopListener(readback, ticket, SystemClock::elapsedRealtime) { SmallStopListener.ears(ear.get(), ticket, readback) } }
+    }
     val mic = EarlyMic(audio)
     val agent = VoiceAgents.create(model, phone, mic, camera)
     // Android verified a Stop before dispatch of a warning spoken in the model's voice: give the
@@ -88,7 +93,7 @@ internal fun voiceSession(phone: PhoneApp, choice: EngineChoice, host: SessionHo
             readback.flush = null
             readback.listen = null
             readback.listenToo = null
-            Thread { runCatching { ear.get()?.close() } }.apply { isDaemon = true; start() }
+            if (ear != null) Thread { runCatching { ear.get()?.close() } }.apply { isDaemon = true; start() }
             readback.onStoppedConfirmed = null
             handler.removeCallbacksAndMessages(null)
             runCatching { manager.unregisterAudioDeviceCallback(devices) }
@@ -166,7 +171,8 @@ internal class VoiceSession(
     /** Words of the owner's or of SpokenHand's ([SessionLimit.used]). */
     private val inUse: () -> Unit = {}
 ) : RunningSession, VoiceAgentHost {
-    private val resumeFinal = SpokenResume(uptime).also { readback?.resume = it }
+    /** "Continue" takes up an announced step again that was stopped. Where the owner is asked first there is none, and the word is one like any other. */
+    private val resumeFinal = SpokenResume(uptime).also { if (Languages.now.announces) readback?.resume = it }
     private var activeRun: String? = null
     private var origin: String? = null
     private var retrying = false
@@ -665,7 +671,7 @@ internal class VoiceSession(
         question(text, if (first) ASK_FIRST else "")
     }
 
-    val dialogue get() = agent.dialogue
+    override val dialogue get() = agent.dialogue
 
     // Only a typed submission owns this callback. Do not request audio or
     // let the general model-only filter hide the sole answer.

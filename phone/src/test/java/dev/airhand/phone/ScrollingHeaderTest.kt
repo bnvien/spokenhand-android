@@ -4,6 +4,7 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ScrollingHeaderTest {
+    @get:org.junit.Rule val announced: org.junit.rules.TestRule = Announcing()
     // Thousandths of a cover screen. The first bubble starts above its own scrolling list.
     private fun chat(title: String? = "Mira Vale", titleId: String = "top_app_bar_title_row",
                      subtitle: String? = null, top: Int = 52, bottom: Int = 1000,

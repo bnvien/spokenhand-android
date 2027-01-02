@@ -4,6 +4,7 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class AgentExecutorTest {
+    @get:org.junit.Rule val announced: org.junit.rules.TestRule = Announcing()
     private fun text(ref: Int, label: String) = ScreenItem(ref, "text", label, area = listOf(70, 40, 450, 100))
     private fun heading(ref: Int, label: String) = text(ref, label).copy(role = "heading")
     private fun field(value: String) = ScreenItem(3, "field", value, "Message", editable = true, area = listOf(30, 780, 900, 860))

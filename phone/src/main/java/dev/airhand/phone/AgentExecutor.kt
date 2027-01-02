@@ -250,8 +250,7 @@ internal class AgentExecutor(
         val speech = hands.spokenFinal
         val result = announced(action, spoken, owner, sameRequest, announcement, {
                 val who = if (action.announced) AnnouncedAction.recipient(action, view, step) { hands.contactName(it) } else step.recipient
-                // Without one button to find again, such as for a spot in a picture, the last tap stays the owner's.
-                HeldStep.of(step, action, view, who, spoken).takeIf { AnnouncedAction.control(view, step.act) != null && it.on(view, apps) != null }
+                HeldStep.of(step, action, view, who, spoken).takeIf { it.lasting && it.on(view, apps) != null }
             },
             perform = { allowed -> hands.performFinal(step.act, view, announcement, allowed) },
             status = { done -> (done as? Done.Changed)?.view?.takeIf { it.app == view.app }?.let {
@@ -313,16 +312,9 @@ internal class AgentExecutor(
             SpokenFinal.log("outcome=announcement_failed reason=speech_unavailable")
             return stop(SpokenFinal.FAILED)
         }
-        // Where nothing can be announced the owner is asked first, by the voice they talk with.
         val yes = agreed?.same(action) == true
         agreed = null
-        if (!Languages.now.announces && !yes) {
-            if (approval?.voiceExchange == null) return stop(SpokenFinal.LAST_TAP).also { SpokenFinal.log("outcome=last_tap") }
-            if (!ready() || !speech.available()) return stop(SpokenFinal.FAILED)
-            asks = asking() ?: return stop(SpokenFinal.LAST_TAP)
-            SpokenFinal.log("outcome=asked")
-            return stop(SpokenFinal.NOT_DONE)
-        }
+        if (!Languages.now.announces && !yes) return stop(unasked(speech, ::ready, asking))
         // Only for local feedback after proof that the tap was untouched. Dispatch always needs ready().
         fun canReport(ticket: ReadbackWindow.Ticket) =
             (permit.active() && (retryCurrent() || ticket.voiceStopped) ||
@@ -330,6 +322,15 @@ internal class AgentExecutor(
         // A message's own text stands last in its warning.
         val lead = action.content.filter { it.isNotBlank() && spoken.endsWith(" $it") }.maxByOrNull { it.length }?.let { spoken.removeSuffix(" $it") }
         return speech.run(spoken, ::ready, action.kind, ::canReport, announcement, lead ?: spoken, yes, ::dispatch)
+    }
+
+    /** Where nothing is announced the owner is asked first, by the voice they talk with: [asks] holds the step until then. Gives why it is not done now. */
+    private fun unasked(speech: SpokenFinal, ready: () -> Boolean, asking: () -> HeldStep?): String {
+        if (approval?.voiceExchange == null) return SpokenFinal.LAST_TAP.also { SpokenFinal.log("outcome=last_tap") }
+        if (!ready() || !speech.available()) return SpokenFinal.FAILED
+        asks = asking() ?: return SpokenFinal.LAST_TAP
+        SpokenFinal.log("outcome=asked")
+        return SpokenFinal.NOT_DONE
     }
 
     /**
@@ -435,7 +436,7 @@ internal class AgentExecutor(
             emptyList(), emptyList())
     }
 
-    /** A drag or a swipe the planner marks as final: the spoken warning, the Stop window, then the finger. */
+    /** A drag or a swipe the planner marks as final: the owner's yes, or the spoken warning and the Stop window, then the finger. */
     private fun finalFinger(step: Decision, view: ScreenView, notice: String, active: () -> Boolean,
                           blocked: (String) -> Done.Refused): Done {
         val speech = hands.spokenFinal
@@ -444,9 +445,15 @@ internal class AgentExecutor(
             return blocked(SpokenFinal.FAILED)
         }
         fun ready() = active() && !held()
-        val result = speech.run(FinalWarning.words(step, fallback = notice), ::ready, step.kind) { allowed ->
+        val words = FinalWarning.words(step, fallback = notice)
+        // No button says what it is, so the question has the planner's words, whatever it does.
+        val action = ActionFacts(view.app, AgentGate.Kind.OTHER, step.note, listOf(step.recipient).filter { it.isNotBlank() }, emptyList(), emptyList())
+        val yes = agreed?.same(action) == true
+        agreed = null
+        if (!Languages.now.announces && !yes) return blocked(unasked(speech, ::ready) { HeldStep.of(step, action, view, step.recipient, words) })
+        val result = speech.run(words, ::ready, step.kind, agreed = yes) { allowed ->
             if (!allowed()) Done.Refused(Hands.CHANGED, untouched = true)
-            else hands.performFinal(step.act, view) { allowed() }
+            else hands.performFinal(step.act, view) { allowed() }.also { attempted = yes && !(it is Done.Refused && it.untouched) }
         }
         // A Stop stays one, with its own words.
         if (result is Done.Refused && result.untouched && result.interruptedFinal == null) return blocked(result.reason)

@@ -6,6 +6,7 @@ import org.junit.Test
 
 /** From a review of several changes together. Invented screens, notifications and speech only. */
 class JoinedReviewTest {
+    @get:org.junit.Rule val announced: org.junit.rules.TestRule = Announcing()
     private val box = listOf(0, 0, 1000, 1000)
 
     private fun list(first: String, second: String, action: String, top: String = action): ScreenView {
@@ -62,7 +63,6 @@ class JoinedReviewTest {
         fun resolved(view: ScreenView) = (DescribedTargets.resolve(view, step) as? DescribedTargets.Result.Found)?.decision?.act
         assertEquals(Act.Tap(6), resolved(before))
         assertEquals(before.items.last(), after.items.last())
-        assertFalse(AgentGate.finalInPlan(after, Act.Tap(3)))
         val point = resolved(after)
         val was = before.items.last()
         val lastLook = ScreenReader.shifted(was, after)?.let { Act.Tap(it.ref) }
@@ -77,8 +77,6 @@ class JoinedReviewTest {
         assertEquals("Star", was.text)
         assertEquals(before.items.last(), after.items.last())
         val found = ScreenReader.shifted(was, after)
-        assertFalse(AgentGate.finalInPlan(before, Act.Tap(3)))
-        assertFalse(AgentGate.finalInPlan(after, Act.Tap(6)))
         assertNull("Star Birch got ref ${found?.ref}", found)
     }
 

@@ -1278,7 +1278,7 @@ class PhoneService : AccessibilityService() {
 
         override fun answer(words: String): Boolean {
             val private = agentRun?.context?.privateRequest == true
-            return answerAgent(words, (session as? VoiceSession)?.dialogue).also {
+            return answerAgent(words, session?.dialogue).also {
                 if (!it) return@also
                 memory.thread.answer(words, private)
                 if (private) phone.recorder.privateReply()

@@ -4,6 +4,7 @@ import org.junit.Assert.*
 import org.junit.Test
 
 internal class LiveVoiceAgentTest : VoiceAudio, PlaybackPosition, VoiceAgentHost, LiveVoiceTransport {
+    @get:org.junit.Rule val announced: org.junit.rules.TestRule = Announcing()
     override val readback = ReadbackWindow()
     override var shortcutSilence: ShortcutSilence? = null
     override var pendingSamples = 0

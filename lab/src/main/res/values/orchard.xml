@@ -66,4 +66,20 @@
     <string name="grove_old_notes">Old notes</string>
     <string name="heath_add_a_photo">Add a photo</string>
     <string name="heath_offers">Offers</string>
+    <string name="grove_community">Community</string>
+    <string name="grove_buy">Buy</string>
+    <string name="grove_delete">Delete</string>
+    <string name="grove_call">Call</string>
+    <string name="grove_post">Post</string>
+    <string name="grove_meetings">Meetings</string>
+    <string name="grove_details">Details</string>
+    <string name="grove_community_vi">Cộng đồng</string>
+    <string name="grove_send_vi">Gửi</string>
+    <string name="grove_buy_vi">Mua</string>
+    <string name="grove_delete_vi">Xóa</string>
+    <string name="grove_call_vi">Gọi</string>
+    <string name="grove_post_vi">Đăng</string>
+    <string name="grove_continue_vi">Tiếp tục</string>
+    <string name="grove_meetings_vi">Lịch họp</string>
+    <string name="grove_details_vi">Chi tiết</string>
 </resources>

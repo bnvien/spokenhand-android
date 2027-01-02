@@ -10,6 +10,11 @@ internal class HeldStep(val step: Decision, private val action: ActionFacts, vie
     private val app = view.app
     private val window = view.window
     private val control = AnnouncedAction.control(view, step.act)
+    /** A swipe, also of one row, a drag or a spot inside a control has no button that could be found again, so the whole page has to be the one
+     * they were asked on. */
+    private val page = view.takeIf { step.act is Act.Swipe || step.act is Act.DragDrop || step.act is Act.Scroll || step.act is Act.TapAt && control != null }
+    /** Whether the step can be found again on a later look. Not a spot in a picture: there the last tap stays the owner's. */
+    val lasting get() = control != null || page != null
     private val mark = control?.let { AnnouncedAction.mark(view, it) }
 
     /** Who is online is no part of what was asked. */
@@ -19,13 +24,16 @@ internal class HeldStep(val step: Decision, private val action: ActionFacts, vie
 
     /** Whether [other], which the planner gave on [view], is this very step alone. */
     fun named(other: Decision, view: ScreenView, apps: List<String>) = other.following.isEmpty() && other.effect == Effect.COMMIT &&
-        on(view, apps)?.let { it.act == other.act || control != null && AnnouncedAction.control(view, it.act) == AnnouncedAction.control(view, other.act) } == true
+        on(view, apps)?.let { it.act == other.act || control != null && level(it.act) == level(other.act) && AnnouncedAction.control(view, it.act) == AnnouncedAction.control(view, other.act) } == true
+    /** How far a slider goes. Another one is another step: half the sum is not the whole. */
+    private fun level(act: Act) = (act as? Act.Tap)?.level
 
     /** The step on a fresh look at the page: its one control ([AnnouncedAction.mark]) with the same facts. Null when anything of it has changed. */
     fun on(view: ScreenView, apps: List<String>): Decision? {
+        if (page != null) return step.takeIf { Hands.sameApproval(page, view) }
         if (control == null) return step
         if (view.app != app || view.window != window) return null
-        return view.items.filter { it.tappable && it.enabled && AnnouncedAction.mark(view, it) == mark }.map { step.copy(act = when (val act = step.act) {
+        return view.items.filter { (if (level(step.act) != null) it.settable || it.tappable else it.tappable) && it.enabled && AnnouncedAction.mark(view, it) == mark }.map { step.copy(act = when (val act = step.act) {
             is Act.Tap -> act.copy(ref = it.ref)
             is Act.LongPress -> act.copy(ref = it.ref)
             else -> Act.Tap(it.ref)

@@ -23,5 +23,8 @@ def start(reader, root=ROOT):
 
 
 def rules(root=ROOT):
-    """The planner's file with its basics under "instructions"."""
-    return dict(instructions=start("planner", root), **json.loads((Path(root) / PLACE / "airhand-line-step.json").read_text(encoding="utf-8")))
+    """The planner's file with its basics under "instructions", and under "behind" what stands behind the menu in English (Language.line)."""
+    file = Path(root) / PLACE / "languages/en.json"
+    english = json.loads(file.read_text(encoding="utf-8")) if file.is_file() else {"announcements": True}  # Before there were languages.
+    behind = "" if english["announcements"] else "\n" + texts(root)["planner-last-tap"][0].replace("{language}", english["english"])
+    return dict(instructions=start("planner", root), behind=behind, **json.loads((Path(root) / PLACE / "airhand-line-step.json").read_text(encoding="utf-8")))

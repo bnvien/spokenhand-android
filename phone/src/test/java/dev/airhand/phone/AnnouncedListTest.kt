@@ -6,6 +6,7 @@ import org.junit.Test
 /** Synthetic tree, through the same summary as Android. The check that the screen did not change between the
  * announcement and the tap was removed: the tap finds its control like any other tap. */
 class AnnouncedListTest {
+    @get:org.junit.Rule val announced: org.junit.rules.TestRule = Announcing()
     private val name = "Alex Example"
     private val number = "202-555-0111"
     private val box = listOf(0, 0, 1000, 1000)

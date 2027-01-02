@@ -28,6 +28,63 @@ class PrivateScreensTest {
         return checkNotNull(summary).view
     }
 
+    private fun privateFields(check: (String, RawWindow) -> Unit) {
+        assertTrue(Languages.now.isEnglish)
+        for (name in listOf("Verification code", "Card number", "Mã xác minh", "Số thẻ", "Mật khẩu", "Mã xác nhận"))
+            for (text in listOf("", value)) for (box in listOf(field(text, hint = name), field(text, desc = name), field(text, id = name)))
+                check(name, window(label("Apricot"), box))
+    }
+
+    @Test fun aPrivateNameHidesTheFieldInEitherLanguage() = privateFields { name, page ->
+        val view = open(name, page)
+        val box = view.items.single { it.editable }
+        assertTrue(name, box.secret && box.text.isEmpty() && box.hint.isEmpty())
+        assertFalse(name, value in ScreenJson.view(view))
+        assertTrue("Apricot" in ScreenJson.view(view))
+    }
+
+    @Test fun aPrivateNameCoversTheFieldInThePicture() = privateFields { name, page ->
+        val mask = Blackout.of(listOf(page))
+        assertTrue(name, mask.secret)
+        assertEquals(name, listOf(listOf(0, 240, 1000, 400)), mask.boxes[page.id])
+    }
+
+    @Test fun typeRefusesAPrivateNameInEitherLanguage() = privateFields { name, page ->
+        val view = open(name, page)
+        val edit = Act.Type(view.items.single { it.editable }.ref, "peach")
+        assertTrue(name, AgentGate.classify(view, emptyList(), Decision(edit, "Fill")) is AgentGate.Check.HandOver)
+    }
+
+    @Test fun anEditorsOwnFloatingLabelCountsToo() {
+        for (name in listOf("Password", "Số thẻ")) for (text in listOf("", value)) {
+            val box = node("EditText", text, kids = listOf(label(name, 250)))
+            val page = window(label("Pear"), box)
+            assertTrue(name, open(name, page).items.single { it.editable }.secret)
+            assertTrue(name, Blackout.of(listOf(page)).secret)
+        }
+        val button = label("Show password", 250, clickable = true)
+        assertFalse(node("EditText", value, kids = listOf(button)).secret)
+        assertFalse(node("EditText", "Password", hint = "Find", kids = listOf(label("Password"))).secret)
+    }
+
+    @Test fun otherCodesAndNumbersRemainOrdinary() {
+        for (name in listOf("Mã giảm giá", "Mã bưu chính", "Số nhà", "Số điện thoại", "Tên đăng nhập", "Ngày hết hạn",
+                "Loyalty-card number", "Gift card number", "Promo code")) {
+            val page = window(label("Mã xác minh"), field(value, name))
+            assertTrue(name, value in ScreenJson.view(open(name, page)))
+            assertTrue(name, Blackout.of(listOf(page)).empty)
+        }
+        for (name in listOf("Mã OTP", "Mã CVC", "CVV/CVC", "Ngày hết hạn thẻ", "Ngày hết hạn của thẻ",
+                "MÃ XA\u0301C MINH", "Số\u00a0thẻ", "Khóa API", "API key", "Gift card number / Mã xác nhận"))
+            assertTrue(name, PrivateScreens.named(name))
+    }
+
+    @Test fun thePasswordManagerTitleClosesThePageButItsLinkDoesNot() {
+        val title = "Trình quản lý mật khẩu của Google"
+        assertEquals(Private.BLOCKED, read(window(label(title))).second)
+        open(title, window(label(title, clickable = true)))
+    }
+
     @Test fun ordinaryPagesStayOpen() {
         fun bubbles(vararg texts: String) = node("RecyclerView", box = listOf(0, 100, 1000, 770), scroll = true,
             kids = texts.mapIndexed { i, text -> node(kids = listOf(label(text, 770 - (texts.size - i) * 50, clickable = i % 2 == 0)), box = listOf(0, 770 - (texts.size - i) * 50, 1000, 820 - (texts.size - i) * 50)) })
