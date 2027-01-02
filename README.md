@@ -155,6 +155,20 @@ https://github.com/user-attachments/assets/d7660767-d382-4bb2-b17a-361540ba6d5a
 
 </details>
 
+**Languages.** Choose the assistant's language in Setup › Language. One language at a time. Your phone and its apps have to be set to English, and SpokenHand's own pages are in English.
+
+| | Stops the assistant | Ends a call |
+| --- | --- | --- |
+| English | Stop, Cancel | Bye, Goodbye, Hang up |
+| Tiếng Việt | Dừng lại, Dừng, Thôi, Hủy (also Stop, Cancel) | Tạm biệt, Cúp máy, Kết thúc cuộc gọi (also Bye, Goodbye, Hang up) |
+
+| | English | Tiếng Việt |
+| --- | --- | --- |
+| Talk, ask, search the web | yes | yes |
+| Open apps, scroll, settings, maps | yes, the usual commands at once | yes, a little later |
+| Messages, calls, purchases, deleting, posting | announced, then done unless you say "Stop" | prepared, and you make the last tap |
+| Typing by voice in the chat | yes | yes, after a download of 38 MB that your phone asks you about |
+
 <div align="center">
 
 ## <img src="docs/media/wave-left.svg" width="44" height="28" align="absmiddle" alt=""> Safety <img src="docs/media/wave-right.svg" width="44" height="28" align="absmiddle" alt="">
