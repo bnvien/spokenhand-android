@@ -31,7 +31,7 @@ internal class HeldStep(val step: Decision, private val action: ActionFacts, vie
         if (page != null) return step.takeIf { Hands.sameApproval(page, view) }
         if (control == null) return step
         if (view.app != app || view.window != window) return null
-        return view.items.filter { it.tappable && it.enabled && AnnouncedAction.mark(view, it) == mark }.map { step.copy(act = when (val act = step.act) {
+        return view.items.filter { (it.tappable || it.settable) && it.enabled && AnnouncedAction.mark(view, it) == mark }.map { step.copy(act = when (val act = step.act) {
             is Act.Tap -> act.copy(ref = it.ref)
             is Act.LongPress -> act.copy(ref = it.ref)
             else -> Act.Tap(it.ref)

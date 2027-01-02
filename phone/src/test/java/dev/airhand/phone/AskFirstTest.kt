@@ -612,6 +612,24 @@ class AskFirstTest {
         }
     }
 
+    /** Nobody can press a slider that takes a level, and it is still a control of its own that is found again. */
+    @Test fun aSliderThatPaysIsAskedAbout() {
+        fun page(more: Int = 0, price: String = "12 credits") = ScreenView("ferry", "Ferry", (0 until more).map { ScreenItem(it + 1, "image", area = listOf(0, 50 * it, 1000, 50 * it + 40)) } +
+            ScreenItem(more + 1, "slider", "Slide to pay $price", settable = true, value = "0%", area = listOf(50, 700, 950, 780)), window = "w").pictured()
+        val pay = Decision(Act.Tap(1, level = "100%"), "Paying for the ticket", Effect.COMMIT, kind = AgentGate.Kind.BUY)
+        for ((later, done) in listOf(page() to listOf(pay.act), page(more = 2) to listOf(Act.Tap(3, level = "100%")), page(price = "90 credits") to emptyList())) {
+            plan.clear(); did.clear()
+            screen = page()
+            plan += pay
+            val loop = AgentLoop(brain, phone, AccessWindow.agent({ time }) { true }, approval, readAnswer = { _, _, _ -> YES })
+            assertEquals(AgentState.ASK, loop.start("Pay for the ticket", "run").state)
+            screen = later
+            then(Decision(Act.Finish("That is all.", ""), "Answering"))
+            loop.spoken("Yes")
+            assertEquals(done, did)
+        }
+    }
+
     /** A spot inside a row, such as an icon that Android doesn't list, stays that spot and never becomes a tap on the row. */
     @Test fun aSpotInsideARowIsTappedThereAndNotTheRow() {
         val albums = ScreenView("photos", "Albums", listOf(ScreenItem(1, "row", "Harbor walk", tappable = true, area = listOf(0, 250, 1000, 350)), ScreenItem(2, "text", "4 albums", area = listOf(0, 900, 1000, 950))), window = "w").pictured()
