@@ -69,8 +69,8 @@ internal class AgentLoop(
     private val onSearch: (Boolean) -> Unit = {},
     /** A search begins: the planner's own note of the step. */
     private val onLookup: (String) -> Unit = {},
-    /** What the decision model makes of the owner's answer to the question about a final step. Null: it is not sure. */
-    private val readAnswer: ((HeldStep, String, AccessWindow) -> FinalAnswer.Said?)? = null,
+    /** What the decision model makes of the owner's answer to the question about a final step. Null: neither a yes nor a no. */
+    private val readAnswer: ((HeldStep, String, AccessWindow) -> Boolean?)? = null,
     private val onStep: (String) -> Unit = {}
 ) {
     private val browser by lazy(defaultBrowser)
@@ -196,7 +196,6 @@ internal class AgentLoop(
         }
         // Nothing that could be heard as a word. The task goes on as it was.
         if (said.isEmpty()) return true
-        race = null
         request = request.copy(incoming = request.incoming + said)
         web?.cancelSearch()
         // The loop would throw this answer away: whatever it says was thought without these words.
@@ -375,7 +374,6 @@ internal class AgentLoop(
 
     @Synchronized
     private fun change(instruction: String, replace: Boolean, answer: Boolean): Boolean {
-        race = null
         if (!permit.active() || request.goal.isEmpty() || instruction.isBlank() ||
             instruction.length > room || instruction.any(LocalDraft::unsafeCharacter)) return false
         request = if (answer) {
@@ -497,7 +495,6 @@ internal class AgentLoop(
         if (ending && cancellation == null) return true
         if (!permit.active()) return false
         waiting = null
-        race = null
         if (searchingWeb) { parked = true; return true }
         if (findingPictures && touching) parked = true
         if (question != null || findingPictures || locking || ending) return true
@@ -625,38 +622,26 @@ internal class AgentLoop(
     private var waiting: HeldStep? = null
     /** How often in a row an answer came before the owner had heard what it is about. */
     private var unclear = 0
-    /**
-     * The owner's answer to that question, read by the decision model and by the planner at once. Whichever comes first takes the step,
-     * and the other finds nothing. Until then nothing of the planner's runs or is said. [clear]: the answer came after the question had said
-     * what it is about. Otherwise it is no yes, whoever takes it for one.
-     */
-    private inner class Race(val held: HeldStep, val clear: Boolean) {
-        /** The decision model's yes or no. */
-        @Volatile var said: FinalAnswer.Said? = null
-            private set
-        /** Its no, when the planner had already found a yes. It counts until the tap. */
-        @Volatile var refused = false
-            private set
-        fun begin(answer: String) {
-            val ask = readAnswer ?: return
-            val window = permit.child(QuickChoice.MOST_MS)
-            Thread({
-                // A goodbye beside a no still ends the call, and that is the planner's to do.
-                val found = runCatching { ask(held, answer, window) }.getOrNull().let { if (it == FinalAnswer.Said.NO && Goodbye.within(answer)) FinalAnswer.Said.ELSE else it }
-                val first = synchronized(this@AgentLoop) {
-                    if (race !== this) { if (found == FinalAnswer.Said.NO) refused = true; false }
-                    else { if (found == FinalAnswer.Said.ELSE) race = null else if (found != null) { said = found; asking?.close() }; true }
-                }
-                onEvent("final_answer=${found ?: "unsure"} by=decision first=$first clear=$clear")
-            }, "airhand-answer").apply { isDaemon = true }.start()
-        }
+    /** The owner has answered that question with the newest words of [request], and has said nothing since. [yes]: the decision model read a yes.
+     * Otherwise the planner has to tell, and its yes is that very step as its next one. */
+    private class Answered(val held: HeldStep, val request: Request, val yes: Boolean)
+    private var answered: Answered? = null
+
+    /** What the decision model makes of the owner's answer. New words and a Stop end the question to it. */
+    private fun heard(held: HeldStep, words: String): Boolean? {
+        val ask = readAnswer ?: return null
+        val window = permit.child(FinalAnswer.MOST_MS)
+        asking = window
+        // A goodbye beside a no still ends the call, and that is the planner's to do.
+        return try { bound { ask(held, words, window) }.takeUnless { it == false && Goodbye.within(words) } } catch (_: Exception) { null }
+            finally { asking = null }
     }
-    @Volatile private var race: Race? = null
 
     /** Asks the owner about a final step and keeps it until they answer. */
     private fun ask(held: HeldStep): AgentResult {
         if (unclear > 1 || decisions >= MAX_DECISIONS) return end(AgentState.COMMIT, SpokenFinal.LAST_TAP, FeedbackKind.AGENT_HANDOVER)
-        synchronized(this) { waiting = held; race = null }
+        synchronized(this) { waiting = held }
+        answered = null
         askedAt = permit.elapsedMs
         question = held.step.copy(act = Act.Ask(held.question), effect = Effect.NONE)
         permit.waitForOwner()
@@ -693,7 +678,18 @@ internal class AgentLoop(
         refusedFinal = null
         checkedGiveUp = false
         visibleMoves = false
-        race = held?.let { Race(it, clear) }?.also { it.begin(words) }
+        answered = null
+        if (held != null) {
+            val asked = request
+            val yes = heard(held, words)
+            onEvent("final_answer=${yes ?: "unsure"} clear=$clear")
+            if (permit.active() && request === asked) {
+                if (yes == false) return notDone()
+                if (yes == true && !clear) return ask(held)
+                // An answer from before the question was heard is no yes, whoever takes it for one.
+                if (clear) answered = Answered(held, asked, yes == true)
+            }
+        }
         return drive()
     }
 
@@ -784,21 +780,19 @@ internal class AgentLoop(
         override fun finding(text: String) { finding = text }
         override fun searching(active: Boolean) {
             searchingWeb = active
-            if (race != null) return
             if (active && !current()) { asking?.close(); return }
             onSearch(active)
             if (active) executor.progress(checkNotNull(TaskStep.WEB.words))
             onSay(if (active) TaskStep.WEB else TaskStep.Ended)
         }
         override fun note(note: String) {
-            if (!announced && current() && race == null) {
+            if (!announced && current()) {
                 announced = true
                 executor.progress(note)
             }
         }
         override fun first(step: Decision) {
-            // The whole answer may be a yes, and until somebody has found one nothing runs.
-            if (view.dark || parked || received || race != null) return
+            if (view.dark || parked || received) return
             // From here on it is the planner's. Whoever comes first of the two has the request alone.
             synchronized(this@AgentLoop) { if (quickStep != null) return; thinking = null }
             if (step.effect == Effect.COMMIT) {
@@ -1281,26 +1275,22 @@ internal class AgentLoop(
                 view = (if (hands.current(view)) view else look(quick = repeating != null)) ?: return unavailable()
                 if (!permit.active()) return stopped()
             }
-            // The decision model was first.
-            val settled = race?.takeIf { it.said != null }
+            /** Whose yes the next step has. */
+            var yes = answered?.takeIf { it.yes && it.request === active }
             var agreed: Decision? = null
-            if (settled != null) {
-                if (settled.said == FinalAnswer.Said.NO) return notDone()
-                if (!settled.clear) return ask(settled.held)
+            if (yes != null) {
                 view = look(quick = true) ?: return unavailable()
                 if (!permit.active()) return stopped()
-                if (request !== active || race !== settled) continue
+                if (request !== active) continue
                 clearPlanned()
-                agreed = settled.held.on(view, apps)
+                agreed = yes.held.on(view, apps)
                 if (agreed == null) {
-                    race = null
-                    history += Turn(settled.held.step, "The owner said yes, but the page is no longer the one they were asked about. Nothing was done. Look how it stands now.")
+                    answered = null
+                    history += Turn(yes.held.step, "The owner said yes, but the page is no longer the one they were asked about. Nothing was done. Look how it stands now.")
                     view = look() ?: return unavailable()
                     continue
                 }
             }
-            /** Whose yes the next step has. */
-            var yes = settled
             val repeat = repeating
             repeating = null
             val again = repeat?.let { actions.moves.on(view) }
@@ -1327,7 +1317,7 @@ internal class AgentLoop(
             if (planned.isEmpty() && decisions >= MAX_DECISIONS) return end(AgentState.FAILED, "Reached $MAX_DECISIONS decisions. $progress")
             // Only the planner needs a picture. On a page that never rests, waiting for one cost a plain "go home" 3 s.
             var direct = quickTaken(active, view).takeIf { again == null }
-            if (again == null && direct == null && view.frame != null && race == null) direct = direct(active, view, apps)
+            if (again == null && direct == null && agreed == null && view.frame != null) direct = direct(active, view, apps)
             if (again == null && direct == null && agreed == null) {
                 // An enlarged area belongs to the very picture it was cut from, so that view is asked about as it is.
                 if (planned.isEmpty() && closer?.takeIf { closerSpeech == speechStarts() && it.matches(view) } == null) {
@@ -1340,7 +1330,7 @@ internal class AgentLoop(
                     view = paired(view) ?: return unavailable()
                     if (!permit.active()) return stopped()
                 }
-                if (race == null) direct = direct(active, view, apps)
+                direct = direct(active, view, apps)
             }
             val appChoice = direct?.app
             val directScroll = direct?.scroll
@@ -1386,9 +1376,8 @@ internal class AgentLoop(
             // Done here and now, so what the words may repeat no longer matters.
             if (directScroll != null || navigation != null || appChoice != null) synchronized(this) { sorting = null }
             val proposed = if (agreed != null) {
-                synchronized(this) { if (race === settled) race = null else agreed = null }
                 decisions++
-                agreed ?: continue
+                agreed
             } else if (again != null) {
                 decisions++
                 Decision(again, "Once more")
@@ -1449,7 +1438,7 @@ internal class AgentLoop(
                 fun dropped() = onDropped((System.nanoTime() - asked) / 1_000_000)
                 val batch = try {
                     synchronized(this) {
-                        if (request !== active || race?.said != null || sorting?.let { it.told && it.get() !in USABLE } == true) null else call.also { asking = it; thinking = about }
+                        if (request !== active || sorting?.let { it.told && it.get() !in USABLE } == true) null else call.also { asking = it; thinking = about }
                     } ?: continue
                     // It may have come since the page was looked at.
                     quickCame()
@@ -1461,7 +1450,7 @@ internal class AgentLoop(
                 } catch (failure: Exception) {
                     if (!permit.active()) return stopped()
                     // A move came first. Nothing of the planner's answer has begun, and nothing of it is used.
-                    if (quickStep != null || race?.said != null) { dropped(); visits[key] = seen - 1; continue }
+                    if (quickStep != null) { dropped(); visits[key] = seen - 1; continue }
                     if (preview.sent == null && !call.active()) {
                         // New words, or what they turned out to mean, ended the question. Nothing it could say would be used.
                         if (request !== preview.active || sorting != null) dropped()
@@ -1486,13 +1475,10 @@ internal class AgentLoop(
                     null
                 } finally { synchronized(this) { asking = null; thinking = null } }
                 if (!permit.active()) return stopped()
-                // The planner was first: the very step that was asked about is its yes, and anything else makes that step void.
-                val open = synchronized(this) { race?.takeIf { it.said == null }?.also { race = null } }
-                if (open != null) onEvent("final_answer by=planner first=true clear=${open.clear}")
-                yes = open?.takeIf { it.clear && it.held.stillAt(view) }
-                if (quickStep != null || race != null) { dropped(); visits[key] = seen - 1; continue }
+                if (quickStep != null) { dropped(); visits[key] = seen - 1; continue }
                 // It has answered, so the request is the planner's from here on.
                 moveTried = active
+                yes = answered?.takeIf { it.request === active && it.held.stillAt(view) }
                 // Closed by neither new words nor their sorting: somebody stopped it.
                 if (!call.active() && request === preview.active && sorting == null) return stopped()
                 val sent = preview.sent
@@ -1922,9 +1908,10 @@ internal class AgentLoop(
             if (early == null && !saved) touches(active, act)
             val stands = early == null && !saved && stands(active, act, view)
             executor.agreed = yes?.held
+            answered = null
             val result = early ?: if (saved) Done.Refused(SAVED, untouched = true) else if (stands) Done.Changed(view) else executor.execute(active.goal, view, apps, decision, active.owner,
                 more = light, openOnly = openOnly) {
-                request === active && yes?.refused != true && (decision.effect != Effect.COMMIT || speech == speechStarts())
+                request === active && (decision.effect != Effect.COMMIT || speech == speechStarts())
             }
             executor.agreed = null
             onSay(TaskStep.Ended)
@@ -1967,7 +1954,6 @@ internal class AgentLoop(
                 continue
             }
             if ((result as? Done.Refused)?.untouched != true) loose = interrupted(decision, result)
-            if (result is Done.Refused && result.untouched && yes?.refused == true) return notDone()
             if (result is Done.Refused && result.untouched) executor.asks?.let { return ask(it) }
             if (result is Done.Refused && result.untouched && result.reason.endsWith(SpokenFinal.LAST_TAP))
                 return end(AgentState.COMMIT, result.reason, FeedbackKind.AGENT_HANDOVER)

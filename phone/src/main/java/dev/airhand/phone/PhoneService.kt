@@ -1462,7 +1462,7 @@ class PhoneService : AccessibilityService() {
         @Volatile internal var testRouter: LiveFollowUp? = null
             get() = if (BuildConfig.DEBUG) field else null
         /** Lab tests only: what stands in for the decision model's view of an answer next to [testBrain]. */
-        @Volatile internal var testAnswer: ((HeldStep, String, AccessWindow) -> FinalAnswer.Said?)? = null
+        @Volatile internal var testAnswer: ((HeldStep, String, AccessWindow) -> Boolean?)? = null
             get() = if (BuildConfig.DEBUG) field else null
         /** Lab tests only: what stands in for the quick choices next to [testBrain]. */
         @Volatile internal var testQuick: QuickChoice? = null

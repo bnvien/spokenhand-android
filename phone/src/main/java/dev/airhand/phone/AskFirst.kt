@@ -5,7 +5,7 @@ import java.text.Normalizer
 /**
  * A final step that waits for the owner's yes, in a language in which the phone can't announce one ([Language.announces]). The phone alone
  * holds it, for one question and one answer. What the planner or the voice says of the owner's wish never lets it go: that takes their own
- * words after the question, read by [FinalAnswer] or by the planner that read them ([AgentLoop]).
+ * words after the question, read by [FinalAnswer] or, if that is not sure, by the planner ([AgentLoop]).
  */
 internal class HeldStep(val step: Decision, private val action: ActionFacts, view: ScreenView, val question: String,
                         /** Whom or what it is for. */ val whom: String, /** What the question has to have said. */ val names: List<String>) {
@@ -113,21 +113,22 @@ internal class AskedAloud(private val names: List<String>) {
 
 /** Whether the owner's answer is a yes, by the decision model ([QuickModel]), in any language. */
 internal object FinalAnswer {
-    enum class Said { YES, NO, ELSE }
+    /** Longer than this nobody waits for it: the planner decides, as when it is not sure. */
+    const val MOST_MS = 1_500L
 
-    /** From here on its answer counts. Below it the planner decides, which has read the answer too. Measured with the words in quick-choice.json:
+    /** From here on its answer counts. Measured with the words in quick-choice.json:
      * Google's model gave each of 36 plain yeses 0.9 and more and nothing else above 0.7. OpenAI's is seldom sure of one: 0.2 to 0.8, and up to 0.43
      * for something else. */
     private fun sure(model: QuickModel) = when (model) { QuickModel.LUNA -> 0.6; QuickModel.GEMINI -> 0.9 }
     private const val NAME = "answer"
+    private val choices = listOf("yes", "no", "else")
 
     fun body(held: HeldStep, answer: String, model: QuickModel) = model.body(linkedMapOf("asked_to" to held.about, "whom_or_what" to held.whom, "answer" to answer),
-        listOf(QuickModel.Question(NAME, QuickChoice.text("answer"), Said.entries.associate { it.name.lowercase() to QuickChoice.text("answer_" + it.name.lowercase()) })))
+        listOf(QuickModel.Question(NAME, QuickChoice.text("answer"), choices.associateWith { QuickChoice.text("answer_$it") })))
 
-    /** Null: it is not sure. */
-    fun read(reply: Map<String, Any?>, model: QuickModel): Said? {
-        val answer = model.answers(reply)[NAME]?.takeIf { it["type"] == "choice" } ?: return null
-        val said = Said.entries.find { it.name.lowercase() == answer["choice"] }
-        return said.takeIf { ((answer["confidence"] as? Number)?.toDouble() ?: 0.0) in sure(model)..1.0 }
+    /** Null: something else, or it is not sure. */
+    fun read(reply: Map<String, Any?>, model: QuickModel): Boolean? {
+        val answer = model.answers(reply)[NAME]?.takeIf { it["type"] == "choice" && ((it["confidence"] as? Number)?.toDouble() ?: 0.0) in sure(model)..1.0 }
+        return when (answer?.get("choice")) { "yes" -> true; "no" -> false; else -> null }
     }
 }
