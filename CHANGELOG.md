@@ -2,6 +2,10 @@
 
 Newest first.
 
+## Unreleased
+
+- In Vietnamese, one confirmation after your yes. SpokenHand no longer says that it is about to send, and no longer repeats the name and the message afterwards. Once it is done you hear only that, such as "Đã gửi rồi." After a plain no you hear once that nothing was sent. If something goes wrong or you change something, it tells you in full, as before.
+
 ## 4.31.0 — January 1, 2027
 
 - In Vietnamese, and in every language that is added later, SpokenHand now asks before a message, a call, a purchase or anything else that is final: whom or what it is for, and what the message says. It is done only when you say yes, in your own words. If you say nothing, no or something unclear, nothing is sent and everything stays ready on the screen. Say "yes, but fifteen minutes", and it changes the message and asks again. Until now you had to make the last tap yourself. In English nothing changes: such steps are announced, and "Stop" still stops them.

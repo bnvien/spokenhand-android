@@ -391,7 +391,9 @@ internal data class AgentResult(
     /** Go with the answer into the chat. */
     val pictures: List<ShownPicture> = emptyList(),
     /** Every part is done and the owner asked for the call to end after it. Only with [AgentState.FINISH]. */
-    val endCall: Boolean = false
+    val endCall: Boolean = false,
+    /** Nothing was done since the final step that the owner had said yes to, and they were told at once that it is done ([TaskStep.Confirmed]). */
+    val confirmed: Boolean = false
 )
 
 internal data class Turn(val decision: Decision, val result: String)

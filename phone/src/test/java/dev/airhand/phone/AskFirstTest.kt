@@ -21,6 +21,8 @@ class AskFirstTest {
     private var atLook: () -> Unit = {}
     private var atPlan: () -> Unit = {}
     private var contact: String? = null
+    /** What comes of a step. */
+    private var comes: () -> Done = { Done.Changed(screen) }
     private fun chat(text: String, who: String = "Mira", more: List<ScreenItem> = emptyList()) = ScreenView("chat", "Chat", listOf(ScreenItem(1, "button", "Send", tappable = true, area = listOf(900, 750, 990, 880)),
         ScreenItem(2, "heading", who, area = listOf(0, 20, 900, 90)), ScreenItem(3, "field", text, "Message", editable = true, area = listOf(0, 750, 890, 880))) + more, window = "w").pictured()
     private val phone = object : Hands {
@@ -28,7 +30,7 @@ class AskFirstTest {
         override fun apps() = listOf("Chat", "Maps")
         override fun contactName(number: String) = contact
         override fun observe(): ScreenView { atLook(); return screen }
-        override fun perform(act: Act, view: ScreenView): Done { did += act; return Done.Changed(screen) }
+        override fun perform(act: Act, view: ScreenView): Done { did += act; return comes() }
         override fun performFinal(act: Act, view: ScreenView, announcement: AnnouncedAction?, current: () -> Boolean): Done {
             atTap()
             return if (current()) perform(act, view) else Done.Refused(Hands.CHANGED, untouched = true)
@@ -53,7 +55,8 @@ class AskFirstTest {
     private var read: (String) -> FinalAnswer.Said? = { null }
     private val approval = LiveApproval().apply { voiceExchange = ReviewExchange() }
     private val permit = AccessWindow.agent({ time }) { true }
-    private fun loop(call: LiveApproval? = approval) = AgentLoop(brain, phone, permit, call, readAnswer = { _, said, _ -> answered += said.last().second; read(said.last().second) })
+    private val told = mutableListOf<TaskStep>()
+    private fun loop(call: LiveApproval? = approval) = AgentLoop(brain, phone, permit, call, onSay = { told += it }, readAnswer = { _, said, _ -> answered += said.last().second; read(said.last().second) })
     private fun asked(step: Decision = send): AgentLoop {
         plan += step
         return loop().also { val result = it.start("Write to Mira", "run"); assertEquals(result.summary, AgentState.ASK, result.state); assertTrue("$did", did.isEmpty()) }
@@ -71,6 +74,87 @@ class AskFirstTest {
         then(sent)
         assertEquals("It is sent.", loop.spoken("Yes, go ahead").summary)
         assertEquals(listOf<Act>(Act.Tap(1)), did)
+    }
+
+    private val quiet = Decision(Act.Finish("It is done.", "", announce = false), "Answering")
+    /** Asks about [step], says yes, and gives the result. [behind]: what the planner answers then. [told] begins at the yes. */
+    private fun agreedTo(step: Decision, vararg behind: Decision, decides: FinalAnswer.Said? = YES, call: AgentLoop.() -> Unit = {}): AgentResult {
+        plan.clear(); did.clear(); seen.clear()
+        plan += step
+        val loop = AgentLoop(brain, phone, AccessWindow.agent({ time }) { true }, approval, liveRouter = { _, _, _ -> LiveFollowUp.Intent.CONTINUE }, onSay = { told += it }, readAnswer = { _, _, _ -> decides })
+        assertEquals(AgentState.ASK, loop.start("Do it", "run").state)
+        told.clear()
+        if (decides == null) then(step)
+        then(*behind)
+        loop.call()
+        return loop.spoken("Yes")
+    }
+
+    /** "Done" means that the phone has done it, whatever it was. The planner knows that it was told, and its ending has nothing to add. */
+    @Test fun whatTheySaidYesToIsConfirmedAsSoonAsItIsDone() {
+        val files = ScreenView("files", "Files", listOf(ScreenItem(1, "button", "Delete", tappable = true, area = listOf(0, 800, 900, 880)), ScreenItem(2, "text", "Delete Picnic list?", area = listOf(0, 300, 900, 380))), window = "w").pictured()
+        val call = Decision(Act.Request("android.intent.action.CALL", "tel:5550142", "", "", emptyList(), true), "Calling", Effect.COMMIT)
+        val delete = Decision(Act.Tap(1), "Deleting the picnic list", Effect.COMMIT)
+        for ((page, step) in listOf(chat("See you at six") to send, chat("See you at six") to call, files to delete)) for (decides in listOf(YES, null)) {
+            screen = page
+            val end = agreedTo(step, quiet, decides = decides) { if (decides == YES) atPlan = { assertTrue("Before the planner looks: $told", TaskStep.Confirmed in told) } }
+            assertEquals("$step $decides", listOf<Act>(step.act), did)
+            assertEquals("$step $decides", 1, told.count { it == TaskStep.Confirmed })
+            assertTrue("$seen", "was told at once that it is done" in seen.last().result)
+            assertEquals("$step $decides", listOf(AgentState.FINISH, true, true), listOf(end.state, end.quiet, end.confirmed))
+        }
+    }
+
+    @Test fun withoutAChangeThePhoneConfirmsNothing() {
+        for (none in listOf(Done.Unchanged(screen), Done.Refused("The button did not react."), Done.Refused(Hands.CHANGED, untouched = true))) {
+            comes = { none }
+            val end = agreedTo(send, sent)
+            assertFalse("$none $told", TaskStep.Confirmed in told)
+            assertFalse("$none", end.quiet || end.confirmed)
+            assertFalse("$none $seen", seen.any { "was told at once" in it.result })
+        }
+        comes = { Done.Changed(screen) }
+        told.clear(); plan.clear()
+        then(send.copy(effect = Effect.NONE), sent)
+        assertFalse("Nobody was asked", loop().start("Write to Mira", "run").confirmed || TaskStep.Confirmed in told)
+    }
+
+    /** What is left of the request is done and told. So is what the planner has to add, a failure too. */
+    @Test fun whatElseThereIsToSayIsSaid() {
+        val two = agreedTo(send, Decision(Act.Tap(2), "Opening the details"), sent)
+        assertEquals(listOf(AgentState.FINISH, false, false), listOf(two.state, two.quiet, two.confirmed))
+        assertEquals(2, did.size)
+        val more = agreedTo(send, sent)
+        assertEquals("It waits, and then has something to add", listOf(AgentState.FINISH, false, true), listOf(more.state, more.quiet, more.confirmed))
+        val failed = agreedTo(send, Decision(Act.GiveUp("It was not sent."), "Answering"), Decision(Act.GiveUp("It was not sent."), "Answering"))
+        assertTrue("${failed.state}", failed.state == AgentState.GIVEUP && !failed.quiet)
+    }
+
+    /** Behind the yes they want the next thing, while the planner still looks at what came of the first. */
+    @Test fun aNewRequestRightBehindTheYesIsTakenAndAnswered() {
+        lateinit var loop: AgentLoop
+        val end = agreedTo(send, quiet, Decision(Act.Tap(2), "Opening the details"), Decision(Act.Finish("The details are open.", "", announce = false), "Answering")) {
+            loop = this
+            atPlan = { assertTrue(loop.liveFollowUp("and open the details")) }
+        }
+        assertEquals("$did", listOf<Act>(send.act, Act.Tap(2)), did)
+        assertEquals("The details are open.", end.summary)
+        assertFalse(end.confirmed)
+        assertEquals(1, told.count { it == TaskStep.Confirmed })
+    }
+
+    /** Before anything is done, so that the voice says nothing of its own behind a plain yes or no. */
+    @Test fun theVoiceLearnsAtOnceWhetherItWasAPlainAnswer() {
+        for ((answer, plain) in listOf(YES to true, NO to true, ELSE to false, null to false)) {
+            plan.clear(); told.clear()
+            plan += send
+            val loop = AgentLoop(brain, phone, AccessWindow.agent({ time }) { true }, approval, onSay = { told += it }, readAnswer = { _, _, _ -> answer })
+            loop.start("Write to Mira", "run")
+            told.clear()
+            then(Decision(Act.Finish("Well.", ""), "Answering"))
+            loop.spoken("Well")
+            assertEquals("$answer", TaskStep.Answered(plain), told.first())
+        }
     }
 
     @Test fun aNoDoesNothingAndNeedsNoPlanner() {

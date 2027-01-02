@@ -133,7 +133,7 @@ internal class CallTrial(private val host: Instrumentation, private val report: 
     @Volatile private var ended = false
 
     private inner class Owner(private val answer: String, private val works: Long, private val warns: String,
-                              /** Questions about a final step, one behind each hand-off: its words. */ private val asks: List<String> = emptyList()) : VoiceAgentHost {
+                              /** Questions about a final step, one behind each hand-off: its words. */ private val asks: List<JSONObject> = emptyList()) : VoiceAgentHost {
         override val readback get() = window
         private var asked = 0
         override var pendingAnswer = false
@@ -141,11 +141,28 @@ internal class CallTrial(private val host: Instrumentation, private val report: 
         @Volatile private var task = 0
         override fun phoneTask(request: String, progress: (String) -> Unit, done: (VoiceOutcome) -> Unit) {
             val mine = ++task
-            if (pendingAnswer) mark("ANSWER", "words" to request, "to" to asks[asked - 1], "said" to agent.dialogue?.joinToString(" / ") { (owner, words) -> (if (owner) "P: " else "A: ") + words }.orEmpty())
+            val answers = pendingAnswer
+            if (answers) mark("ANSWER", "words" to request, "to" to asks[asked - 1].getString("text"), "said" to agent.dialogue?.joinToString(" / ") { (owner, words) -> (if (owner) "P: " else "A: ") + words }.orEmpty())
             pendingAnswer = false
             mark("TASK", "words" to request)
+            // As the phone reads it: the answer to a question without a [result] is a change.
+            val plain = asks.getOrNull(asked - 1)?.has("result") == true
+            if (answers) main.postDelayed({ if (mine == task) agent.step(TaskStep.Answered(plain)) }, 300)
+            // What came of it: [result] as the app gives it, after a yes ("agreed"), a no or a failure. Without one the next question follows.
+            asks.getOrNull(asked - 1)?.takeIf { answers && it.has("result") }?.let { ask ->
+                val agreed = ask.optBoolean("agreed")
+                // "@": the page, which the app adds last.
+                val (result, page) = ask.getString("result").split('@', limit = 2).let { it[0] to it.getOrElse(1) { "" } }
+                // The tap is done about 1.7 s after the hand-off, as in real calls, and the planner has looked at what came of it nearly 3 s later ("more": it has something to add).
+                if (agreed) main.postDelayed({ if (mine == task) { mark("CONFIRM"); agent.step(TaskStep.Confirmed) } }, 1_700)
+                val kind = VoiceOutcome.Kind.valueOf(ask.optString("kind", "SUCCESS"))
+                val quiet = agreed && kind == VoiceOutcome.Kind.SUCCESS && !ask.optBoolean("more")
+                val outcome = VoiceOutcome(result + (if (agreed && kind == VoiceOutcome.Kind.SUCCESS) BESIDES else "") + page, quiet, kind = kind)
+                main.postDelayed({ if (mine == task) { mark("RESULT", "text" to outcome.text, "quiet" to quiet); done(outcome) } }, if (agreed) 4_500 else works)
+                return
+            }
             if (asked < asks.size) {
-                val text = asks[asked++]
+                val text = asks[asked++].getString("text")
                 main.postDelayed({ if (mine == task) { pendingAnswer = true; mark("RESULT", "text" to text); done(VoiceOutcome(ASK_FIRST + text, kind = VoiceOutcome.Kind.QUESTION)) } }, works)
                 return
             }
@@ -205,6 +222,11 @@ internal class CallTrial(private val host: Instrumentation, private val report: 
         check(input("script").delete() && input("pcm").delete())
         // Of the assistant, for this process only.
         script.optString("language").takeIf { it.isNotEmpty() }?.let { Languages.now = Languages.stored(it) }
+        // One that has no file yet: the lines that differ from the file named above.
+        script.optJSONObject("other")?.let { other ->
+            val file = checkNotNull(javaClass.getResourceAsStream("/languages/${Languages.now.code}.json")).bufferedReader().use { EngineJson.read(it.readText())!! }
+            Languages.now = Language(other.getString("code"), file + other.keys().asSequence().associateWith { other.getString(it) })
+        }
         val rtc = script.getString("connection") == "rtc"
         LiveCall.testEncoders = LabEncoders()
         // The library's own account of a change of network. Its addresses are already shortened.
@@ -224,7 +246,8 @@ internal class CallTrial(private val host: Instrumentation, private val report: 
         val transport = LiveConnection.open(phone, rate)
         LiveConnection.webRtc = old
         val call = (transport as? LiveVoiceRtc)?.call
-        agent = LiveVoiceAgent(mic, Logged(transport), "marin", { delay, job -> main.postDelayed(job, delay) }, trace = { line ->
+        agent = LiveVoiceAgent(mic, Logged(transport), "marin", { delay, job -> main.postDelayed(job, delay) },
+            updateLevel = { UpdateLevel.valueOf(script.optString("updates", "QUIET")) }, trace = { line ->
             if (line.startsWith("Live reply start") || line.startsWith("Live audio gap") || line.startsWith("Live onset") || "goodbye" in line || "end of request" in line ||
                 "asks" in script.toString() && listOf("Live caption", "Live audio hold", "Live audio guard", "Live audio drop", "Live audio release").any(line::startsWith)) mark("TRACE", "text" to line) })
         var picture: AutoCloseable? = null
@@ -232,7 +255,7 @@ internal class CallTrial(private val host: Instrumentation, private val report: 
             mark("OPEN", "warnings" to WarningCapability.state.name)
             mic.open()
             host.runOnMainSync { agent.start(Owner(script.getString("answer"), script.optLong("works", 1_500), script.optString("warns"),
-                script.optJSONArray("asks")?.let { all -> List(all.length()) { all.getJSONObject(it).getString("text") } }.orEmpty())) }
+                script.optJSONArray("asks")?.let { all -> List(all.length()) { all.getJSONObject(it) } }.orEmpty())) }
             val steps = script.getJSONArray("steps")
             // The ledger holds USD 0.10 for a call, which pays for two minutes.
             val last = SystemClock.elapsedRealtime() + MOST_MS
