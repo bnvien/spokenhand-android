@@ -5,7 +5,6 @@ import org.junit.Test
 
 /** Ways past the foreign-popup rule, and ordinary use. Synthetic apps and people. */
 class PopupMergeReviewTest {
-    @get:org.junit.Rule val announced: org.junit.rules.TestRule = Announcing()
     private val messages = "com.google.android.apps.messaging"
     private val whole = listOf(0, 0, 1000, 2000)
     private fun heading(s: String, y: Int = 60) = RawNode("TextView", text = s, heading = true, bounds = listOf(80, y, 600, y + 70))
@@ -33,8 +32,7 @@ class PopupMergeReviewTest {
     private fun run(goal: String, ref: Int, vararg pages: ScreenView): List<Act> {
         val phone = Phone(pages.toList())
         AgentExecutor(phone, AccessWindow.agent({ 0L }) { true })
-            .forRun("run", null)
-            .execute(goal, pages.first(), emptyList(), Decision(Act.Tap(ref), "Send", Effect.COMMIT), listOf(goal))
+            .inACall().withAYes(pages.first(), Decision(Act.Tap(ref), "Send", Effect.COMMIT), listOf(goal))
         return phone.sent
     }
 

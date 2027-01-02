@@ -7,7 +7,6 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class LiveSessionTest {
-    @get:org.junit.Rule val announced: org.junit.rules.TestRule = Announcing()
     private val events = mutableListOf<LiveEvent>()
     private val calls = mutableListOf<String>()
     private val listeners = mutableListOf<(Hearing) -> Unit>()
@@ -158,12 +157,10 @@ class LiveSessionTest {
                 "screening" -> AudioManager.MODE_CALL_SCREENING
                 else -> AudioManager.MODE_IN_CALL
             }
-            var now = 0L
-            val speech = SpokenFinal(window, { now }, { now += it }, { true }, { _, _, valid ->
-                if (mode == "before") session.audioModeChanged(audio)
-                valid()
-            })
-            if (mode != "incoming") speech.run("Announcement", { true }, kind) {
+            val gate = inertSpeech(window = window) { if (mode == "before") session.audioModeChanged(audio) }
+            val facts = ActionFacts("App", kind, "Go", emptyList(), emptyList(), emptyList())
+            val held = HeldStep(Decision(Act.Tap(1), "Doing it", Effect.COMMIT), facts, ScreenView("test", "App", emptyList()), "", "")
+            if (mode != "incoming") gate.run(held, facts, { true }) {
                 assertNotEquals("before", mode)
                 window.dispatched(kind, mode != "rejected")
                 session.audioModeChanged(AudioManager.MODE_NORMAL)
@@ -303,9 +300,8 @@ class LiveSessionTest {
         assertEquals(VoiceOutcome.DONE + summary, calls.last())
     }
 
-    // The Stop window counts from the lead-in, so the message can go while the model still reads its body.
-    // A Stop after that is too late, and the answer must say what happened.
-    @Test fun aStopAfterTheAnnouncedActionWentOutSaysItIsAlreadyDone() {
+    // A Stop after the tap is too late, and the answer must say what happened.
+    @Test fun aStopAfterTheFinalActionWentOutSaysItIsAlreadyDone() {
         for ((final, expected) in listOf(null to "Cancelled. Check the app before retrying.",
             (AgentGate.Kind.SEND to true) to "Too late to stop: the message was already sent.",
             (AgentGate.Kind.SEND to false) to "Too late to stop: the message may already have been sent. Check the app.",
@@ -357,25 +353,17 @@ class LiveSessionTest {
         for (state in listOf(AgentState.FAILED, AgentState.UNVERIFIED, AgentState.COMMIT)) assertFalse("$state", BESIDES in told(state, true))
     }
 
-    /** "Continue" takes up a stopped announcement. Where the owner is asked first there is none, so after a yes the word is one like any other. */
-    @Test fun continueIsKeptForAStoppedStepOnlyWhereStepsAreAnnounced() {
-        val agent = object : VoiceAgent {
-            override val id = VoiceAgents.LIVE_2
-            override fun start(host: VoiceAgentHost) = Unit
-            override fun close() = Unit
-        }
-        val recorder = SessionRecorder(java.io.File("."), object : RecordSeal {
-            override fun seal(plain: ByteArray) = error("No recording")
-            override fun open(sealed: ByteArray) = error("No recording")
-        }, { false }, "test", background = {})
-        for (language in listOf(Languages.english, announcingEnglish())) {
-            Languages.now = language
-            val window = ReadbackWindow()
-            VoiceSession(agent, host, recorder, "planner", { awake }, { true }, {}, {}, readback = window, pace = null, uptime = { 10_000L })
-            // As every final step begins, also one that the owner has said yes to.
-            window.end(checkNotNull(window.begin()))
-            assertEquals(language.announces, window.resume?.guarded == true)
-        }
+    /** After a final step "Continue" is an ordinary word, as it is for a video that stands still. */
+    @Test fun continueAfterAFinalStepIsARequestLikeAnyOther() {
+        val call = DarkCall()
+        call.live.start()
+        call.ask("Send Ari Running late")
+        call.window.end(checkNotNull(call.window.begin()))
+        call.live.result(AgentResult(AgentState.FINISH, "Sent.", 1, "r", FeedbackKind.AGENT_VISIBLE, 1))
+        calls.clear()
+        call.ask("Continue")
+        call.live.typed("Continue")
+        assertEquals(listOf("begin Continue", "stop", "begin Continue"), calls)
     }
 
     @Test fun onlyTheAnswerToAPendingQuestionCarriesTheOriginalExchange() {
@@ -513,7 +501,7 @@ class LiveSessionTest {
         call.screen = false
         call.live.screenGone(CallScreen.HELD)
         call.live.screenUsable(false)
-        assertTrue("the announced step is withdrawn", warning.withdrawn && !call.window.owns(warning))
+        assertTrue("the final step is withdrawn", warning.withdrawn && !call.window.owns(warning))
         assertEquals(listOf(CallScreen.HELD to VoiceOutcome.Kind.FAILURE), call.said.map { it.text to it.kind })
         // The stopped run still reports back. That is not said as well.
         call.live.result(AgentResult(AgentState.STOPPED, "Stopped.", 1, "r", FeedbackKind.STOPPED, 1))

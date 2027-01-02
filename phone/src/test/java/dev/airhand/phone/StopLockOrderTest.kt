@@ -9,7 +9,6 @@ import java.util.concurrent.TimeUnit
  *  Stop while holding its listener and then takes the ticket; the microphone must never hold the ticket while it
  *  waits for that listener. */
 class StopLockOrderTest {
-    @get:org.junit.Rule val announced: org.junit.rules.TestRule = Announcing()
     /** Like AndroidStopListener: audio() and the recogniser's callbacks share the listener's lock. */
     private class LockingListener : StopListener {
         override val available = true

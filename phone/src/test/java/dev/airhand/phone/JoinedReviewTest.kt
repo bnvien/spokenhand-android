@@ -6,7 +6,6 @@ import org.junit.Test
 
 /** From a review of several changes together. Invented screens, notifications and speech only. */
 class JoinedReviewTest {
-    @get:org.junit.Rule val announced: org.junit.rules.TestRule = Announcing()
     private val box = listOf(0, 0, 1000, 1000)
 
     private fun list(first: String, second: String, action: String, top: String = action): ScreenView {
@@ -25,24 +24,10 @@ class JoinedReviewTest {
         return view
     }
 
-    private class Phone(var screen: ScreenView, val changed: ScreenView = screen, val desk: NoticeDesk? = null,
-                        val ownerSays: String = "") : Hands {
-        val warnings = mutableListOf<String>()
+    private class Phone(var screen: ScreenView, val changed: ScreenView = screen, val desk: NoticeDesk? = null) : Hands {
+        val questions = mutableListOf<String>()
         val taps = mutableListOf<Act>()
-        private val window = ReadbackWindow()
-        private var clock = 0L
-        override val spokenFinal = SpokenFinal(window, { clock }, { clock += it }, { true }, { speech, ticket, _ ->
-            if (!ticket.feedback) {
-                warnings += speech
-                screen = changed
-                if (ownerSays.isNotBlank()) {
-                    StopResults({}, { error(it) }, { ticket.speech(it, clock) }, window::hearsStop) {
-                        window.recognized(ticket, "recognizer")
-                    }.accept(ownerSays, isPartial = false, elapsed = 500L, consumed = true)
-                }
-            }
-            true
-        })
+        override val spokenFinal = inertSpeech { screen = changed }
         override fun observe() = screen
         override fun apps() = listOf(screen.appName)
         override fun notices() = desk
@@ -51,8 +36,7 @@ class JoinedReviewTest {
             return Done.Changed(view)
         }
         fun execute(step: Decision, goal: String = step.note) =
-            AgentExecutor(this, AccessWindow.agent({ 0L }) { true }).forRun("review", null)
-                .execute(goal, screen, apps(), step, listOf(goal))
+            AgentExecutor(this, AccessWindow.agent({ 0L }) { true }).inACall().withAYes(screen, step, listOf(goal), apps(), between = { questions += it.question })
     }
 
     @Test fun neitherPointNorLastLookShouldFollowTheTimeInLinkedRows() {
@@ -80,13 +64,13 @@ class JoinedReviewTest {
         assertNull("Star Birch got ref ${found?.ref}", found)
     }
 
-    @Test fun anAnnouncedDeleteDoesNotFollowACaseVariant() {
+    @Test fun aDeleteDoesNotFollowACaseVariant() {
         val before = list("Notes", "notes", "Delete")
         val after = list("Notes (edited)", "notes", "Delete")
         val phone = Phone(before, after)
         assertEquals(before.items[2], after.items[2])
         phone.execute(Decision(Act.Tap(3), "Deleting Birch", Effect.COMMIT))
-        assertEquals(listOf("Deleting Birch."), phone.warnings)
+        assertEquals(listOf("Deleting Birch. Shall I do it?"), phone.questions)
         assertTrue("Deleting Birch issued ${phone.taps}", phone.taps.all { it == Act.Tap(3) })
     }
 
@@ -119,7 +103,7 @@ class JoinedReviewTest {
         val phone = Phone(ScreenView("example.home", "Home", emptyList()), desk = desk)
         val done = phone.execute(Decision(Act.ReplyNotice("", "Order", "Example", "By the door"), "Replying", Effect.COMMIT),
             "Reply to the order in Example, by the door")
-        assertTrue("Issued ${source.sent} after ${phone.warnings}", source.sent.isEmpty())
+        assertTrue("Issued ${source.sent} after ${phone.questions}", source.sent.isEmpty())
         assertTrue("$done", done is Done.Refused && done.reason.startsWith("Which one"))
     }
 
@@ -131,8 +115,8 @@ class JoinedReviewTest {
         val phone = Phone(list("Dan", "Toby", "Send"))
         phone.execute(send(3, "Sending $25 for dance class", recipient = "Dan"), "Send Dan $25 for dance class")
         assertEquals(listOf(Act.Tap(3)), phone.taps)
-        val warning = phone.warnings.single()
-        assertTrue(warning, Regex("""(?i)\bDan\b""").containsMatchIn(warning))
+        val question = phone.questions.single()
+        assertTrue(question, Regex("""(?i)\bDan\b""").containsMatchIn(question))
     }
 
     @Ignore("known and left as it is: a planner note with an amount can replace the linked name by another name")
@@ -141,20 +125,7 @@ class JoinedReviewTest {
         phone.execute(send(3, "Sending the $25 receipt to Amira", recipient = "Amira"),
             "Send the receipt to Amira")
         assertEquals(listOf(Act.Tap(3)), phone.taps)
-        val warning = phone.warnings.single()
-        assertTrue(warning, "Mira" in warning && "Amira" !in warning)
-    }
-
-    @Ignore("known and left as it is: a quoted draft in the planner note makes the owner's complete Stop sound like echo")
-    @Test fun quotingTheStartOfALongDraftMustNotSwallowPleaseStopNow() {
-        val body = "Please stop now and wait for me at the front gate"
-        val page = ScreenView("example.chat", "Chat", listOf(
-            ScreenItem(1, "field", body, "Message", editable = true, area = listOf(10, 800, 780, 860)),
-            ScreenItem(2, "button", "Send", tappable = true, area = listOf(800, 800, 970, 860))))
-        val phone = Phone(page, ownerSays = "Please stop now")
-        phone.execute(send(2, "Sending ‘Please stop now…’", message = body),
-            "Send the draft")
-        assertEquals(1, phone.warnings.size)
-        assertTrue("Issued ${phone.taps} after ${phone.warnings} despite Stop", phone.taps.isEmpty())
+        val question = phone.questions.single()
+        assertTrue(question, "Mira" in question && "Amira" !in question)
     }
 }

@@ -569,7 +569,6 @@ class PhoneService : AccessibilityService() {
                             actions: SessionActions? = null,
                             /** A live session's thread: sent with every decision, and this request joins it. */
                             thread: SessionThread? = null,
-                            retry: SpokenResume.Retry? = null,
                             /** What this request is told about a card that its first words closed ([ClosedCard]). */
                             card: String = "",
                             /** What was done for it while the owner spoke, asked on the thread of the run, where that was done too. */
@@ -582,7 +581,7 @@ class PhoneService : AccessibilityService() {
         val dark = talking && !callUsable()
         if (busy || !screenAvailable() && !talking) return false
         val context = AgentContext(goal, brain, approval, phone.personalMemory, personal, thread, testBrain != null && testSearch == null, dark)
-        if (!context.bind(retry)) return false
+        if (!context.bind()) return false
         // Outside a session nothing has prepared the connection: do it while the first look runs. Sends nothing.
         if (session == null) warm(brain)
         keeper?.clear(MarkKeeper.Ended.NEW_REQUEST)
@@ -595,9 +594,9 @@ class PhoneService : AccessibilityService() {
         // Reserve a distinct action id before a possible citation. The voice turn must match even on interruption.
         val id = if (context.contacts != null) java.util.UUID.randomUUID().toString()
             else liveRun ?: java.util.UUID.randomUUID().toString()
-        // Before all the rest, because nothing waits for it. A spoken retry of a final action asks nobody, and a request that rests on
+        // Before all the rest, because nothing waits for it. A request that rests on
         // something private stays with the planner.
-        val quick = (if (testBrain != null) testQuick else if (retry != null || context.privateRequest || !phone.providerReady(phone.quickModel.slot)) null
+        val quick = (if (testBrain != null) testQuick else if (context.privateRequest || !phone.providerReady(phone.quickModel.slot)) null
             else QuickChoice.create(phone.model, phone.quickModel, FasterPlanner.holds ?: Skills.now(), dark, moves = session != null, web = FasterPlanner.splits(brain.info.id), apps = { PhoneHands.apps(this) }))
         fun askQuick(goal: String, words: List<String>) = quick?.begin(goal, words, { if (dark) "" else frontTitle() }, record.moves, permit.child())
         val quickAsked = askQuick(goal, words)?.also { quickAt = phone.quickModel to SystemClock.uptimeMillis() }
@@ -647,8 +646,7 @@ class PhoneService : AccessibilityService() {
             }
         })
         val hands = PhoneHands(this, { permit.active() && if (talking) callUsable() else screenAvailable() }, speaking = held, fields = record.newFields(),
-            spokenFinal = live.spokenFinal(opened is VoiceSession,
-                warning = (opened as? VoiceSession)?.takeIf { it.speaksWarnings }?.warning) {
+            spokenFinal = live.spokenFinal {
                 session === opened && (opened == null || phone.shareScreen) && !phone.muteVoice && screenAvailable() &&
                     agentRun === run && !run.hands.pause.paused
             },
@@ -739,8 +737,8 @@ class PhoneService : AccessibilityService() {
             },
             onDropped = { ms -> recording?.questionDropped(ms) },
             liveRouter = if (testBrain != null) testRouter else LiveFollowUp.create(phone.model),
-            readAnswer = if (testBrain != null) testAnswer else if (Languages.now.announces || context.privateRequest || !phone.providerReady(phone.quickModel.slot)) null else phone.quickModel.let { model ->
-                { held, said, window -> FinalAnswer.read(phone.model.choose(FinalAnswer.body(held, said, model), window), model) } },
+            readAnswer = if (testBrain != null) testAnswer else if (!phone.providerReady(phone.quickModel.slot)) null else phone.quickModel.let { model ->
+                context.readAnswer { held, said, window -> FinalAnswer.read(phone.model.choose(FinalAnswer.body(held, said, model), window), model) } },
             web = context.web(phone::findPictures),
             thread = context::text, onAct = { thread?.step(it) }, work = now ?: thread,
             onPrivate = { notice -> privatePage(live, notice) },
@@ -769,12 +767,11 @@ class PhoneService : AccessibilityService() {
             live.on(LiveEvent.Working(if (dark) "Working" else "Looking at the screen"))
             floating.refresh()
         }
-        if (context.contacts != null) (opened as? VoiceSession)?.privateRun(liveRun, id)
         // Extra shortcut wording is for whole requests: from the typed panel and from a call.
         val initial = AgentLoop.Request(goal, words.toList(), revision, settled = session == null || session is VoiceSession || testSettled, card = card)
         agentThread.execute {
             if (covered) awaitPage()
-            val result = runCatching { loop.start(early()?.let { initial.copy(early = it) } ?: initial, id, retry) }.getOrElse {
+            val result = runCatching { loop.start(early()?.let { initial.copy(early = it) } ?: initial, id) }.getOrElse {
                 AgentResult(AgentState.FAILED, "I couldn’t continue.", 0, id, FeedbackKind.AGENT_UNVERIFIED, permit.elapsedMs)
             }
             handler.post { agentEnded(run, result) }
@@ -958,11 +955,10 @@ class PhoneService : AccessibilityService() {
                     spoken = null, detail = null))
             }
             if (seen != null) pointOut(run.live, run.hands, result.points, seen) {}
-            if (open is VoiceSession) open.interrupted(result, run.loop.interrupted)
             return open.result(result, run.recording?.id)
         }
         if (!screenAvailable()) return run.live.close()
-        if (result.interruptedFinal == null) phone.say(result)
+        phone.say(result)
         run.live.on(LiveEvent.Result(result.summary, verified = result.state == AgentState.FINISH, recordingId = run.recording?.id, detail = result.detail))
         // The marks stay as long as they are useful, and the answer stays with them.
         if (seen != null) {
@@ -1118,7 +1114,7 @@ class PhoneService : AccessibilityService() {
             screenAvailable() && sessionLive === live && latestTurn == turn
         }
         val hands = PhoneHands(this, { permit.active() && screenAvailable() }, speaking = held, fields = memory.actions.newFields(),
-            spokenFinal = live.spokenFinal(session is VoiceSession) {
+            spokenFinal = live.spokenFinal {
                 sessionLive === live && phone.shareScreen && !phone.muteVoice && sessionHands?.pause?.paused == false
             },
             onTarget = { aim -> if (aim == null) { live.released(); null } else if (sessionLive !== live) null else live.aim(aim) },
@@ -1221,12 +1217,7 @@ class PhoneService : AccessibilityService() {
             return begin(AgentLoop.Request(words))
         }
 
-        // Never queue a continuation behind a finishing task.
-        override fun beginSpoken(retry: SpokenResume.Retry) =
-            session is VoiceSession && agentRun == null && retry.current() &&
-                begin(AgentLoop.Request(retry.owner), retry)
-
-        fun begin(request: AgentLoop.Request, retry: SpokenResume.Retry? = null): Boolean {
+        fun begin(request: AgentLoop.Request): Boolean {
             // A speed picked in Setup during the session starts with this request. Another model waits for the next session.
             val choice = sessionChoice?.let { now ->
                 phone.liveChoice()?.takeIf { it == now.copy(brain = it.brain) && Engines.sameModel(it.brain, now.brain) } ?: now
@@ -1248,7 +1239,7 @@ class PhoneService : AccessibilityService() {
             // A reading made while the camera's picture had the focus does not show which window has it.
             val covered = sessionLive?.cameraFocus == true
             return beginAgent(words, brain, request.owner, words, liveApproval, request.version, personal = liveApproval.personal,
-                thread = memory.thread, retry = retry,
+                thread = memory.thread,
                 card = sessionLive?.closedCard().orEmpty(), early = ::takeEarly) {
                 sessionHands?.takeIf { phone.shareScreen && session != null && !covered }?.ready()
             }
@@ -1278,7 +1269,7 @@ class PhoneService : AccessibilityService() {
 
         override fun answer(words: String): Boolean {
             val private = agentRun?.context?.privateRequest == true
-            return answerAgent(words, (session as? VoiceSession)?.dialogue).also {
+            return answerAgent(words, session?.dialogue).also {
                 if (!it) return@also
                 memory.thread.answer(words, private)
                 if (private) phone.recorder.privateReply()

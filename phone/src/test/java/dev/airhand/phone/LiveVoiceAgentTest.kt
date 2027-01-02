@@ -4,7 +4,6 @@ import org.junit.Assert.*
 import org.junit.Test
 
 internal class LiveVoiceAgentTest : VoiceAudio, PlaybackPosition, VoiceAgentHost, LiveVoiceTransport {
-    @get:org.junit.Rule val announced: org.junit.rules.TestRule = Announcing()
     override val readback = ReadbackWindow()
     override var shortcutSilence: ShortcutSilence? = null
     override var pendingSamples = 0
@@ -1261,18 +1260,15 @@ internal class LiveVoiceAgentTest : VoiceAudio, PlaybackPosition, VoiceAgentHost
         assertEquals(2, requests.size)
     }
 
-    @Test fun repeatNeverSpeaksASilentOrLocallyStoppedOutcome() {
-        for (outcome in listOf(VoiceOutcome("Done: small step", quiet = true),
-                VoiceOutcome("Stopped", stoppedLocally = true))) LiveVoiceAgentTest().apply {
-            oneStepTask()
-            audioChunks(3, 3)
-            advanceTo(116_110)
-            done(outcome)
-            continuation()
-            advanceTo(123_000)
-            assertTrue(commentary().isEmpty())
-            assertNoTail()
-        }
+    @Test fun repeatNeverSpeaksASilentOutcome() {
+        oneStepTask()
+        audioChunks(3, 3)
+        advanceTo(116_110)
+        done(VoiceOutcome("Done: small step", quiet = true))
+        continuation()
+        advanceTo(123_000)
+        assertTrue(commentary().isEmpty())
+        assertNoTail()
     }
 
     @Test fun speechDuringReadbackIsHandedOffOnceAfterDispatch() {
@@ -1678,24 +1674,6 @@ internal class LiveVoiceAgentTest : VoiceAudio, PlaybackPosition, VoiceAgentHost
         }
     }
 
-    @Test fun aComplimentAndGoodbyeNeitherConfirmsNorChangesAWarning() {
-        for (speaks in listOf(false, true)) LiveVoiceAgentTest().apply {
-            delegatedAt(1000)
-            val result = warnedCall({ start ->
-                liveSays(start + 200, callingMom)
-                delayed.add(start + 1_300 to { phrase.hear("Calling" to 0L, "Mom" to 400L) })
-                if (speaks) delayed.add(start + 1_400 to { words("Thanks a lot, nice work, goodbye", (start + 1_400).toInt()) })
-            })
-            // The same action at the same moment as without the words, and the call is still open.
-            assertTrue(result is Done.Changed)
-            assertTrue(dispatchedAt.single() - (requestedAt + 1_050) in 1_500..1_560)
-            assertEquals(0, voiceStops)
-            playUntil(now + 3_000)
-            assertTrue(listening)
-            if (speaks) endsWhenDone("warning")
-        }
-    }
-
     @Test fun aClippedReplyEndsTheCallWhenOnlyNoiseFollowedTheGoodbye() {
         connectLive()
         advanceTo(2000)
@@ -1940,28 +1918,6 @@ internal class LiveVoiceAgentTest : VoiceAudio, PlaybackPosition, VoiceAgentHost
         assertTrue(listening)
         advanceTo(90_000)
         assertFalse(listening)
-    }
-
-    @Test fun soundAfterAGoodbyeNeitherConfirmsNorChangesAWarning() {
-        val times = listOf(false, true).map { noise ->
-            with(LiveVoiceAgentTest()) {
-                delegatedAt(1000)
-                val result = warnedCall({ start ->
-                    liveSays(start + 200, callingMom)
-                    delayed.add(start + 1_300 to { phrase.hear("Calling" to 0L, "Mom" to 400L) })
-                    if (noise) {
-                        delayed.add(start + 1_400 to { words("Thanks a lot, nice work, goodbye", (start + 1_400).toInt()) })
-                        for (ms in listOf(1_500L, 1_900L, 2_300L)) delayed.add(start + ms to { mic(ShortArray(rateHz / 10) { 900 }) })
-                    }
-                })
-                assertTrue(result is Done.Changed)
-                assertEquals(0, voiceStops)
-                playUntil(now + 6_000)
-                assertTrue(listening)
-                dispatchedAt.single() - requestedAt
-            }
-        }
-        assertEquals(times[0], times[1])
     }
 
     private fun onsetAt(ms: Int) {
@@ -2921,27 +2877,6 @@ internal class LiveVoiceAgentTest : VoiceAudio, PlaybackPosition, VoiceAgentHost
         }
     }
 
-    @Test fun aWarningEndsTheRestOfASentenceAtOnceAndIsNeverHeardLongerItself() {
-        answering()
-        owner(" Call Mom")
-        handsOver()
-        live(500, 4)
-        assertEquals(listOf("Call Mom"), requests)
-        val before = packets.size
-        agent.requestWarning("Calling Mom.")
-        live(400, 4)
-        assertEquals("the old answer cannot run into the warning", before, packets.size)
-        live(500, 0)
-        live(1_000, 5)
-        assertTrue(heardMs(5) > 0)
-        val flushed = flushes
-        owner(" The other one")
-        assertEquals("any word ends it at once", flushed + 1, flushes)
-        val warning = heardMs(5)
-        live(300, 5)
-        assertEquals(warning, heardMs(5))
-    }
-
     /** A task that is over in a moment without a word does not cut the sentence either, and its result is heard whole. */
     @Test fun aQuickResultWaitsForTheSentenceAndIsHeardWhole() {
         for (silent in listOf(true, false)) LiveVoiceAgentTest().apply {
@@ -3580,21 +3515,6 @@ internal class LiveVoiceAgentTest : VoiceAudio, PlaybackPosition, VoiceAgentHost
         assertTrue(told.none { "Use all parts" in it || it == "Still working." })
     }
 
-    /** The old answer could hold the very words of the warning. */
-    @Test fun anOvertakenAnswerNeverPassesForTheWarning() {
-        level = UpdateLevel.NORMAL
-        overtakenInLive(speaks = false)
-        playUntil(4_600)
-        val result = warnedCall({ start ->
-            liveSays(start + 50, Speech.join(Speech.voiced(450), Speech.quiet(50), Speech.voiced(350)))
-            liveSays(start + 1_600, callingMom)
-            delayed.add(start + 1_590 to { assertTrue(packets.isEmpty()) })
-            delayed.add(start + 2_700 to { phrase.hear("Calling" to 0L, "Mom" to 400L) })
-        })
-        assertTrue(result is Done.Changed)
-        assertTrue("dispatched at ${dispatchedAt.single() - requestedAt}", dispatchedAt.single() - (requestedAt + 2_450) in 1_500..1_560)
-    }
-
     @Test fun aResultGivenWhileTheFirstWordsPlayIsHeardAfterThem() {
         level = UpdateLevel.NORMAL
         handedOver()
@@ -3641,35 +3561,6 @@ internal class LiveVoiceAgentTest : VoiceAudio, PlaybackPosition, VoiceAgentHost
         words("The cheaper one", 1_350)
         audioChunks(3, 3)
         assertTrue(packets.isEmpty())
-    }
-
-    /** "Calling Mom." can be the first words and the warning. Only the warning, asked for afterwards, lets the call go. */
-    @Test fun theFirstWordsNeverPassForTheWarning() {
-        level = UpdateLevel.NORMAL
-        handedOver(chunks = 0)
-        val played = packets.size
-        val result = warnedCall({ start ->
-            liveSays(start + 50, Speech.join(Speech.voiced(450), Speech.quiet(50), Speech.voiced(350)))
-            liveSays(start + 1_600, callingMom)
-            delayed.add(start + 1_590 to { assertEquals(played, packets.size) })
-            delayed.add(start + 2_700 to { phrase.hear("Calling" to 0L, "Mom" to 400L) })
-        })
-        assertTrue(result is Done.Changed)
-        assertTrue("dispatched at ${dispatchedAt.single() - requestedAt}", dispatchedAt.single() - (requestedAt + 2_450) in 1_500..1_560)
-    }
-
-    @Test fun aWarningEndsTheFirstWordsThatAreStillPlaying() {
-        level = UpdateLevel.NORMAL
-        handedOver(chunks = 5)
-        assertTrue(pendingSamples > 0)
-        val result = warnedCall({ start ->
-            liveSays(start + 10, Speech.voiced(300))
-            liveSays(start + 1_600, callingMom)
-            delayed.add(start + 1_590 to { assertEquals(5, packets.size) })
-            delayed.add(start + 2_700 to { phrase.hear("Calling" to 0L, "Mom" to 400L) })
-        })
-        assertTrue(result is Done.Changed)
-        assertTrue("dispatched at ${dispatchedAt.single() - requestedAt}", dispatchedAt.single() - (requestedAt + 2_450) in 1_500..1_560)
     }
 
     /** A later step that is over before a sound of its update: it is not heard any more. */
@@ -4191,294 +4082,6 @@ internal class LiveVoiceAgentTest : VoiceAudio, PlaybackPosition, VoiceAgentHost
         assertEquals(1, commentary().size)
     }
 
-    // --- Pre-action warnings in Live's own voice (shared ModelWarning flow) ---
-
-    private lateinit var phrase: ScriptedPhrase
-    private val dispatchedAt = mutableListOf<Long>()
-    private var requestedAt = -1L
-
-    private fun liveAudio(samples: ShortArray): String {
-        val bytes = ByteArray(samples.size * 2)
-        for (i in samples.indices) { bytes[2 * i] = samples[i].toByte(); bytes[2 * i + 1] = (samples[i].toInt() shr 8).toByte() }
-        return """{"type":"session.output_audio.delta","delta":"${java.util.Base64.getEncoder().encodeToString(bytes)}"}"""
-    }
-
-    /** Live's reply in 100 ms packets from [at] on. */
-    private fun liveSays(at: Long, samples: ShortArray) {
-        var from = 0
-        var t = at
-        while (from < samples.size) {
-            val piece = samples.copyOfRange(from, minOf(samples.size, from + rateHz / 10))
-            delayed.add(t to { incoming(liveAudio(piece)) })
-            from += piece.size
-            t += 50
-        }
-    }
-
-    private var listenerTicket: ReadbackWindow.Ticket? = null
-    private var localWarnings = 0
-    private var packetsAtLocal = -1
-    private fun warnedCall(script: (Long) -> Unit, kind: AgentGate.Kind = AgentGate.Kind.CALL, fallback: Boolean = false,
-                           announcement: String = "Calling Mom."): Done {
-        val warning = ModelWarning(readback, this, rateHz, { now }, { playUntil(now + it) },
-            { events -> ScriptedPhrase().also { it.events = events; phrase = it } })
-        readback.listen = { listenerTicket = it; FakeStopListener() }
-        val gate = SpokenFinal(readback, { now }, { playUntil(now + it) }, { true },
-            audible = { words, ticket, valid ->
-                if (!ticket.modelVoice) { localWarnings++; packetsAtLocal = packets.size; valid() }
-                else warning.speak(words, ticket, valid) {
-                    requestedAt = now
-                    agent.requestWarning(it).also { script(now) }
-                }
-            }, modelVoice = { true }, localFallback = fallback)
-        return gate.run(announcement, { true }, kind) { allowed ->
-            assertTrue(allowed())
-            dispatchedAt += now
-            Done.Changed(ScreenView("example.dialer", "Dialer", emptyList()))
-        }
-    }
-
-    private val callingMom = Speech.join(Speech.voiced(450), Speech.quiet(50), Speech.voiced(350), Speech.quiet(300))
-
-    // The warning is audible from 2900 to 4500 ms. The dispatch deadline is 6040 ms.
-    // A null farewell runs the two non-UI effects of the End control, with agent.close as in VoiceSession.
-    private fun endDuringSend(farewell: String?, onset: Long, received: Long, caption: Boolean = true, grace: Boolean = false) {
-        with(LiveVoiceAgentTest()) {
-            readback.resume = SpokenResume { now }
-            connectLive()
-            playUntil(1_000)
-            words("Send the draft to Morgan", 800)
-            incoming("""{"type":"session.delegation.created","offset_ms":1000,"delegation":{"id":"draft","target":"client"}}""")
-            playUntil(2_000)
-            assertEquals(listOf("Send the draft to Morgan"), requests)
-            repeat(100) { mic(ShortArray(480)) }
-            val result = warnedCall({ start ->
-                for (ms in 20L..5_000L step 20) delayed.add(start + ms to {
-                    mic(ShortArray(480) { if (ms in onset..onset + 200) 750 else 0 })
-                })
-                liveSays(start + 900, Speech.join(Speech.voiced(1_600), Speech.quiet(300)))
-                if (caption) {
-                    delayed.add(start + 1_150 to { words("Sending a message", (start + 900).toInt(), "output") })
-                    delayed.add(start + 2_400 to { words(" to Morgan.", (start + 2_120).toInt(), "output") })
-                }
-                delayed.add(start + received to {
-                    assertTrue(readback.active)
-                    if (grace) {
-                        val ticket = checkNotNull(listenerTicket)
-                        ticket.speech(true, now)
-                        assertTrue(ticket.speechPending)
-                    }
-                    if (farewell != null) words(farewell, (start + onset).toInt())
-                    else { readback.interrupt(); agent.close() }
-                })
-                delayed.add(start + 2_800 to {
-                    phrase.hear("Sending" to 0L, "a" to 350L, "message" to 420L, "to" to 880L, "Morgan" to 1_040L)
-                })
-            }, AgentGate.Kind.SEND, fallback = true, announcement = "Sending a message to Morgan.")
-            playUntil(now + 5_000)
-            assertEquals(0, localWarnings)
-            assertTrue("$farewell caption=$caption dispatch=$dispatchedAt listening=$listening refusals=${refusals()}", dispatchedAt.isEmpty())
-            assertTrue(result is Done.Refused)
-            assertFalse("caption=$caption refusals=${refusals()} result=$result", listening)
-        }
-    }
-
-    @org.junit.Ignore("the meaning has changed: a goodbye lets the work finish first, then the call ends")
-    @Test fun warningCaptionDoesNotOverrideAStandaloneHangUp() {
-        endDuringSend("Hang up", 1_920, 2_660, caption = false)
-        endDuringSend("Hang up", 1_920, 2_660)
-    }
-
-    @org.junit.Ignore("the meaning has changed: a goodbye lets the work finish first, then the call ends")
-    @Test fun warningCaptionDoesNotOverrideAStandaloneGoodbye() {
-        endDuringSend("Goodbye", 1_920, 2_660, caption = false)
-        endDuringSend("Goodbye", 1_920, 2_660)
-    }
-
-    @Test fun endButtonInterruptsSendDuringWarningAndDuringCountdown() {
-        endDuringSend(null, 1_920, 2_180)
-        endDuringSend(null, 2_920, 3_300)
-    }
-
-    @org.junit.Ignore("the meaning has changed: a goodbye lets the work finish first, then the call ends")
-    @Test fun farewellSettledInCountdownInterruptsSend() {
-        for (words in listOf("Hang up", "Goodbye")) endDuringSend(words, 2_560, 2_810)
-    }
-
-    @org.junit.Ignore("the meaning has changed: a goodbye lets the work finish first, then the call ends")
-    @Test fun hangUpHeardInsideCountdownHoldsSendUntilSettled() {
-        endDuringSend("Hang up", 2_920, 3_300)
-    }
-
-    @org.junit.Ignore("the meaning has changed: a goodbye lets the work finish first, then the call ends")
-    @Test fun goodbyeHeardInsideCountdownHoldsSendUntilSettled() {
-        endDuringSend("Goodbye", 2_920, 3_300)
-    }
-
-    @org.junit.Ignore("the meaning has changed: a goodbye lets the work finish first, then the call ends")
-    @Test fun fullRecognitionGraceStillHoldsSendForHangUp() {
-        endDuringSend("Hang up", 3_360, 3_800, grace = true)
-    }
-
-    @org.junit.Ignore("the meaning has changed: a goodbye lets the work finish first, then the call ends")
-    @Test fun hangUpBeforeTheWarningFinishesAlsoEndsTheCall() {
-        endDuringSend("Hang up", 1_920, 2_220)
-    }
-
-    @org.junit.Ignore("the meaning has changed: a goodbye lets the work finish first, then the call ends")
-    @Test fun goodbyeBeforeTheWarningFinishesAlsoEndsTheCall() {
-        endDuringSend("Goodbye", 1_920, 2_220)
-    }
-
-    /** Pieces of the owner's words, by when they arrive after the request for the warning; each is said 700 ms before. The warning is heard
-     *  from 900 to 2,500 ms, and without a goodbye the message goes out at about 4,000. Returns whether it did. */
-    private fun sentDespite(vararg pieces: Pair<Int, String>, body: String = "", handOver: Int? = null, noise: Boolean = false, over: Boolean = true,
-                            fallback: Boolean = false, meanwhile: (Long) -> Unit = {}): Boolean {
-        connectLive()
-        playUntil(1_000)
-        words("Send the draft to Morgan", 800)
-        incoming("""{"type":"session.delegation.created","offset_ms":1000,"delegation":{"id":"draft","target":"client"}}""")
-        playUntil(2_000)
-        repeat(100) { mic(ShortArray(480)) }
-        val said = "Sending a message to Morgan.$body"
-        readback.resume = SpokenResume { now }
-        readback.onStoppedConfirmed = { agent.confirmStopped(it) }
-        val result = warnedCall({ start ->
-            for (ms in 20L..9_000L step 20) delayed.add(start + ms to {
-                mic(ShortArray(480) { if (noise && ms in 3_600L..3_900L) 750 else 0 })
-            })
-            liveSays(start + 900, Speech.join(Speech.voiced(1_600), Speech.quiet(300)))
-            delayed.add(start + 2_400 to { words(said, (start + 2_120).toInt(), "output") })
-            for ((at, text) in pieces) delayed.add(start + at to { words(text, (start + at - 700).toInt()) })
-            handOver?.let { delayed.add(start + it to {
-                incoming("""{"type":"session.delegation.created","offset_ms":${start + it},"delegation":{"id":"bye","target":"client"}}""") }) }
-            meanwhile(start)
-            delayed.add(start + 2_800 to { phrase.hear("Sending" to 0L, "a" to 350L, "message" to 420L, "to" to 880L, "Morgan" to 1_040L) })
-        }, AgentGate.Kind.SEND, fallback = fallback, announcement = said)
-        assertEquals(result is Done.Changed, dispatchedAt.size == 1)
-        // As the phone does with a result.
-        if (!cancelled && over) done(VoiceOutcome(if (result is Done.Changed) "Done: The message is sent." else "Stopped.", stoppedLocally = result !is Done.Changed))
-        playUntil(now + 6_000)
-        return dispatchedAt.isNotEmpty()
-    }
-
-    @org.junit.Ignore("the meaning has changed: a goodbye lets the work finish first, then the call ends")
-    @Test fun secondLookGoodbyeAfterADistinctTurnDuringAudio() {
-        val sent = sentDespite(2_550 to "Yes.", 4_020 to "Goodbye")
-        assertFalse("dispatch=$dispatchedAt owner=$owner ended=$endedAt", sent)
-    }
-
-    @org.junit.Ignore("known: the warning's own caption cuts the word in two")
-    @Test fun secondLookStopInTwoPiecesAcrossTheWarning() {
-        val sent = sentDespite(2_650 to "St", 3_100 to "op")
-        assertFalse("dispatch=$dispatchedAt owner=$owner ended=$endedAt", sent)
-    }
-
-    @org.junit.Ignore("the meaning has changed: a goodbye lets the work finish first, then the call ends")
-    @Test fun secondLookHangUpWithPauseStillEndsTheCall() {
-        val sent = sentDespite(2_900 to "Hang", 3_400 to " up")
-        assertFalse("dispatch=$dispatchedAt owner=$owner ended=$endedAt", listening || sent)
-    }
-
-    @Test fun secondLookPleaseHangUpEcho() {
-        val sent = sentDespite(2_600 to "Please hang up.", body = " Please hang up.")
-        assertTrue("dispatch=$dispatchedAt owner=$owner ended=$endedAt", listening && sent)
-    }
-
-    @Test fun secondLookSilenceAfterGrace() {
-        val sent = sentDespite(3_950 to "Hang") { start ->
-            delayed.add(start + 3_800 to {
-                val ticket = checkNotNull(listenerTicket)
-                ticket.speech(true, now)
-                assertTrue(ticket.speechPending)
-            })
-        }
-        assertTrue("dispatch=$dispatchedAt start=$requestedAt", sent && dispatchedAt.single() - requestedAt <= 6_100)
-    }
-
-    @Test fun secondLookListenerDiesDuringGrace() {
-        val sent = sentDespite(3_950 to "Hang") { start ->
-            delayed.add(start + 3_800 to {
-                val ticket = checkNotNull(listenerTicket)
-                ticket.speech(true, now)
-                assertTrue(ticket.speechPending)
-            })
-            delayed.add(start + 4_600 to { readback.captureUnavailable() })
-        }
-        assertTrue("dispatch=$dispatchedAt start=$requestedAt", sent && dispatchedAt.single() - requestedAt <= 6_100)
-    }
-
-    @Test fun secondLookTheWholeNegationArrivesDuringTheWarning() {
-        // The two words are on either side of the request for the warning. Both arrive before its audio starts.
-        val sent = sentDespite(500 to "Don't", 800 to " hang up")
-        assertTrue("dispatch=$dispatchedAt owner=$owner ended=$endedAt", listening && sent)
-    }
-
-    @org.junit.Ignore("the meaning has changed: a goodbye lets the work finish first, then the call ends")
-    @Test fun secondLookEchoBeforeUnrelatedHangUp() {
-        val sent = sentDespite(2_550 to "Why not?", 4_020 to "Hang up", body = " Why not?")
-        assertFalse("dispatch=$dispatchedAt owner=$owner ended=$endedAt", sent)
-    }
-
-    @org.junit.Ignore("the meaning has changed: a goodbye lets the work finish first, then the call ends")
-    @Test fun secondLookAPauseDoesNotAddASecondSpaceToGoodBye() {
-        // The warning caption starts at +2120. "Good" is at +1850..2050, then " bye" at +2300..2500.
-        val sent = sentDespite(2_550 to "Good", 3_000 to " bye") { start ->
-            delayed.add(start + 3_400 to {
-                val ticket = checkNotNull(listenerTicket)
-                ticket.speech(true, now)
-                assertTrue(ticket.speechPending)
-            })
-        }
-        assertFalse("dispatch=$dispatchedAt owner=$owner ended=$endedAt", sent)
-    }
-
-    @org.junit.Ignore("the meaning has changed: a goodbye lets the work finish first, then the call ends")
-    @Test fun secondLookOldYesAndClearGoodbyeBeforeCountdown() {
-        // Yes arrived before the warning audio began. Goodbye came during the Stop window.
-        val sent = sentDespite(800 to "Yes.", 2_830 to "Goodbye")
-        assertFalse("dispatch=$dispatchedAt owner=$owner ended=$endedAt", sent)
-    }
-
-    @org.junit.Ignore("the meaning has changed: a goodbye lets the work finish first, then the call ends")
-    @Test fun reviewHangUpAcrossTheWarningCaptionStillHoldsSend() {
-        // Audio starts at +900. Live's output caption begins at +2120 and arrives at +2400.
-        // The input words start at +1950 and +2250, both received during the Stop window.
-        val sent = sentDespite(2_650 to "Hang", 2_950 to " up")
-        assertFalse("dispatch=$dispatchedAt listening=$listening owner=$owner", sent)
-        assertFalse(listening)
-    }
-
-    @Test fun reviewTheWarningCannotHangUpByReadingTheWholeMessage() {
-        val sent = sentDespite(2_600 to "Thanks, bye.", body = " Thanks, bye.")
-        assertTrue("dispatch=$dispatchedAt listening=$listening ended=$endedAt", listening && sent)
-    }
-
-    @Test fun reviewAQuestionMarkBehindTheHandoffKeepsTheCallOpen() {
-        sentDespite(3_000 to "Hang up", 3_600 to "?", handOver = 3_100)
-        assertTrue("dispatch=$dispatchedAt ended=$endedAt requests=$requests", listening)
-    }
-
-    @Test fun reviewMoreWordsAcrossTheHandoffKeepTheCallOpen() {
-        sentDespite(3_000 to "Hang up", handOver = 3_100) { start ->
-            // The first caption ends at +2500. The next overlaps it by 50 ms and arrives after settlement.
-            delayed.add(start + 3_600 to { words(" the picture", (start + 2_450).toInt()) })
-        }
-        assertTrue("dispatch=$dispatchedAt ended=$endedAt requests=$requests", listening)
-    }
-
-    @org.junit.Ignore("the meaning has changed: a goodbye lets the work finish first, then the call ends")
-    @Test fun reviewAPeriodBeforeGoodbyeStillHoldsSend() {
-        val sent = sentDespite(3_000 to ".", 3_200 to " Goodbye")
-        assertFalse("dispatch=$dispatchedAt listening=$listening owner=$owner", sent)
-    }
-
-    @org.junit.Ignore("known: cut in two, the negation is lost and the call ends")
-    @Test fun reviewANegationAcrossTheWarningCaptionStillCounts() {
-        val sent = sentDespite(2_650 to "Don't", 2_950 to " hang up")
-        assertTrue("dispatch=$dispatchedAt listening=$listening owner=$owner", listening && sent)
-    }
-
     @Test fun reviewStopSaidBeforeTheWindowIsNotRepeatedByTheNextWord() {
         delegatedAt(1_000)
         words("At the next stop", 1_050)
@@ -4489,13 +4092,30 @@ internal class LiveVoiceAgentTest : VoiceAudio, PlaybackPosition, VoiceAgentHost
 
     // ---- Goodbye and "hang up" mean "finish what you are doing, then hang up". Only "stop" and "cancel" stop.
 
-    @Test fun reviewHangUpAcrossTwoPacketsLeavesTheWarningIntact() {
-        with(LiveVoiceAgentTest()) { assertTrue(sentDespite(1_800 to "Hang up", fallback = true)) }
-        val sent = sentDespite(1_800 to "Hang", 2_200 to " up", fallback = true)
-        assertTrue("dispatch=$dispatchedAt flushes=$flushes trace=$trace", sent)
-        assertEquals("The first half of Hang up cut off the original warning.", 0, localWarnings)
-        playUntil(now + 12_000)
-        assertFalse(listening)
+    /** They have said yes and the tap is on its way. Only a stop holds it back, and a goodbye ends the call once it is done. */
+    @Test fun onlyAStopHoldsBackAFinalTapOnItsWayAndAGoodbyeWaitsForIt() {
+        for ((said, ends) in listOf("Goodbye" to true, "Hang up" to true, "Thanks, bye." to true, "Okay" to false, "My keys" to false)) with(LiveVoiceAgentTest()) {
+            delegatedAt(1_000)
+            val ticket = checkNotNull(readback.begin())
+            words(said, 1_600)
+            playUntil(now + 200)
+            assertTrue(said, readback.owns(ticket))
+            assertEquals(said, 0, voiceStops)
+            readback.end(ticket)
+            done(VoiceOutcome("Done: The message is sent."))
+            playUntil(now + 15_000)
+            assertEquals("$said $trace", !ends, listening)
+        }
+        for (stop in listOf("Stop", "Cancel")) for (goodbye in listOf("", ". Goodbye")) with(LiveVoiceAgentTest()) {
+            delegatedAt(1_000)
+            val ticket = checkNotNull(readback.begin())
+            words(stop + goodbye, 1_600)
+            assertFalse("$stop$goodbye", readback.owns(ticket))
+            assertEquals("$stop$goodbye", 1, voiceStops)
+            readback.end(ticket)
+            playUntil(now + 15_000)
+            assertEquals("$stop$goodbye $trace", goodbye.isEmpty(), listening)
+        }
     }
 
     @Test fun reviewDelegatedStopGoodbyeDoesBothWithoutAReply() {
@@ -4522,43 +4142,6 @@ internal class LiveVoiceAgentTest : VoiceAudio, PlaybackPosition, VoiceAgentHost
         advanceTo(15_000)
         assertEquals("requests=$requests revisions=$revisions", listOf("Go back"), requests)
         assertFalse(listening)
-    }
-
-    @Test fun onlyAStopCutsAnAnnouncementOrKeepsTheActionBack() {
-        val without = with(LiveVoiceAgentTest()) { assertTrue(sentDespite()); dispatchedAt.single() }
-        for (said in listOf("Okay", "Thanks", "Yes please", "My keys", "Put it on the table, Ben")) for (at in 1_300..3_900 step 200) with(LiveVoiceAgentTest()) {
-            val context = "$said at $at"
-            assertTrue("$context $trace", sentDespite(at to said, fallback = true))
-            assertEquals(context, 0, localWarnings)
-            assertEquals(context, 0, voiceStops)
-            assertTrue("$context ${dispatchedAt.single()} $without", dispatchedAt.single() - without in -100L..100L)
-            assertOpen()
-        }
-        for (stop in listOf("Stop", "Cancel", "No, stop")) for (at in 1_300..3_900 step 200) for (before in listOf(null, "Okay", "My keys")) with(LiveVoiceAgentTest()) {
-            val pieces = listOfNotNull(before?.let { at - 200 to it }, at to if (before == null) stop else ". $stop")
-            val sent = sentDespite(*pieces.toTypedArray(), fallback = true) { start -> delayed.add(start + at + 20 to {
-                assertFalse("$pieces: the announcement goes on after the stop", states.last() == VoiceAgentState.TALKING)
-            }) }
-            assertFalse("$pieces $trace", sent)
-            assertEquals("$pieces", 1, voiceStops)
-            assertEquals("$pieces", 0, localWarnings)
-            assertOpen()
-        }
-    }
-
-    @Test fun aRequestOverAnAnnouncementWaitsForItAndDoesNotCutIt() {
-        for (at in listOf(1_500, 1_900, 2_300)) with(LiveVoiceAgentTest()) {
-            assertTrue("$at $trace", sentDespite(at to "And open the clock", handOver = at + 50, fallback = true, over = false))
-            assertEquals("$at", 0, localWarnings)
-            assertEquals("$at $requests $revisions", 2, requests.size + revisions.size)
-        }
-        // Handed over, and then the stop: neither of the two is done, and the announcement is silent.
-        with(LiveVoiceAgentTest()) {
-            assertFalse(sentDespite(1_700 to "And open the clock", 1_900 to ". Stop", handOver = 1_750, fallback = true) { start ->
-                delayed.add(start + 1_920 to { assertFalse(states.last() == VoiceAgentState.TALKING) })
-            })
-            assertEquals("$requests $revisions", 1, requests.size + revisions.size)
-        }
     }
 
     /** The phone says the announcement itself, as when Live's could not be checked, and the microphone hears it for a second. */
@@ -4636,54 +4219,6 @@ internal class LiveVoiceAgentTest : VoiceAudio, PlaybackPosition, VoiceAgentHost
             incoming("""{"type":"session.delegation.created","offset_ms":1800,"delegation":{"id":"both","target":"client"}}""")
             advanceTo(2_500)
             assertEquals(listOf("Go back", "Go back and open the clock. Goodbye."), requests)
-        }
-    }
-
-    @Test fun aGoodbyeOverAWarningChangesNothingAndTheCallEndsAfterTheResult() {
-        val without = with(LiveVoiceAgentTest()) { assertTrue(sentDespite()); assertOpen(); dispatchedAt.single() }
-        for (goodbye in listOf("Goodbye", "Hang up", "Thanks, bye.")) for (at in 1_800..4_600 step 200) with(LiveVoiceAgentTest()) {
-            val context = "$goodbye at $at"
-            assertTrue(context, sentDespite(at to goodbye))
-            assertEquals(context, 0, voiceStops)
-            assertFalse(context, cancelled)
-            // Any sound of the owner's can end the warning's own audio early or late by a packet, never the Stop time behind it.
-            assertTrue("$context ${dispatchedAt.single()} $without", dispatchedAt.single() - without in -100L..100L)
-            playUntil(now + 6_000)
-            assertFalse("$context $trace", listening)
-        }
-    }
-
-    @Test fun stopAndCancelStopTheMessageAndOnlyAGoodbyeBehindThemEndsTheCall() {
-        for (stop in listOf("Stop", "Cancel")) {
-            with(LiveVoiceAgentTest()) {
-                assertFalse(sentDespite(2_800 to stop, 3_200 to ". Goodbye"))
-                playUntil(now + 10_000)
-                assertFalse("$stop. Goodbye $trace", listening)
-            }
-            with(LiveVoiceAgentTest()) {
-                assertFalse(sentDespite(2_800 to "Goodbye", 3_200 to ". $stop"))
-                assertOpen()
-            }
-            with(LiveVoiceAgentTest()) { assertFalse(sentDespite(2_800 to stop)); assertOpen() }
-        }
-    }
-
-    @Test fun aRequestThatWaitsBehindAWarningIsNotLostToAGoodbye() {
-        for (revises in listOf(true, false)) with(LiveVoiceAgentTest()) {
-            revisable = revises
-            assertTrue(sentDespite(2_700 to "And open the clock", 3_950 to "Goodbye", handOver = 2_750, over = false))
-            assertEquals("$requests $revisions", 2, requests.size + revisions.size)
-            assertTrue("the second request still runs", listening)
-            done(VoiceOutcome("Done: The clock is open.", quiet = true))
-            playUntil(now + 12_000)
-            assertFalse("revises=$revises $trace", listening)
-        }
-    }
-
-    @Test fun whatTheWarningItselfSaysIsNoGoodbye() {
-        for (own in listOf("Goodbye.", "Thanks, bye.")) with(LiveVoiceAgentTest()) {
-            assertTrue(sentDespite(3_000 to own, body = " $own"))
-            assertOpen()
         }
     }
 
@@ -4821,158 +4356,6 @@ internal class LiveVoiceAgentTest : VoiceAudio, PlaybackPosition, VoiceAgentHost
         lastWords("Bye for now.", 4)
         advanceTo(5_000)
         assertFalse("$trace", listening)
-    }
-
-    @Test fun whatIsNoGoodbyeOfTheOwnersLeavesTheWarningAlone() {
-        for (pieces in listOf(emptyList(), listOf(3_000 to "Okay"), listOf(3_000 to "Yes, that is right"), listOf(3_000 to "Thanks"), listOf(3_000 to "and then goodbye"),
-            listOf(3_000 to "Byelaws are next"), listOf(3_000 to "Good"), listOf(3_000 to "She said goodbye already"))) with(LiveVoiceAgentTest()) {
-            assertTrue("$pieces", sentDespite(*pieces.toTypedArray()))
-            assertTrue("$pieces", listening)
-        }
-    }
-
-    @Test fun liveWarningPlaysWithStopArmedAndTheWindowStartsWhenThePhrasePlayed() {
-        for (kind in listOf(AgentGate.Kind.CALL, AgentGate.Kind.SEND)) LiveVoiceAgentTest().apply {
-            delegatedAt(1000)
-            val before = packets.size
-            val result = warnedCall({ start ->
-                liveSays(start + 200, callingMom)
-                delayed.add(start + 1_300 to { phrase.hear("Calling" to 0L, "Mom" to 400L) })
-            }, kind)
-            assertTrue(result is Done.Changed)
-            val request = sent.map { EngineJson.read(it)!! }.last { it["content"] == ModelWarning.SAY_EXACTLY + "Calling Mom." }
-            assertEquals("session.commentary.append", request["type"])
-            assertEquals("compare", request["delegation_id"])
-            // Live's own audio reached playback while Stop was armed, and the recogniser heard it.
-            assertTrue(packets.size > before)
-            assertEquals(0, dropped)
-            assertTrue(phrase.fedSamples >= callingMom.size)
-            // The phrase ended 850 ms into the reply, which began playing 200 ms after the request.
-            assertTrue(dispatchedAt.single() - (requestedAt + 1_050) in 1_500..1_560)
-        }
-    }
-
-    @Test fun liveSeparateAnswerDuringTheCountdownIsAudibleAndOwnerStopOverItPreventsTheFakeCall() {
-        for (ownerStops in listOf(false, true)) LiveVoiceAgentTest().apply {
-            delegatedAt(1000)
-            val result = warnedCall({ start ->
-                liveSays(start + 200, callingMom)
-                delayed.add(start + 1_300 to { phrase.hear("Calling" to 0L, "Mom" to 400L) })
-                // The owner asks the time; Live answers during the countdown.
-                delayed.add(start + 1_400 to { words("What time is it?", (start + 1_400).toInt()) })
-                liveSays(start + 1_600, Speech.voiced(1_500))
-                if (ownerStops) delayed.add(start + 2_000 to { words("Stop", (start + 2_000).toInt()) })
-            })
-            assertEquals(0, dropped)
-            if (ownerStops) {
-                assertTrue(result is Done.Refused)
-                assertTrue(dispatchedAt.isEmpty())
-            } else {
-                assertTrue(result is Done.Changed)
-                // The answer did not pause, restart or extend the window.
-                assertTrue(dispatchedAt.single() - (requestedAt + 1_050) in 1_500..1_560)
-            }
-        }
-    }
-
-    @Test fun liveFoldReplayIsDecidedSoonAfterLiveGoesQuietNotAfterTwentySeconds() {
-        // A stream of nearly silent packets surrounds the reply and continues indefinitely.
-        for (heard in listOf(false, true)) LiveVoiceAgentTest().apply {
-            delegatedAt(1000)
-            val result = warnedCall({ start ->
-                liveSays(start + 40, Speech.hush(1_000))
-                liveSays(start + 1_044, Speech.voiced(3_100))
-                liveSays(start + 4_144, Speech.hush(18_000))
-                if (heard) delayed.add(start + 5_000 to { phrase.hear("Calling" to 1_000L, "Dad" to 1_500L) })
-            })
-            assertTrue(result is Done.Refused)
-            assertTrue(dispatchedAt.isEmpty())
-            // The silent packets reached the recogniser through the playback tap.
-            assertTrue(phrase.fedSamples > rateHz * 5L)
-            assertTrue("decided at ${now - requestedAt}", now - requestedAt in 5_500L..7_500L)
-        }
-    }
-
-    @Test fun liveFoldReplayFallsBackToThePhonesVoiceAndHoldsLiveMeanwhile() {
-        delegatedAt(1000)
-        val result = warnedCall({ start ->
-            liveSays(start + 40, Speech.hush(1_000))
-            liveSays(start + 1_044, Speech.voiced(3_100))
-            liveSays(start + 4_144, Speech.hush(18_000))
-        }, fallback = true)
-        assertTrue(result is Done.Changed)
-        assertEquals(1, localWarnings)
-        // Nothing from Live plays from the local warning to the dispatch, as for 1.6.0's local warning.
-        assertEquals(packetsAtLocal, packets.size)
-        assertTrue("dispatched at ${dispatchedAt.single() - requestedAt}", dispatchedAt.single() - requestedAt in 7_500L..9_000L)
-    }
-
-    @Test fun liveSayingStopItselfDoesNotCancel() {
-        delegatedAt(1000)
-        val result = warnedCall({ start ->
-            liveSays(start + 200, callingMom)
-            delayed.add(start + 300 to { words("Stop. Calling Mom.", (start + 300).toInt(), "output") })
-            delayed.add(start + 1_300 to { phrase.hear("Stop" to 0L, "Calling" to 100L, "Mom" to 400L) })
-        })
-        assertTrue(result is Done.Changed)
-        assertEquals(1, dispatchedAt.size)
-        assertEquals(0, voiceStops)
-    }
-
-    @Test fun liveWarningCutOffBeforeThePhrasePlayedNeverDispatches() {
-        delegatedAt(1000)
-        val result = warnedCall({ start ->
-            liveSays(start + 200, callingMom)
-            delayed.add(start + 700 to { flushPlayback() })
-            delayed.add(start + 1_300 to { phrase.hear("Calling" to 0L, "Mom" to 400L) })
-        })
-        assertTrue(result is Done.Refused)
-        assertTrue(dispatchedAt.isEmpty())
-    }
-
-    @Test fun liveWarningIsHeardWhenWithheldSpeechEndedJustBeforeTheRequest() {
-        // Live narrated during the final step, the owner did not hear it, and it ended just
-        // before Airhand asked for the warning. The warning is never held back, so the call can go ahead.
-        for (gap in listOf(0L, 100L, 350L)) LiveVoiceAgentTest().apply {
-            delegatedAt(1000)
-            val narration = now
-            liveSays(narration, Speech.voiced(1_000))
-            delayed.add(narration + 500 to { words("One moment.", (narration - 400).toInt(), "output") })
-            playUntil(narration + 1_000 + gap)
-            assertTrue(packets.isEmpty())
-            val result = warnedCall({ start ->
-                liveSays(start + 200, callingMom)
-                // Live captions the warning on its own clock, about half a second behind the phone.
-                delayed.add(start + 400 to { words("Calling Mom.", (start - 300).toInt(), "output") })
-                delayed.add(start + 1_300 to { phrase.hear("Calling" to 0L, "Mom" to 400L) })
-            })
-            assertTrue("gap=$gap ${trace.filter { "Live audio" in it }}", result is Done.Changed)
-            assertEquals(0, dropped)
-            assertTrue(trace.none { "earlier_speech" in it || "task_continuation" in it })
-            assertTrue(dispatchedAt.single() - (requestedAt + 1_050) in 1_500..1_560)
-            assertTrue(trace.any { it.startsWith("Live reply start reason=warning delay_ms=200 ") })
-        }
-    }
-
-    @Test fun mutedLiveIsNeverAskedForTheWarning() {
-        delegatedAt(1000)
-        muteReplies = true
-        val before = sent.size
-        playUntil(now + 10)
-        agent.requestWarning("Calling Mom.")
-        playUntil(now + 10)
-        assertEquals(before, sent.size)
-    }
-
-    @Test fun confirmedStopGivesLiveTheVerifiedFact() {
-        delegatedAt(1000)
-        agent.confirmStopped(AgentGate.Kind.CALL)
-        val fact = EngineJson.read(sent.last())!!
-        assertEquals("session.commentary.append", fact["type"])
-        assertEquals("compare", fact["delegation_id"])
-        assertEquals("Call canceled. The call was not placed.", fact["content"])
-        agent.confirmStopped(AgentGate.Kind.SEND)
-        assertEquals("Message not sent. The message was not sent.", EngineJson.read(sent.last())!!["content"])
     }
 
     // ---- Live's goodbye behind a result.
@@ -5316,19 +4699,6 @@ internal class LiveVoiceAgentTest : VoiceAudio, PlaybackPosition, VoiceAgentHost
         }
     }
 
-    @Test fun aRequestThatEndsInAGoodbyeNeitherConfirmsNorShortensItsWarning() {
-        delegatedAt(1000)
-        val result = warnedCall({ start ->
-            liveSays(start + 200, callingMom)
-            delayed.add(start + 1_300 to { phrase.hear("Calling" to 0L, "Mom" to 400L) })
-            delayed.add(start + 1_400 to { words("and then goodbye", (start + 1_400).toInt()) })
-        })
-        assertTrue(result is Done.Changed)
-        assertTrue(dispatchedAt.single() - (requestedAt + 1_050) in 1_500..1_560)
-        assertEquals(0, voiceStops)
-        assertTrue(listening)
-    }
-
     // What Live knows of the phone goes in silence, and never costs the owner a word of what Live says.
 
     private fun facts() = silent().filter { it["delegation_id"] == null }.map { it["content"] as String }
@@ -5443,31 +4813,6 @@ internal class LiveVoiceAgentTest : VoiceAudio, PlaybackPosition, VoiceAgentHost
         assertEquals(part["content"], appended().drop(now).joinToString("") { it["content"] as String })
         assertEquals("", failure)
         assertTrue(listening)
-    }
-
-    @Test fun aRefusedWarningIsSaidWordForWordInOrder() {
-        level = UpdateLevel.NORMAL
-        delegatedAt(1000)
-        val words = "Sending a message to Nora Feld. " + (1..40).joinToString(" ") { "Bring chair number $it." }
-        agent.requestWarning(words)
-        val whole = appended().last()
-        assertEquals(ModelWarning.SAY_EXACTLY + words, whole["content"])
-        val before = appended().size
-        refuse(whole)
-        val parts = appended().drop(before)
-        assertTrue(parts.size >= 2 && parts.all { it["type"] == "session.commentary.append" })
-        assertTrue((parts[0]["content"] as String).startsWith(ModelWarning.SAY_EXACTLY + "Sending a message to Nora Feld. Bring"))
-        assertEquals(words, parts.joinToString("") { (it["content"] as String).substringAfter("nothing else: ") })
-    }
-
-    @Test fun aWarningTooLongForOneMessageIsNoLongerReplacedByAnotherSentence() {
-        delegatedAt(1000)
-        val words = "Sending a message to Nora Feld. " + (1..300).joinToString(" ") { "Bring chair number $it." }
-        val before = appended().size
-        agent.requestWarning(words)
-        val parts = appended().drop(before)
-        assertTrue(parts.size >= 3 && parts.all { LiveVoiceWire.fits(it["content"] as String) })
-        assertEquals(words, parts.joinToString("") { (it["content"] as String).substringAfter("nothing else: ") })
     }
 
     @Test fun anErrorThatIsAboutNoMessageOfOursStillEndsTheCall() {

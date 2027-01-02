@@ -26,7 +26,7 @@ import kotlin.concurrent.thread
 
 /**
  * Lab only, paid: one real GPT Live call with synthetic speech, on either connection. The app's own voice agent,
- * microphone buffer, player, warning check and Stop window; an invented task answers each hand-off and nothing is dispatched.
+ * microphone buffer and player; an invented task answers each hand-off and nothing is dispatched.
  * The host writes the steps (a script that is not in this repository) and reads the rows.
  */
 internal class CallTrial(private val host: Instrumentation, private val report: Bundle, private val nonce: String) {
@@ -127,12 +127,10 @@ internal class CallTrial(private val host: Instrumentation, private val report: 
 
     // ---- The phone's side: an invented task.
     private val window = ReadbackWindow()
-    @Volatile private var dispatched = 0
-    private lateinit var warning: ModelWarning
     private lateinit var agent: LiveVoiceAgent
     @Volatile private var ended = false
 
-    private inner class Owner(private val answer: String, private val works: Long, private val warns: String,
+    private inner class Owner(private val answer: String, private val works: Long,
                               /** Questions about a final step, one behind each hand-off: its words. */ private val asks: List<JSONObject> = emptyList()) : VoiceAgentHost {
         override val readback get() = window
         private var asked = 0
@@ -171,25 +169,9 @@ internal class CallTrial(private val host: Instrumentation, private val report: 
                 return
             }
             thread(isDaemon = true, name = "Lab task") {
-                val outcome = if (warns.isNotEmpty() || "call" in request.lowercase()) announced() else { Thread.sleep(works); VoiceOutcome(VoiceOutcome.DONE + answer) }
-                if (mine == task) { mark("RESULT", "text" to outcome.text); done(outcome) }
+                Thread.sleep(works)
+                if (mine == task) { mark("RESULT", "text" to VoiceOutcome.DONE + answer); done(VoiceOutcome(VoiceOutcome.DONE + answer)) }
             }
-        }
-        /** The app's own warning, its check on what played, and its Stop window. Nothing is called. */
-        private fun announced(): VoiceOutcome {
-            val gate = SpokenFinal(window, SystemClock::elapsedRealtime, Thread::sleep, { true },
-                audible = { words, ticket, valid ->
-                    if (!ticket.modelVoice) false else warning.speak(words, ticket, valid) { mark("WARN"); agent.requestWarning(it) }
-                }, modelVoice = { true }, timing = { mark("GATE", "text" to it) }, localFallback = false)
-            var went = false
-            val result = gate.run(warns.ifEmpty { "Calling Sam Reed." }, { true }, if (warns.isEmpty()) AgentGate.Kind.CALL else AgentGate.Kind.SEND) { _ ->
-                went = true
-                dispatched++
-                mark("DISPATCH")
-                Done.Changed(ScreenView("example.dialer", "Dialer", emptyList()))
-            }
-            mark("GATED", "result" to result.javaClass.simpleName, "went" to went)
-            return if (went) VoiceOutcome(VoiceOutcome.DONE + if (warns.isEmpty()) "The call started." else "The message is sent.") else VoiceOutcome("Stopped.", stoppedLocally = true)
         }
         override fun cancelPhoneTask() { task++; mark("CANCEL") }
         override fun heard(words: String, final: Boolean) { if (final) mark("HEARD", "text" to words) }
@@ -226,9 +208,6 @@ internal class CallTrial(private val host: Instrumentation, private val report: 
         check(input("script").delete() && input("pcm").delete())
         // Of the assistant, for this process only.
         script.optString("language").takeIf { it.isNotEmpty() }?.let { Languages.now = Languages.stored(it) }
-        // The older way, to compare: final steps are announced.
-        if (script.optBoolean("announces")) Languages.now = Language(Languages.now.code, checkNotNull(javaClass.getResourceAsStream("/languages/${Languages.now.code}.json"))
-            .bufferedReader().use { EngineJson.read(it.readText())!! } + ("announcements" to true))
         // One that has no file yet: the lines that differ from the file named above.
         script.optJSONObject("other")?.let { other ->
             val file = checkNotNull(javaClass.getResourceAsStream("/languages/${Languages.now.code}.json")).bufferedReader().use { EngineJson.read(it.readText())!! }
@@ -240,13 +219,6 @@ internal class CallTrial(private val host: Instrumentation, private val report: 
         if ("wifi_off" in script.toString()) LiveCall.testLog = org.webrtc.Loggable { text, _, _ ->
             if (Regex("(?i)cellular|wifi|selected|switch|STUN|error|network").containsMatchIn(text)) mark("NET", "text" to text.trim().take(330)) }
         val player = AndroidVoiceAudio({ mark("AUDIO_FAILED") }, readback = window)
-        window.flush = { player.flushPlayback() }
-        window.listen = { ticket -> AndroidStopListener(ctx, window, ticket) }
-        warning = ModelWarning(window, player, rate, SystemClock::elapsedRealtime, Thread::sleep,
-            { events -> AndroidPhraseListener(ctx, events) { mark("CHECK", "text" to it) } }, timing = { mark("CHECK", "text" to it) })
-        WarningCapability.check(ctx, ReadbackWindow()) {}
-        val ready = SystemClock.elapsedRealtime() + 20_000
-        while (WarningCapability.state == WarningCapability.State.UNKNOWN && SystemClock.elapsedRealtime() < ready) Thread.sleep(50)
         val mic = EarlyMic(Device(player))
         val old = LiveConnection.webRtc
         LiveConnection.webRtc = rtc
@@ -259,9 +231,9 @@ internal class CallTrial(private val host: Instrumentation, private val report: 
                 "asks" in script.toString() && listOf("Live caption", "Live audio hold", "Live audio guard", "Live audio drop", "Live audio release").any(line::startsWith)) mark("TRACE", "text" to line) })
         var picture: AutoCloseable? = null
         try {
-            mark("OPEN", "warnings" to WarningCapability.state.name)
+            mark("OPEN")
             mic.open()
-            host.runOnMainSync { agent.start(Owner(script.getString("answer"), script.optLong("works", 1_500), script.optString("warns"),
+            host.runOnMainSync { agent.start(Owner(script.getString("answer"), script.optLong("works", 1_500),
                 script.optJSONArray("asks")?.let { all -> List(all.length()) { all.getJSONObject(it) } }.orEmpty())) }
             val steps = script.getJSONArray("steps")
             // The ledger holds USD 0.10 for a call, which pays for two minutes.
@@ -315,7 +287,7 @@ internal class CallTrial(private val host: Instrumentation, private val report: 
             val end = SystemClock.elapsedRealtime() + 8_000
             while (rows.none { it.getString("k") == "CLOSED" || it.getString("k") == "LOST" } && SystemClock.elapsedRealtime() < end) Thread.sleep(50)
             picture?.close()
-            mark("END", "filled" to call?.filled, "dispatched" to dispatched)
+            mark("END", "filled" to call?.filled)
             input("rows").writeText(JSONArray(rows.toList()).toString())
             LiveCall.testEncoders = null
         }

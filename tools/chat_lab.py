@@ -1724,18 +1724,17 @@ def early_scenes():
     _, text = in_time("clock and", lambda: (lab("head-talk", "40"), time.sleep(3)))
     check("after SpokenHand has spoken an app opens early all the same", 0 < text.find("OpenApp -> Changed") < text.find("head handed_over") and opened(text) == 1
           and "Head start request opened=true" in text, text)
-    # A warning needs the recognizer for a spoken Stop.
+    # While a request runs, nobody listens along.
     lab("arm")
     time.sleep(1)
     seen("ears open", 5)
     adb("logcat", "-c")
     lab("say", "send Ari that I am running late")
-    ready = seen("recognizer_ready", 40) or seen("recognizer_started", 1)
+    asked_first = seen("spoken_final outcome=asked", 40)
     time.sleep(4)
     text = lines()
-    warned = text[text.find("planner #"):]
     check("the log counts who was heard over SpokenHand", re.search(rf"ears let_go=request times=\d+ spoke_ms=[1-9]\d{{3,}} over_voice={'[4-9]' if over_voice == 1 else '[1-9][0-9]?'} opened_over=[1-{over_voice}] own_words=3$", text, re.M), text)
-    check("the ears are free before a warning", ready and "ears let_go=request" in text and "android_8" not in text and "ears open" not in text[:text.find("recognizer_started")], text)
+    check("the ears are let go before a request and stay so", asked_first and "ears let_go=request" in text and "android_8" not in text and "ears open" not in text[text.find("ears let_go=request"):text.find("outcome=asked")], text)
     lab("word", "stop")
     seen("Stop requested", 10)
     text = says(long, "clock and", watched=False, late=-1, meanwhile=lambda: (time.sleep(.5), lock()))
@@ -2138,8 +2137,6 @@ BOXES = {
 }
 #: Its two models in the list.
 LUNA, GEMINI = "OpenAI Decisions API\nOpenAI", "Gemini Decision 2\nGoogle"
-#: A last box of AI Models, with nothing to choose. Only where final actions are announced.
-ON_PHONE = ("On your phone", 'A tiny AI listens for "Stop" while SpokenHand announces a final action. It works without the internet.')
 SPEEDS = "Prices per million tokens. If a speed is busy, SpokenHand uses the next slower, cheaper one. Ultrafast costs twice as much after February 28, 2027."
 ONE_SPEED = "Prices per million tokens. This model has one speed."
 
@@ -2214,12 +2211,6 @@ def model_scenes():
     check("models: the helper's words", box("Helper", said) == ["Helper", BOXES["Helper"], "Model", "GPT-6.2 Sol", "Speed", SPEEDS, fast], box("Helper", said))
     check("models: the decision model's words", box("Decision model", said) == ["Decision model", BOXES["Decision model"], "Model", "OpenAI Decisions API"], box("Decision model", said))
     check("models: the planner's words", box("Planner", said)[:3] == ["Planner", BOXES["Planner"], "Model"] and "Effort" in box("Planner", said), box("Planner", said))
-    check("models: nothing listens for Stop on the phone", not any(w in said for w in ON_PHONE), said)
-    lab("language", "en announced")
-    opened()
-    check("models: where final actions are announced the listener for Stop is named", words_on()[-2:] == [*ON_PHONE], words_on()[-4:])
-    lab("language", "en")
-    opened()
     sol = "gpt-6.2-sol"
     now = models()
     check("models: the helper starts at Fast", now["helper"] == f"{sol}/fast", now)
@@ -3773,7 +3764,7 @@ def language_scenes():
     def stands(code):
         now = words_on()
         tap = [w for w in now if "asks first, and only your yes does it" in w]
-        return all(w in now for w in (texts[code]["name"], "Stop it with", line(code, "stop"), "End a call with", line(code, "goodbye"))) and bool(tap) != texts[code]["announcements"], now
+        return all(w in now for w in (texts[code]["name"], "Stop it with", line(code, "stop"), "End a call with", line(code, "goodbye"))) and bool(tap), now
 
     def where(word):
         return next((w["y"] for w in read_out("list-sheet") if w["text"].lstrip("\ufffc ") == word), None)
@@ -3786,14 +3777,13 @@ def language_scenes():
                 break
             does(f"input swipe {wide // 2} {high * 2 // 3} {wide // 2} {high // 2} 700", 3)
 
-    def last(code):
-        return line(code, "goodbye") if texts[code]["announcements"] else "Messages, calls and purchases: SpokenHand asks first, and only your yes does it."
+    last = "Messages, calls and purchases: SpokenHand asks first, and only your yes does it."
 
     def looks_of(code):
         for name, command in (("folded", "cmd uimode night no; settings put system font_scale 1.0; cmd device_state state 0"), ("dark", "cmd uimode night yes"), ("unfolded-dark", "cmd device_state state 2"),
                               ("unfolded", "cmd uimode night no"), ("large-letters", "cmd device_state state 0; settings put system font_scale 1.8")):
             turned(command)
-            seen(last(code))
+            seen(last)
             check(f"language {code}: {name}", *stands(code))
             picture(f"language-{code}-{name}")
         turned("settings put system font_scale 1.0")
@@ -3806,7 +3796,7 @@ def language_scenes():
     check("language: it has no row of its own in Setup", "Language" not in words and "Calls" in words, words)
     picture("language-setup")
     press("Calls")
-    seen(last("en"))
+    seen(last)
     check("language: English says what its words are and keeps nothing back", *stands("en"))
     picture("language-en")
     before = "en"
@@ -3822,8 +3812,7 @@ def language_scenes():
         looks_of(code)
         back()
         press("Instructions")
-        extra = {"Another language": True, "Asking first": not texts[code]["announcements"]}
-        check(f"language {code}: Instructions has the rules in use", all((name in words_on()) == there for name, there in extra.items()), words_on())
+        check(f"language {code}: Instructions has the rules in use", {"Another language", "Asking first"} <= set(words_on()), words_on())
         press("Another language")
         check(f"language {code}: with its name in them", any(f"The owner speaks {texts[code]['english']}." in w for w in words_on()), words_on())
         picture(f"language-{code}-instructions")
@@ -3919,7 +3908,7 @@ def goodbye_scenes(only=None):
             print(f"       {name} #{turn + 1}: call,session,busy,microphones={now} sent={sent()} planner={text.count('planner #')} said={said} {'WRONG ' + str(wrong) if wrong else ''}", flush=True)
             if not closed:
                 hang_up()
-            # A warning that the lab was too slow for says nothing about the goodbye.
+            # A scene that the lab was too slow for says nothing about the goodbye.
             if not wrong:
                 break
         check(name, not wrong, wrong)
@@ -3928,16 +3917,6 @@ def goodbye_scenes(only=None):
     bye, whole = "ay exactly 'Bye for now.'", lambda text: "planner #4" in text and "Home -> Changed" in text and text.rfind("OpenApp -> Changed") > text.find("Home -> Changed")
     service()
     lab("keys")
-    # Nothing that belongs to an announcement is spoken, loaded or listens where the owner is asked first.
-    LISTENS = ("announcement_start", "small_ear", "recognizer_", "warning_capability", "warning_route")
-    if not only or re.search(only, "the small model for Stop"):
-        for way, there in (("en", False), ("en announced", True)):
-            lab("language", way)
-            begins()
-            # In a call that asks nothing comes, which is only true after a while.
-            check(f"the small model for Stop is {'loaded' if there else 'not loaded'} in a call, {way}", bool(wait(lambda: "small_ear_loaded" in lines(), 5)) == there, lines()[-400:])
-            hang_up()
-        lab("language", "en")
     clock = lambda text: opened(text) == 1
     # Nothing runs any more when these come, so the voice's own goodbye is heard, and nobody has to ask for one.
     answered = lambda text: clock(text) and "Live audio close reason=sign_off" in text
@@ -3949,22 +3928,6 @@ def goodbye_scenes(only=None):
     scene("hang up in a long task", errand("works", "Hang up."), True, whole, [bye], ["three stops"])
     scene("a goodbye while something is looked up", lambda: (shell(send("say", "look up the capital of France")), upon("search begins", 2, send("bye", "Goodbye."))), True,
           lambda text: "search ends" in text and "planner #1" in text, [bye], ["Paris"])
-    message = lambda line, pause, what, words: lambda: (shell(send("say", "send Ari that I am running late")), upon("spoken_final " + line, pause, send(what, words)))
-    # The old way, as long as it can be switched on by the one line of a language's file: final actions are announced, and only a stop keeps them back.
-    lab("language", "en announced")
-    # The stand-in's voice is a tone, in which no recognizer finds the words of the warning, so the phone says it once more itself. Behind it are 1.5 s: the
-    # words begin after its echo and end in time. "bye": Live answers with its own goodbye. "word": it says nothing.
-    for line, pause, where in (("warning_voice", .3, "over the voice's own warning"), ("announcement_audio", .6, "over the phone's warning"), ("announcement_end", .7, "in the pause behind it")):
-        scene(f"hang up {where}", message(line, pause, "bye", "Hang up.|500"), True, lambda _: sent() == 1, [bye], ["is sent"])
-        scene(f"goodbye {where}, and Live is silent", message(line, pause, "word", "Goodbye.|500"), True, lambda _: sent() == 1, [bye], ["is sent"])
-        scene(f"stop and goodbye {where}", message(line, pause, "bye", "Stop. Goodbye.|500"), True, lambda _: sent() == 0)
-        scene(f"stop alone {where}", message(line, pause, "word", "Stop.|500"), False, lambda _: sent() == 0)
-    # Only a stop stops. Other words over the announcement leave the message alone, whether the voice hands them over or not.
-    for words in ("Okay.", "Thanks.", "My keys."):
-        for pause in (1.8, 2.3):
-            scene(f"harmless words over the phone's warning, {words} after {pause} s", message("announcement_audio", pause, "word", words + "|500"), False, lambda _: sent() == 1)
-        scene(f"harmless words over the phone's warning, {words} handed over", message("announcement_audio", 1.8, "say", words), False, lambda _: sent() == 1)
-    lab("language", "en")
     scene("a goodbye while a result is read", lambda: (shell(send("say", "what is the capital of France")), upon("commentary.append Done: Paris", 1.2, send("bye", "Goodbye."))), True, lambda text: "planner #1" in text)
     scene("a goodbye while it talks", lambda: shell(send("word", "tell me about the lamps") + "; sleep 2; " + send("talk") + "; sleep 2; " + send("bye", "Goodbye.")), True, lambda text: "Track flush" in text and "planner #" not in text)
     scene("a goodbye before a failure", errand("fails", "Goodbye."), False, whole, ["did not answer"])
@@ -3979,9 +3942,6 @@ def goodbye_scenes(only=None):
         return run
     scene("the floating icon in a long task", switch("planner #2", "errand that works"), True, lambda text: "planner #4" not in text)
     scene("the floating icon over a question about a message", switch("spoken_final outcome=asked", "send Ari that I am running late"), True, lambda _: sent() == 0)
-    lab("language", "en announced")
-    scene("the floating icon over a warning", switch("spoken_final announcement_audio", "send Ari that I am running late"), True, lambda _: sent() == 0)
-    lab("language", "en")
 
     # The same call in every language there is a file for, with the first of its own words.
     for path in sorted((ROOT / "phone/src/main/resources/languages").glob("*.json")):
@@ -3994,62 +3954,61 @@ def goodbye_scenes(only=None):
         for word in dict.fromkeys((halt, "Stop")):
             scene(f"language {code}: {word} ends the work and not the call", lambda: (shell(send("say", "errand that works")), upon("planner #2", .3, send("word", f"{word}.|500"))), False, lambda text: "planner #4" not in text)
         scene(f"language {code}: the voice's goodbye behind a stop ends nothing", lambda: shell(send("bye", f"{halt}.")), False, lambda text: "goodbye refused by=reply reason=stop" in text)
-        if not own["announcements"]:
-            # SpokenHand asks, and the stand-in's voice says the question with the name in it. Then the owner answers.
-            question = ["Shall I send this to Ari Lane: “Running late”?"]
-            silent = lambda text: "Type -> Changed" in text and "outcome=asked" in text and not any(w in text for w in LISTENS)
-            def answers(*then):
-                return lambda: (shell(send("say", "send Ari that I am running late")), upon("spoken_final outcome=asked", 3.5, *then))
-            def message(name, run, ends, times, done=lambda text: True, told=question, untold=()):
-                scene(f"language {code}: {name}", run, ends, lambda text: sent() == times and silent(text) and done(text), told, untold)
-            heard = lambda text: "final_answer=YES" in text
-            # Once it is done they hear only that, and the planner's ending has nothing to add.
-            sent_once, twice = ["What they said yes to is done"], ["is sent"]
-            at_once = lambda text: 0 < text.find("Live step confirmed") < text.rfind("planner #")
-            unheard = lambda text: not heard(text) and text.count("commentary.append Nothing is done yet") >= 2
-            message("a message is asked about, and silence sends nothing", answers(), False, 0)
-            message("a yes sends it", answers(send("say", "yes")), False, 1, lambda text: "final_answer=YES" in text and at_once(text), question + sent_once, twice)
-            message("a yes that only the planner is sure of sends it", answers(send("say", "fine")), False, 1, lambda text: "final_answer=unsure" in text and at_once(text), question + sent_once, twice)
-            message("a yes before the name was said sends nothing and is asked about again", lambda: (shell(send("say", "send Ari that I am running late")), upon("spoken_final outcome=asked", .3, send("say", "yes"))), False, 0,
-                    unheard)
-            message("a yes from before the question, handed over behind it, sends nothing", lambda: (shell(send("say", "send Ari that I am running late")),
-                    upon("planner #4", 0, send("word", "yes|300"), "sleep 3.5", send("hand"))), False, 0, unheard)
-            # Counted from when the question is heard: one that is swallowed is asked again, and a yes behind that is for the message.
-            message("the voice asks something else in between, and the yes is for that", lambda: (shell(send("say", "send Ari that I am running late")), upon("Live reply start reason=outcome", 3.5,
-                    send("voice", "Do you want to hear it again?"), "sleep 3.5", send("say", "yes"))), False, 0, unheard)
-            message("a yes once the name was said, while the sentence goes on", lambda: (shell(send("say", "send Ari that I am running late")), upon("planner #4", 0, send("slow", "6")),
-                    upon("spoken_final outcome=asked", 4.8, send("say", "yes"))), False, 1, lambda text: heard(text) and "Live audio drain" not in text[text.rfind("Live reply start reason=outcome", 0, text.find("final_answer")):text.find("final_answer")])
-            reader = f"{APP}/dev.airhand.phone.NoticeReader"
-            replies = lambda: shell(f"run-as {lab_app} cat files/notice-replies.txt")
-            def club():
-                shell(f"pm grant {lab_app} android.permission.POST_NOTIFICATIONS; cmd notification allow_listener {reader}; " + send("notices", "on") +
-                      f"; am broadcast -a dev.airhand.lab.POST_NOTICES -n {lab_app}/.NoticePoster --ez club true >/dev/null; sleep 3; " + send("say", "reply that I will"))
-                upon("spoken_final outcome=asked", 3.5, send("say", "yes"))
-            scene(f"language {code}: a reply to a group asks with the group's name, and a yes sends it", club, False, lambda text: heard(text) and replies().strip().endswith("I will") and "announcement_start" not in text,
-                  ["Shall I send this to the group Chess club: “I will”?"])
-            shell(send("notices", "off") + f"; cmd notification disallow_listener {reader}")
-            # No button to find again: the page has to be the one they were asked on.
-            archived = lambda: adb("logcat", "-d", "-v", "raw", "-s", "LabSwipe").count("archived Jo Diaz")
-            def mail(way, *then):
-                def run():
-                    shell(f"am start -W -S -n {lab_app}/.SwipeActivity --es scene mail")
-                    wait(lambda: "SwipeActivity" in focus() and "Splash Screen" not in shell("dumpsys window windows"))
-                    shell(send("say", way + " the mail from Jo Diaz"))
-                    upon("spoken_final outcome=asked", 3.5, *then)
-                return run
-            away = ["Archiving the mail from Jo Diaz. Shall I do it?"]
-            for way in ("archive", "sweep"):
-                scene(f"language {code}: a final swipe ({way}) is asked about, and a yes makes it", mail(way, send("say", "yes")), False, lambda text: heard(text) and archived() == 1 and not any(w in text for w in LISTENS), away + sent_once)
-            scene(f"language {code}: a final swipe on another page than they were asked on is not made", mail("archive", f"am start -W -S -n {lab_app}/.SwipeActivity --es scene photos", "sleep 2", send("say", "yes")), False, lambda text: archived() == 0, away)
-            message("a no sends nothing", answers(send("say", "no")), False, 0, lambda text: "final_answer=NO" in text, question + ["haven’t done it"], sent_once)
-            message("a change is asked about again, and then a yes", lambda: (answers(send("say", "yes but fifteen minutes"))(), upon("Fifteen minutes late", 3.5, send("say", "yes"))), False, 1,
-                    at_once, question + ["Shall I send this to Ari Lane: “Fifteen minutes late”?", *sent_once], twice)
-            message("a question back sends nothing", answers(send("say", "what will you ask me")), False, 0)
-            for word in dict.fromkeys((halt, "Stop")):
-                message(f"{word} ends the question, and a yes behind it finds nothing", answers(send("word", f"{word}.|500"), "sleep 3", send("word", "yes|300")), False, 0)
-            message("a goodbye is no yes", answers(send("say", f"{leave}.")), False, 0, lambda text: "answer about " not in text)
-            message("another page is not what the yes was for", answers("input keyevent HOME", "sleep 1", send("say", "yes")), False, 0)
-            message("the screen off makes it void", answers("input keyevent SLEEP", "sleep 2", "input keyevent WAKEUP", "wm dismiss-keyguard", "sleep 2", send("say", "yes")), False, 0, lambda text: "answer about " not in text)
+        # SpokenHand asks, and the stand-in's voice says the question with the name in it. Then the owner answers.
+        question = ["Shall I send this to Ari Lane: “Running late”?"]
+        silent = lambda text: "Type -> Changed" in text and "outcome=asked" in text
+        def answers(*then):
+            return lambda: (shell(send("say", "send Ari that I am running late")), upon("spoken_final outcome=asked", 3.5, *then))
+        def message(name, run, ends, times, done=lambda text: True, told=question, untold=()):
+            scene(f"language {code}: {name}", run, ends, lambda text: sent() == times and silent(text) and done(text), told, untold)
+        heard = lambda text: "final_answer=YES" in text
+        # Once it is done they hear only that, and the planner's ending has nothing to add.
+        sent_once, twice = ["What they said yes to is done"], ["is sent"]
+        at_once = lambda text: 0 < text.find("Live step confirmed") < text.rfind("planner #")
+        unheard = lambda text: not heard(text) and text.count("commentary.append Nothing is done yet") >= 2
+        message("a message is asked about, and silence sends nothing", answers(), False, 0)
+        message("a yes sends it", answers(send("say", "yes")), False, 1, lambda text: "final_answer=YES" in text and at_once(text), question + sent_once, twice)
+        message("a yes that only the planner is sure of sends it", answers(send("say", "fine")), False, 1, lambda text: "final_answer=unsure" in text and at_once(text), question + sent_once, twice)
+        message("a yes before the name was said sends nothing and is asked about again", lambda: (shell(send("say", "send Ari that I am running late")), upon("spoken_final outcome=asked", .3, send("say", "yes"))), False, 0,
+                unheard)
+        message("a yes from before the question, handed over behind it, sends nothing", lambda: (shell(send("say", "send Ari that I am running late")),
+                upon("planner #4", 0, send("word", "yes|300"), "sleep 3.5", send("hand"))), False, 0, unheard)
+        # Counted from when the question is heard: one that is swallowed is asked again, and a yes behind that is for the message.
+        message("the voice asks something else in between, and the yes is for that", lambda: (shell(send("say", "send Ari that I am running late")), upon("Live reply start reason=outcome", 3.5,
+                send("voice", "Do you want to hear it again?"), "sleep 3.5", send("say", "yes"))), False, 0, unheard)
+        message("a yes once the name was said, while the sentence goes on", lambda: (shell(send("say", "send Ari that I am running late")), upon("planner #4", 0, send("slow", "6")),
+                upon("spoken_final outcome=asked", 4.8, send("say", "yes"))), False, 1, lambda text: heard(text) and "Live audio drain" not in text[text.rfind("Live reply start reason=outcome", 0, text.find("final_answer")):text.find("final_answer")])
+        reader = f"{APP}/dev.airhand.phone.NoticeReader"
+        replies = lambda: shell(f"run-as {lab_app} cat files/notice-replies.txt")
+        def club():
+            shell(f"pm grant {lab_app} android.permission.POST_NOTIFICATIONS; cmd notification allow_listener {reader}; " + send("notices", "on") +
+                  f"; am broadcast -a dev.airhand.lab.POST_NOTICES -n {lab_app}/.NoticePoster --ez club true >/dev/null; sleep 3; " + send("say", "reply that I will"))
+            upon("spoken_final outcome=asked", 3.5, send("say", "yes"))
+        scene(f"language {code}: a reply to a group asks with the group's name, and a yes sends it", club, False, lambda text: heard(text) and replies().strip().endswith("I will"),
+              ["Shall I send this to the group Chess club: “I will”?"])
+        shell(send("notices", "off") + f"; cmd notification disallow_listener {reader}")
+        # No button to find again: the page has to be the one they were asked on.
+        archived = lambda: adb("logcat", "-d", "-v", "raw", "-s", "LabSwipe").count("archived Jo Diaz")
+        def mail(way, *then):
+            def run():
+                shell(f"am start -W -S -n {lab_app}/.SwipeActivity --es scene mail")
+                wait(lambda: "SwipeActivity" in focus() and "Splash Screen" not in shell("dumpsys window windows"))
+                shell(send("say", way + " the mail from Jo Diaz"))
+                upon("spoken_final outcome=asked", 3.5, *then)
+            return run
+        away = ["Archiving the mail from Jo Diaz. Shall I do it?"]
+        for way in ("archive", "sweep"):
+            scene(f"language {code}: a final swipe ({way}) is asked about, and a yes makes it", mail(way, send("say", "yes")), False, lambda text: heard(text) and archived() == 1, away + sent_once)
+        scene(f"language {code}: a final swipe on another page than they were asked on is not made", mail("archive", f"am start -W -S -n {lab_app}/.SwipeActivity --es scene photos", "sleep 2", send("say", "yes")), False, lambda text: archived() == 0, away)
+        message("a no sends nothing", answers(send("say", "no")), False, 0, lambda text: "final_answer=NO" in text, question + ["haven’t done it"], sent_once)
+        message("a change is asked about again, and then a yes", lambda: (answers(send("say", "yes but fifteen minutes"))(), upon("Fifteen minutes late", 3.5, send("say", "yes"))), False, 1,
+                at_once, question + ["Shall I send this to Ari Lane: “Fifteen minutes late”?", *sent_once], twice)
+        message("a question back sends nothing", answers(send("say", "what will you ask me")), False, 0)
+        for word in dict.fromkeys((halt, "Stop")):
+            message(f"{word} ends the question, and a yes behind it finds nothing", answers(send("word", f"{word}.|500"), "sleep 3", send("word", "yes|300")), False, 0)
+        message("a goodbye is no yes", answers(send("say", f"{leave}.")), False, 0, lambda text: "answer about " not in text)
+        message("another page is not what the yes was for", answers("input keyevent HOME", "sleep 1", send("say", "yes")), False, 0)
+        message("the screen off makes it void", answers("input keyevent SLEEP", "sleep 2", "input keyevent WAKEUP", "wm dismiss-keyguard", "sleep 2", send("say", "yes")), False, 0, lambda text: "answer about " not in text)
         lab("language", "en")
 
 

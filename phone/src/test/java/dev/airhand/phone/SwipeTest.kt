@@ -5,7 +5,6 @@ import org.junit.Test
 
 /** A swipe from one spot of the screen to another. All names invented. */
 class SwipeTest {
-    @get:org.junit.Rule val announced: org.junit.rules.TestRule = Announcing()
     private val list = ScreenItem(1, "list", scrollable = true, axis = "vertical", area = listOf(0, 100, 1000, 900))
     private fun row(ref: Int, text: String, top: Int) = ScreenItem(ref, "row", text, tappable = true, area = listOf(0, top, 1000, top + 100), within = 1)
     private val mail = ScreenView("mail", "Mail", listOf(list, row(2, "Ari Lane, lab news", 200), row(3, "Jo Diaz, lab news", 300), row(4, "Sam Park, lab news", 400)), window = "mail#1")
@@ -55,21 +54,21 @@ class SwipeTest {
     /** What the hands were asked for, and what was said before. */
     private inner class Run(val page: ScreenView, stop: Boolean = false) : Hands {
         val log = mutableListOf<String>()
-        override val spokenFinal = inertSpeech { words, ticket -> log += "warning: $words"; if (stop) ticket.interrupted = true }
+        override val spokenFinal = inertSpeech { if (stop) it.interrupted = true }
         override fun apps() = emptyList<String>()
         override fun observe() = page
         override fun perform(act: Act, view: ScreenView): Done { log += "swipe"; assertTrue(act is Act.Swipe); return Done.Changed(page) }
         fun execute(act: Act.Swipe, effect: Effect = Effect.NONE, kind: AgentGate.Kind = AgentGate.Kind.OTHER) = AgentExecutor(this, AccessWindow.agent({ 0L }) { true })
-            .forRun("test", null).execute("Archive the mail", page, apps(), Decision(act, "Archiving the mail", effect, kind = kind), listOf("Archive the mail"))
+            .inACall().withAYes(page, Decision(act, "Archiving the mail", effect, kind = kind), listOf("Archive the mail"), between = { log += "question: " + it.question })
     }
 
-    @Test fun aFinalSwipeIsAnnouncedAndStopHoldsIt() {
+    @Test fun aFinalSwipeIsAskedAboutAndAStopBehindTheYesHoldsIt() {
         assertEquals(listOf("swipe"), Run(note).also { assertTrue(it.execute(edge) is Done.Changed) }.log)
-        assertEquals(listOf("warning: Archiving the mail.", "swipe"), Run(mail).also { assertTrue(it.execute(across, Effect.COMMIT) is Done.Changed) }.log)
+        assertEquals(listOf("question: Archiving the mail. Shall I do it?", "swipe"), Run(mail).also { assertTrue(it.execute(across, Effect.COMMIT) is Done.Changed) }.log)
         val stopped = Run(mail, stop = true)
         val result = stopped.execute(across, Effect.COMMIT)
         assertTrue("$result", result is Done.Refused && result.untouched)
-        assertEquals(listOf("warning: Archiving the mail."), stopped.log)
+        assertEquals(listOf("question: Archiving the mail. Shall I do it?"), stopped.log)
     }
 
     /** A Stop that comes too late is answered with what the planner said the swipe does. */
@@ -79,7 +78,7 @@ class SwipeTest {
         assertEquals("Too late to stop: the message was already sent.", run.spokenFinal.window.late)
     }
 
-    @Test fun aProtectedPageIsNeverSwipedAndNothingIsAnnouncedThere() {
+    @Test fun aProtectedPageIsNeverSwipedAndNothingIsAskedThere() {
         val field = ScreenItem(2, "field", hint = "PIN", editable = true, secret = true, area = listOf(100, 400, 900, 480))
         for (page in listOf(note.copy(secret = true), note.copy(items = note.items + field), note.copy(unreadable = true),
             note.copy(imageBlock = PictureBlock.PRIVATE), note.copy(imageBlock = PictureBlock.REFUSED))) for (effect in listOf(Effect.NONE, Effect.COMMIT)) {
@@ -88,7 +87,7 @@ class SwipeTest {
             assertTrue("$result", result is Done.Refused && result.untouched && result.reason == Swiping.PRIVATE)
             assertTrue(run.log.isEmpty())
         }
-        // A small window over the page: harmless for an ordinary swipe, which may be meant for it. A final one is not even announced.
+        // A small window over the page: harmless for an ordinary swipe, which may be meant for it. A final one is not even asked about.
         val covered = note.copy(foreign = true, onlyPanels = true, panels = listOf(listOf(960, 150, 1000, 260)))
         assertEquals(listOf("swipe"), Run(covered).also { it.execute(edge) }.log)
         val run = Run(covered)
@@ -135,7 +134,7 @@ class SwipeTest {
             override fun next(goal: String, view: ScreenView, history: List<Turn>, apps: List<String>, permit: AccessWindow, run: String) =
                 Decision(across, "Archiving the mail", Effect.COMMIT)
         }
-        val result = AgentLoop(driver, driver, AccessWindow.agent({ 0L }) { true }).start("Archive the mail from Jo Diaz", "test")
+        val result = AgentLoop(driver, driver, AccessWindow.agent({ 0L }) { true }, LiveApproval().apply { voiceExchange = ReviewExchange() }, readAnswer = YES_TO_ALL).withYeses("Archive the mail from Jo Diaz")
         assertEquals(1 to AgentState.UNVERIFIED, made to result.state)
     }
 

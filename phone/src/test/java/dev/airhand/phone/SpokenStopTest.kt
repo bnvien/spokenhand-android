@@ -52,10 +52,7 @@ class SpokenStopTest {
         window.recognized(ticket, "test")
         assertTrue(window.hearsStop("No, stop"))
         assertFalse(window.hearsStop("No, stop, send it to Ben instead"))
-        val feedback = checkNotNull(window.feedback(ticket))
-        assertTrue(window.hearsStop("Oh no, cancel"))
-        assertFalse(window.hearsStop("Cancel that and send it to Ben"))
-        window.end(feedback)
+        window.end(ticket)
         assertFalse(window.hearsStop("No, stop"))
     }
 

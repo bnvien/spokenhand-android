@@ -5,7 +5,6 @@ import org.junit.Test
 
 /** "Pause the music" and "Play ..." when the player is not in front. */
 class PauseAnywhereTest {
-    @get:org.junit.Rule val announced: org.junit.rules.TestRule = Announcing()
     private val home = ScreenView("fixture.launcher", "Home", listOf(ScreenItem(1, "button", "Clock", tappable = true, area = listOf(100, 300, 300, 400))),
         window = "home#1", frame = FrameStamp(1, intArrayOf(1))).pictured()
     private val player = home.copy(items = listOf(ScreenItem(1, "button", "Pause", tappable = true, id = "player_pause", area = listOf(400, 300, 600, 500))))

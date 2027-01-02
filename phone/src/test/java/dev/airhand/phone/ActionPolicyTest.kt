@@ -4,16 +4,12 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ActionPolicyTest {
-    @get:org.junit.Rule val announced: org.junit.rules.TestRule = Announcing()
     private val page = ScreenView("lab", "Notes", listOf(ScreenItem(1, "button", "Save", tappable = true)))
     private val permit get() = AccessWindow.agent({ 0L }) { true }
 
     private class Device(val page: ScreenView, speaks: Boolean = true, stop: Boolean = false) : Hands {
         val events = mutableListOf<String>()
-        override val spokenFinal = if (!speaks) null else inertSpeech { _, ticket ->
-            events += "warning"
-            if (stop) ticket.interrupted = true
-        }
+        override val spokenFinal = if (!speaks) null else inertSpeech { if (stop) it.interrupted = true }
         override fun apps() = listOf("Notes")
         override fun observe() = page
         override fun perform(act: Act, view: ScreenView): Done {
@@ -22,11 +18,11 @@ class ActionPolicyTest {
         }
     }
 
-    @Test fun onlyCommitIsAnnouncedBeforeTheTap() {
+    @Test fun onlyCommitIsAskedAboutBeforeTheTap() {
         for ((effect, expected) in mapOf(
             Effect.NONE to listOf("tap"),
             Effect.CHANGE to listOf("tap"),
-            Effect.COMMIT to listOf("warning", "tap")
+            Effect.COMMIT to listOf("question", "tap")
         )) {
             val device = Device(page)
             val brain = object : Brain {
@@ -36,14 +32,14 @@ class ActionPolicyTest {
                     if (history.isEmpty()) Decision(Act.Tap(1), "Save", effect)
                     else Decision(Act.Finish("Saved", "Notes"), "Done")
             }
-            val loop = AgentLoop(brain, device, permit)
-            assertEquals(AgentState.FINISH, loop.start("Save the note", "test").state)
+            val loop = AgentLoop(brain, device, permit, LiveApproval().apply { voiceExchange = ReviewExchange() }, readAnswer = YES_TO_ALL)
+            assertEquals(AgentState.FINISH, loop.withYeses("Save the note") { device.events += "question" }.state)
             assertEquals(effect.name, expected, device.events)
         }
     }
 
     @Test fun aFinishCannotReportSuccessForARefusedCommit() {
-        // Without a voice to say the warning, nothing happens.
+        // Without a voice to ask with, nothing happens.
         val device = Device(page, speaks = false)
         val brain = object : Brain {
             override val info = EngineInfo(Part.BRAIN, "fake", "Test", Runs.PHONE)
@@ -58,13 +54,10 @@ class ActionPolicyTest {
         assertTrue(device.events.isEmpty())
     }
 
-    @Test fun stopDuringCommitPreventsDispatch() {
+    @Test fun aStopBehindTheYesPreventsDispatch() {
         val device = Device(page, stop = true)
-        val executor = AgentExecutor(device, permit)
-            .forRun("test", null)
-        val result = executor.execute("Save", page, device.apps(), Decision(Act.Tap(1), "Save", Effect.COMMIT), listOf("Save"))
+        val result = AgentExecutor(device, permit).inACall().withAYes(page, Decision(Act.Tap(1), "Save", Effect.COMMIT), listOf("Save"), between = { device.events += "question" })
         assertTrue(result is Done.Refused && result.untouched)
-        assertEquals(listOf("warning"), device.events)
-        assertFalse("tap" in device.events)
+        assertEquals(listOf("question"), device.events)
     }
 }

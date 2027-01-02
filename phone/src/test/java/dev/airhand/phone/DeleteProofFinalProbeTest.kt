@@ -8,7 +8,6 @@ import org.junit.Test
  * opened directly is never reported as Deleted, so the Keep, Gmail and heading cases expect unconfirmed (null).
  */
 class DeleteProofFinalProbeTest {
-    @get:org.junit.Rule val announced: org.junit.rules.TestRule = Announcing()
     private fun text(ref: Int, value: String, id: String = "") = ScreenItem(ref, "text", value, id = id)
     private fun button(ref: Int, value: String) = ScreenItem(ref, "button", value, tappable = true)
     private fun title(value: String) = ScreenItem(2, "heading", value)
@@ -37,8 +36,8 @@ class DeleteProofFinalProbeTest {
         }
         val session = SessionActions()
         prior?.let(session::observeNotices)
-        val ex = AgentExecutor(device, AccessWindow.agent({ 0L }) { true }, actions = session).forRun("trial", null)
-        ex.execute(words, before, emptyList(), Decision(Act.Tap(6), "Delete", Effect.COMMIT), listOf(words))
+        val ex = AgentExecutor(device, AccessWindow.agent({ 0L }) { true }, actions = session).inACall("trial")
+        ex.withAYes(before, Decision(Act.Tap(6), "Delete", Effect.COMMIT), listOf(words))
         assertEquals("Probe must reach dispatch", 1, clicks)
         assertEquals("Receipt in the session", expected, session.confirmed("trial")?.receipt)
         assertEquals("Executor verification", expected, ex.verified)

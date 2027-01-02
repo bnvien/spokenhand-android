@@ -139,8 +139,7 @@ class LogPrivacyTest {
         "PhoneApp" to listOf("it.javaClass.simpleName"),
         "PlannerSocket" to listOf("dialed|secured|at()"),
         // spoken_final: fixed event names with closed refusal, stop and failure codes plus numeric timings only.
-        "SpokenFinal" to listOf("event", "characters", "at - start", "duration ?: -1", "source", "cause",
-            "extra|extra == MAX_EXTRA_MS", "grace", "cause|it", "it|code"),
+        "SpokenFinal" to listOf("event", "characters", "at - start", "duration ?: -1", "source", "ticket.stopLate ?: -1", "outcome", "outcome|reason"),
         // The model-voice warning: closed refusal codes, counts, stream times and yes/no only.
         // PhraseSession.state() builds its fields from counts and sample offsets, never the heard words.
         "ModelWarning" to listOf("words.length", "session.voiceStartedAt - asked",
@@ -198,8 +197,7 @@ class LogPrivacyTest {
 
     // A nonliteral argument must match one of these exact reviewed calls, once in its own file.
     private val passthrough = mapOf(
-        "SpokenFinal" to listOf("frames.sumOf { it.size } * 1000L / ticket.backlogRate", "(now() - it)",
-            "if (cause == \"\") ticket.stopLate?.let { \"\" }.orEmpty() else \"\"", "(reason?.let { code -> \"\" } ?: \"\")"),
+        "SpokenFinal" to listOf("frames.sumOf { it.size } * 1000L / ticket.backlogRate"),
         "PhoneApp" to listOf("it"), // WebPictures' log callback, reviewed through its helper below
         "WebPictures" to listOf("reasons.entries.sortedBy { it.key }.joinToString(\"\") { \"\" }.ifEmpty { \"\" }"),
         "SessionRecorder" to listOf("it"),

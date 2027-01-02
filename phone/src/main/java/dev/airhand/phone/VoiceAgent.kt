@@ -59,7 +59,6 @@ internal interface VoiceAgentHost {
     fun phoneTask(request: String, progress: (String) -> Unit, done: (outcome: VoiceOutcome) -> Unit)
     fun ownerTask(request: String, input: String, progress: (String) -> Unit, done: (VoiceOutcome) -> Unit) =
         phoneTask(request, progress, done)
-    fun continueSpoken(start: Long, end: Long, done: (VoiceOutcome) -> Unit) = Unit
     fun overlapping(words: String, final: Boolean) = heard(words, final)
     /** Accept new words into the running task and give its result to the latest delegation. */
     fun revisePhoneTask(words: String, done: (VoiceOutcome) -> Unit): Boolean = false
@@ -70,7 +69,7 @@ internal interface VoiceAgentHost {
     fun cancelPhoneTask()
     /** The owner said stop or ended the call by voice, whether or not a task runs. What was begun while they spoke is over ([HeadStart.stop]). */
     fun ownerStopped() = Unit
-    /** A voice brake still cancels all work. Only the interrupted announcement can report the outcome. */
+    /** A voice brake cancels all work. */
     fun stopByVoice() = cancelPhoneTask()
     /** The owner's words, for the bubble under the icon and the session record. */
     fun heard(words: String, final: Boolean)

@@ -5,7 +5,6 @@ import org.junit.Test
 
 /** Lab screens from Desk.list and Desk.show. No access to the app's event log. */
 class PostDeleteTest {
-    @get:org.junit.Rule val announced: org.junit.rules.TestRule = Announcing()
     private fun button(ref: Int, text: String) = ScreenItem(ref, "button", text, tappable = true)
     private fun heading(text: String) = ScreenItem(2, "heading", text)
     private fun line(ref: Int, text: String) = ScreenItem(ref, "text", text)
@@ -43,7 +42,7 @@ class PostDeleteTest {
     }
     private fun executor(device: Device) =
         AgentExecutor(device, AccessWindow.agent({ 0 }) { true })
-            .forRun("run", null)
+            .inACall()
 
     private val note = ScreenView("notes", "Notes", listOf(heading("Packing"),
         line(3, "Hat and water"), button(6, "Delete")))
@@ -57,7 +56,7 @@ class PostDeleteTest {
         val phone = Device(summarized(note), summarized(empty))
         val ex = executor(phone)
         val tap = step.copy(act = Act.Tap(phone.screen.items.single { it.text == "Delete" }.ref))
-        ex.execute(named, phone.screen, phone.apps(), tap, listOf(named))
+        ex.withAYes(phone.screen, tap, listOf(named))
         assertEquals(1, phone.taps)
         assertNull(ex.verified) // Opened directly outside the Lab.
     }
@@ -97,8 +96,8 @@ class PostDeleteTest {
                     else -> Decision(Act.Finish(receipt, receipt), "Checking")
                 }
             }
-            val loop = AgentLoop(brain, phone, AccessWindow.agent({ 0L }) { true })
-            assertEquals(AgentState.FINISH, loop.start(request, "run").state)
+            val loop = AgentLoop(brain, phone, AccessWindow.agent({ 0L }) { true }, LiveApproval().apply { voiceExchange = ReviewExchange() }, readAnswer = YES_TO_ALL)
+            assertEquals(AgentState.FINISH, loop.withYeses(request).state)
             assertEquals(listOf(first, 6), taps)
         }
     }

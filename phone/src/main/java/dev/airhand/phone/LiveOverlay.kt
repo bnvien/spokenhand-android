@@ -24,7 +24,6 @@ import dev.airhand.Guides
 import dev.airhand.screenAvailable
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Everything the person sees during a live session: the pill, the pointer and what is pointed out.
@@ -117,31 +116,8 @@ internal class LiveOverlay(
 
     val showing get() = pill != null
     val readback = ReadbackWindow()
-    private val preparedSpeech = AtomicReference<AndroidReadback.Connection?>()
 
-    fun spokenFinal(voice: Boolean, warning: ModelVoiceWarning? = null, allowed: () -> Boolean): SpokenFinal {
-        val app = context.applicationContext as PhoneApp
-        // The voice model speaks the warning when this phone can check what actually played.
-        // Without that capability the local speech path speaks it, as in 1.6.0, unless the
-        // fallback is switched off (then the action is refused).
-        fun modelVoice() = ModelWarning.modelVoice(warning)
-        // Begin Android's asynchronous bind during planning. Only play() can
-        // take the connection and synthesize, after Stop is visible. A model-voice warning
-        // that cannot be verified falls back to this voice, so bind it then too.
-        if (Languages.now.announces && (!modelVoice() || ModelWarning.LOCAL_WARNING_FALLBACK) && preparedSpeech.get() == null && !app.muteVoice) {
-            runCatching { AndroidReadback.Connection(app) }.getOrNull()?.let {
-                if (!preparedSpeech.compareAndSet(null, it)) it.close()
-            }
-        }
-        return SpokenFinal(readback, SystemClock::elapsedRealtime, Thread::sleep, ::restoreStop,
-            audible = { words, ticket, valid ->
-                if (ticket.modelVoice && warning != null) warning.speak(words, ticket, valid)
-                else AndroidReadback(app, voice, preparedSpeech).play(words, ticket, valid)
-            },
-            available = allowed,
-            unavailableCause = { if ((context.applicationContext as PhoneApp).muteVoice) "mute" else "session_unavailable" },
-            beforeTap = { pill?.let(::usableStop) == true }, feedback = true, modelVoice = ::modelVoice)
-    }
+    fun spokenFinal(allowed: () -> Boolean) = SpokenFinal(readback, SystemClock::elapsedRealtime, ::restoreStop, allowed, beforeTap = { pill?.let(::usableStop) == true })
 
     private fun usableStop(panel: LivePill): Boolean {
         if (pill !== panel || !panel.usableStop() || !context.screenAvailable()) return false
@@ -150,7 +126,7 @@ internal class LiveOverlay(
         return LivePlacement.stopClear(panel.iconDisc(), wm.currentWindowMetrics.bounds.box(), keyboard, ime)
     }
 
-    /** Verify Stop on main after traversal, then on each frame through the cancellation window. */
+    /** Verify Stop on main after traversal, then on each frame until Android has the tap. */
     private fun restoreStop(ticket: ReadbackWindow.Ticket): Boolean {
         val ready = CountDownLatch(1)
         post {
@@ -160,15 +136,14 @@ internal class LiveOverlay(
                 readback.stopFrame(ticket, false, SystemClock.elapsedRealtime())
                 return@post ready.countDown()
             }
-            // The first warning can come during entry. Stop must draw in the touchable
-            // window before either the announcement or its interruption feedback can start.
+            // The first final tap can come during entry. Stop must draw in the touchable window before it.
             wave?.cancel()
             (context.applicationContext as PhoneApp).beQuiet()
             timers.removeCallbacks(passDone)
             panel.way(emptyList())
             stageAway = false
             if (drawn != null) { drawn = null; refresh(); listener.onUndrawn() }
-            // The owner's place can be over the warning's words.
+            // The owner's place can be where the tap goes.
             if (camera != null) { timers.removeCallbacks(warned); timers.postDelayed(warned, WARNED_MS) }
             if (ownPlace() != null) refresh()
             stageFlags()
@@ -227,7 +202,6 @@ internal class LiveOverlay(
         interrupt()
         camera?.changed = {}
         camera?.off()
-        preparedSpeech.getAndSet(null)?.let { runCatching { it.close() } }
         timers.removeCallbacksAndMessages(null)
         runCatching { context.unregisterComponentCallbacks(folds) }
         detach()

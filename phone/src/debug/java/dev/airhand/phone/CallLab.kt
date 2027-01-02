@@ -104,13 +104,9 @@ class CallLab : BroadcastReceiver() {
                 log("models planner=${phone.liveChoice()?.brain} helper=${Sol.MODEL}/${phone.helperSpeed.wire} quick=${phone.quickModel.id} share=${phone.shareScreen} issue=${phone.liveIssue()?.replace(' ', '_')}")
             }
             "net" -> net(phone)
-            // "en announced": with the line "announcements" turned round, so that final actions are announced.
             "language" -> {
-                val code = words.substringBefore(' ')
-                phone.language = Languages.stored(code)
-                if (words.endsWith(" announced")) Languages.now = Language(code, EngineJson.read(
-                    checkNotNull(javaClass.getResourceAsStream("/languages/$code.json")).bufferedReader().use { it.readText() })!! + ("announcements" to true))
-                log("language ${phone.language} ${Languages.now.speech} announces=${Languages.now.announces}")
+                phone.language = Languages.stored(words)
+                log("language ${phone.language} ${Languages.now.speech}")
             }
             // The helper's answer about an ended call, after so many ms, and whether the credential for it is at hand. "real": the helper itself.
             "sum" -> PhoneService.testSummary = if (words == "real") null else { fold ->

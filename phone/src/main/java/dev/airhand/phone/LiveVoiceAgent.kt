@@ -922,23 +922,7 @@ internal class LiveVoiceAgent(
         },
         request = { id, words -> delegate(id, words) },
         overlapping = { words, final -> host.overlapping(words, final) },
-        guarded = { host.readback?.resume?.guarded == true },
-        resume = { id, start, end ->
-            val revision = ownerRevision
-            host.continueSpoken(start.toLong(), end.toLong()) { outcome ->
-                if (!stopped && id != null && revision == ownerRevision) {
-                    if (outcome.stoppedLocally) {
-                        silence()
-                        update(id, "Interrupted before the tap. Wait for new owner instructions.", false)
-                    } else {
-                        gate(false, "resume")
-                        TaskSpeech.live(outcome) { content, spoken -> update(id, content, spoken) }
-                    }
-                }
-            }
-        },
         handoff = { id, told, whole, end ->
-            val guard = host.readback?.resume
             if (!asking() && Goodbye.closes(whole)) {
                 // Only a goodbye, so no work for the phone.
                 val candidate = Ending(speechBoundary = end, revision = ownerRevision)
@@ -950,21 +934,16 @@ internal class LiveVoiceAgent(
                     endAfterReply(candidate)
                 }
                 null
-            } else if (guard?.guarded == true && (guard.stale(end.toLong()) ||
-                    SpokenResume.reserved(whole) || SpokenResume.filler(whole))) {
-                update(id, "No new phone request.", false)
-                null
             } else {
-                val request = if (guard?.guarded == true) whole else told
                 val stops = voiceStops
                 if (host.readback?.afterAction {
                     later(0) {
                         // Words after it, such as "thanks" or a goodbye, leave it as it is. A stop does not.
                         if (!stopped && stops == voiceStops && host.readback?.active != true)
-                            delegate(id, request, whole)
+                            delegate(id, told, whole)
                     }
                 } == true) null else {
-                    delegate(id, request, whole)
+                    delegate(id, told, whole)
                     host.activePhoneTurn
                 }
             }
@@ -1102,14 +1081,8 @@ internal class LiveVoiceAgent(
             } catch (_: Exception) {
                 LiveVoiceWire.Rejected
             }
-            val words = event is LiveVoiceWire.Words && event.owner && event.delta.isNotBlank()
-            val received = if (words || event is LiveVoiceWire.Delegate) host.readback?.resume?.receiving() else null
-            if (words) host.readback?.resume?.reviewingInput()
             if (event is LiveVoiceWire.Usage && event.closed || event == LiveVoiceWire.Rejected) host.readback?.interrupt()
-            if (event != null) later(0) {
-                received?.invoke()
-                accept(event)
-            }
+            if (event != null) later(0) { accept(event) }
         }, { message -> host.readback?.interrupt(); later(0) { end(message) } })
         later(20_000) {
             if (!ready && !stopped) end("GPT Live didn’t start. Check your connection and access.")
@@ -1620,25 +1593,20 @@ internal class LiveVoiceAgent(
                     leaving = null
                     val asked = listOfNotNull(goodbye, asks.takeIf { result.endCall })
                     val done = result.kind == VoiceOutcome.Kind.SUCCESS
-                    val last = asked.firstOrNull { it.current() }.takeIf { done || result.stoppedLocally }
+                    val last = asked.firstOrNull { it.current() }.takeIf { done }
                     if (last == null && asked.isNotEmpty()) decision("Live end of request decided=stay reason=${if (done) "new_words" else "unfinished"} " +
                         "at_ms=${clockMs()} mic_ms=$sentMs")
-                    if (!done && !result.stoppedLocally) unfinishedSince = sentMs.toInt()
+                    if (!done) unfinishedSince = sentMs.toInt()
                     // After a goodbye of its own the result is not told, as that would be talking again. The call's record has it.
                     val outcome = if (last == null || !done) result
                         else withGoodbye(id, if (last === goodbye) result.copy(quiet = true, endCall = true) else result)
-                    // Local Stop feedback can finish before Live's answer to
-                    // the very same interruption has settled.
                     // A step under way is said now, so a quick task can end in the middle of its update. With nothing else
                     // to say the update is heard out, and the voice closes behind it.
                     val opening = handOver?.heard == true && state == VoiceAgentState.TALKING
                     if (outcome.quiet && confirming || outcome.quiet && !mutedTurn && (updates.speaking || opening) && state == VoiceAgentState.TALKING) lastUpdate = true
-                    else if (outcome.quiet && !outcome.stoppedLocally && finishing != null) letFinish("task")
-                    else if (!mutedTurn && (outcome.stoppedLocally || outcome.quiet)) silence()
-                    if (outcome.stoppedLocally) {
-                        // A confirmed Stop already gave Live the verified fact.
-                        if (!stoppedConfirmed) update(id, "Interrupted before the tap. Wait for new owner instructions.", false)
-                    } else if (outcome.quiet) {
+                    else if (outcome.quiet && finishing != null) letFinish("task")
+                    else if (!mutedTurn && outcome.quiet) silence()
+                    if (outcome.quiet) {
                         // The planner retains the actual outcome in the session
                         // thread. Do not give Live a sentence it may echo later.
                         // Nor anything while it is about to say that it is done: it would drop that.
@@ -1754,8 +1722,7 @@ internal class LiveVoiceAgent(
     private fun stopByVoice() {
         host.ownerStopped()
         dropAnswer()
-        if (task == null && host.readback?.resume?.guarded == true) host.stopByVoice()
-        else if (task == null && (openQuestion != null || host.pendingAnswer)) { retireQuestion(); host.cancelPhoneTask() }
+        if (task == null && (openQuestion != null || host.pendingAnswer)) { retireQuestion(); host.cancelPhoneTask() }
         else cancelTask(byVoice = true)
     }
 
@@ -1810,7 +1777,7 @@ internal class LiveVoiceAgent(
     /** No task, planner question or warning. A finished answer that waits to be said is no work, a question is. */
     private fun idle() = task == null && openQuestion == null && !host.pendingAnswer &&
         waiting?.outcome?.kind != VoiceOutcome.Kind.QUESTION &&
-        host.readback?.active != true && host.readback?.resume?.guarded != true
+        host.readback?.active != true
 
     /** Only new words that are more than a goodbye withdraw an ending. Sound without words makes it wait. */
     private fun Ending.current() = (revision == null || revision == ownerRevision || turns.closing) &&

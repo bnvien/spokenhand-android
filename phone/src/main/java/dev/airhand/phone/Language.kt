@@ -23,8 +23,6 @@ internal class Language(val code: String, file: Map<String, Any?>) {
     val speech = text("speech")
     /** The voice's fixed last words. Hearing them from it ends the call. */
     val signOff = text("sign_off")
-    /** Whether the phone can say a final action first and hear a stop. If not, it asks the owner first ([HeldStep]). */
-    val announces = texts.getValue("announcements") as Boolean
 
     val isEnglish = code == ENGLISH
     private fun shown(key: String) = list(key).map { it.substringBefore('|') }
@@ -57,11 +55,11 @@ internal class Language(val code: String, file: Map<String, Any?>) {
     fun told(text: String): String = if (isEnglish) text else text.replace("English", english).replace("'Bye for now.'", "'$signOff'")
 
     /** The planner's extra rules for this language. */
-    private val rules = listOfNotNull(LANGUAGE.takeUnless { isEnglish }, LAST_TAP.takeUnless { announces })
+    private val rules = listOfNotNull(LANGUAGE.takeUnless { isEnglish }, LAST_TAP)
     /** Behind the planner's rules, or nothing. */
     val line: String by lazy { rules.joinToString("") { "\n" + Instructions.text(it).replace("{language}", english) } }
     /** Whether [one] is in use, and how it reads then: for the page in Setup. */
-    fun uses(one: Instruction) = one.name in rules || one.name != LANGUAGE && one.name != LAST_TAP
+    fun uses(one: Instruction) = one.name in rules || one.name != LANGUAGE
     fun read(one: Instruction) = if (Instruction.Reader.VOICE in one.readers) told(one.text) else one.text.replace("{language}", english)
 
     override fun toString() = code

@@ -18,6 +18,8 @@ internal interface RunningSession {
     fun screenSwitched()
     fun progress(text: String) = Unit
     fun sourceChange(note: String) = Unit
+    /** What was said since the last question ([VoiceAgent.dialogue]). Null where nobody speaks. */
+    val dialogue: Dialogue? get() = null
     fun step(step: TaskStep) = Unit
     fun known(facts: PhoneNow.Facts) = Unit
 }
@@ -35,13 +37,6 @@ internal fun voiceSession(phone: PhoneApp, choice: EngineChoice, host: SessionHo
         handler.post { session.cutReply() }
     }
     readback.listen = { ticket -> AndroidStopListener(phone, readback, ticket) }
-    // Loaded while the call connects, so that the first warning finds it ready. Not where the owner is asked first: then nothing is announced.
-    val ear = if (!Languages.now.announces) null else
-        java.util.concurrent.FutureTask { runCatching { StopModel(phone).also { SpokenFinal.log("small_ear_loaded") } }.onFailure { SpokenFinal.log("small_ear_unavailable cause=load") }.getOrNull() }
-    if (ear != null) {
-        Thread(ear, "Airhand stop ear load").apply { isDaemon = true; start() }
-        readback.listenToo = { ticket -> SmallStopListener(readback, ticket, SystemClock::elapsedRealtime) { SmallStopListener.ears(ear.get(), ticket, readback) } }
-    }
     val mic = EarlyMic(audio)
     val agent = VoiceAgents.create(model, phone, mic, camera)
     // Android verified a Stop before dispatch of a warning spoken in the model's voice: give the
@@ -62,7 +57,7 @@ internal fun voiceSession(phone: PhoneApp, choice: EngineChoice, host: SessionHo
         voice = audio::follow)
     // The phone listens along while nothing else goes on.
     val early = host.early?.takeIf { HeadStart.on }?.let { stage ->
-        EarlyStart(phone, stage, audio) { session.ownersFloor && stage.free() && WarningCapability.rests && !phone.chatInFront }
+        EarlyStart(phone, stage, audio) { session.ownersFloor && stage.free() && !phone.chatInFront }
     }
     val devices = object : android.media.AudioDeviceCallback() {
         override fun onAudioDevicesAdded(added: Array<out android.media.AudioDeviceInfo>?) = loudspeaker.update()
@@ -90,8 +85,6 @@ internal fun voiceSession(phone: PhoneApp, choice: EngineChoice, host: SessionHo
             readback.interrupt()
             readback.flush = null
             readback.listen = null
-            readback.listenToo = null
-            if (ear != null) Thread { runCatching { ear.get()?.close() } }.apply { isDaemon = true; start() }
             readback.onStoppedConfirmed = null
             handler.removeCallbacksAndMessages(null)
             runCatching { manager.unregisterAudioDeviceCallback(devices) }
@@ -110,8 +103,6 @@ internal fun voiceSession(phone: PhoneApp, choice: EngineChoice, host: SessionHo
         session.modelWarning = ModelWarning(readback, audio, audio.rateHz, SystemClock::elapsedRealtime, Thread::sleep,
             { events -> AndroidPhraseListener(phone, events) { SpokenFinal.log(it) } }, capable = { WarningCapability.present },
             record = { phone.recorder.warning(it) })
-        // Whether this phone's recogniser gives word timings for fed audio: once per process.
-        if (Languages.now.announces) WarningCapability.check(phone, readback)
     }
     return session
 }
@@ -169,11 +160,6 @@ internal class VoiceSession(
     /** Words of the owner's or of SpokenHand's ([SessionLimit.used]). */
     private val inUse: () -> Unit = {}
 ) : RunningSession, VoiceAgentHost {
-    /** "Continue" takes up an announced step again that was stopped. Where the owner is asked first there is none, and the word is one like any other. */
-    private val resumeFinal = SpokenResume(uptime).also { if (Languages.now.announces) readback?.resume = it }
-    private var activeRun: String? = null
-    private var origin: String? = null
-    private var retrying = false
     private val captions = LiveVoiceCaptions(uptime, played, pending, rate,
         later = { ms, job -> pace?.postDelayed(job, ms) },
         muted = mutedReplies, hidden = hideWords, show = ::showCaption)
@@ -184,8 +170,6 @@ internal class VoiceSession(
     private var done: ((VoiceOutcome) -> Unit)? = null
     private var report: ((String) -> Unit)? = null
     private var asking = false
-    /** The run whose question is open, so its next words keep its identity. */
-    private var askedRun: String? = null
     private var pendingExchange: ReviewExchange? = null
     private var turn = 0L
     @Volatile private var voice = VoiceAgentState.CONNECTING
@@ -197,7 +181,6 @@ internal class VoiceSession(
     val warning: ModelVoiceWarning get() = object : ModelVoiceWarning {
         override val verifiable get() = WarningCapability.present
         override fun speak(words: String, ticket: ReadbackWindow.Ticket, valid: () -> Boolean): Boolean {
-            if (ticket.feedback) return true
             val check = modelWarning ?: return false
             return check.speak(words, ticket, valid) { agent.requestWarning(it) }
         }
@@ -277,8 +260,6 @@ internal class VoiceSession(
         readback?.interrupt()
         closed = true
         opening.ended()
-        forgetFinal()
-        readback?.resume = null
         pace?.removeCallbacksAndMessages(null)
         VoiceCaptions.modelOnly = false
         // Closing settles the last captions: words already spoken still join the transcript.
@@ -308,13 +289,11 @@ internal class VoiceSession(
     /**
      * The screen went off, or the phone was locked or folded, and the call goes on. [stopped]: why the task that was using the
      * screen is over, said once in place of its outcome. Null when nothing was stopped: a web search goes on.
-     * What was announced or interrupted before can no longer be continued.
      */
     fun screenGone(stopped: String?) {
         if (closed) return
         stopEarly()
         readback?.interrupt()
-        if (stopped == null) resumeFinal.clear() else forgetFinal()
         recording?.event("screen_gone", if (stopped == null) "" else "task stopped")
         if (stopped == null) return
         asking = false
@@ -332,9 +311,7 @@ internal class VoiceSession(
 
     override fun mute(on: Boolean) {
         if (closed) return
-        // Mute stops listening and nothing else. A running task and an announced action go on;
-        // the floating icon still stops them. Only a stopped action can no longer be continued.
-        if (on && readback?.active != true) resumeFinal.clear()
+        // Mute stops listening and nothing else. A running task goes on, and the floating icon still stops it.
         muted = on
         muteCapture(on)
         if (on) host.show(LiveEvent.Level(0f))
@@ -344,8 +321,7 @@ internal class VoiceSession(
     override fun typed(words: String) {
         if (closed || words.isBlank()) return
         agent.cancelOutcomeRetry()
-        if (readback?.typedStop(words) == true || resumeFinal.guarded && LiveVoiceTurns.brake(words))
-            return cancelPhoneTask()
+        if (readback?.typedStop(words) == true) return cancelPhoneTask()
         typing = true
         try { heard(words, true) } finally { typing = false }
         captions.interrupt()
@@ -354,28 +330,17 @@ internal class VoiceSession(
             cancelPhoneTask()
             return typedReply(VoiceOutcome("Stopped."))
         }
-        if (resumeFinal.guarded && SpokenResume.command(words)) return continueFinal(true, typedReply)
-        if (resumeFinal.guarded && SpokenResume.filler(words)) return
         submit(words, true, {}, typedReply, words)
     }
 
     override fun overlapping(words: String, final: Boolean) {
         if (closed) return
         if (words.isNotBlank()) inUse()
-        // Preserve the transcript as context. Possible corrections revoke the old
-        // intent even when overlap prevents us treating them as a new command.
-        if (final && readback?.active != true && resumeFinal.guarded && !resumeFinal.possibleEcho(words) &&
-            !SpokenResume.command(words) && !SpokenResume.filler(words)) forgetFinal()
         recording?.heard(words, final)
     }
 
     override fun heard(words: String, final: Boolean) {
         if (closed) return transcribeClosing(true, words, final)
-        // During readback the transports handle only an exact brake. A caption
-        // cannot revoke a retry or turn its own playback into a new instruction.
-        if (readback?.active != true && resumeFinal.guarded && words.isNotBlank()) {
-            if (retrying || final && !SpokenResume.command(words) && !SpokenResume.filler(words)) forgetFinal()
-        }
         recording?.heard(words, final)
         transcribeOwner(words, final)
         if (words.isNotBlank()) {
@@ -447,7 +412,6 @@ internal class VoiceSession(
             if (opening.connected()) clear.run()
             tone(true)
         }
-        resumeFinal.playback(state == VoiceAgentState.TALKING)
         if (state == VoiceAgentState.TALKING || voice == VoiceAgentState.TALKING)
             captions.playback(state == VoiceAgentState.TALKING)
         voice = state
@@ -465,55 +429,8 @@ internal class VoiceSession(
     override fun ownerTask(request: String, input: String, progress: (String) -> Unit, done: (VoiceOutcome) -> Unit) =
         submit(request, false, progress, done, input)
 
-    // Private requests get their own action record ID. Bind it only to the current turn.
-    fun privateRun(turnRun: String?, id: String) {
-        if (!closed && done != null && turnRun != null && activeRun == turnRun) activeRun = id
-    }
-
-    private fun forgetFinal() {
-        activeRun = null
-        resumeFinal.clear()
-        origin = null
-    }
-
-    // Called by PhoneService only for the delivered result, after checking the conversation,
-    // corrections, queue and cancellation. A normal task end never creates a continuation.
-    fun interrupted(result: AgentResult, target: SpokenResume.Interrupted?) {
-        val words = origin?.trim()
-        origin = null
-        if (!closed && done != null && target != null && target.controls === host.approval.controls &&
-            result.state == AgentState.STOPPED && result.interruptedFinal?.kind == target.action.kind &&
-            activeRun == target.run && result.run == target.run &&
-            !words.isNullOrBlank() && words.length <= ChatScreen.MOST && words.none(LocalDraft::unsafeCharacter) &&
-            !SpokenResume.reserved(words) && !SpokenResume.filler(words)) {
-            resumeFinal.offer(words, target)
-            pace?.postDelayed(expireFinal, SpokenResume.LIMIT)
-        }
-    }
-
-    private val expireFinal = Runnable { resumeFinal.clear() }
-
-    override fun continueSpoken(start: Long, end: Long, done: (VoiceOutcome) -> Unit) {
-        if (!closed && readback?.overlapsPlayback(start, end) == false && resumeFinal.fresh(start, end)) continueFinal(false, done)
-        else done(VoiceOutcome(SpokenResume.STOPPED))
-    }
-
-    private fun continueFinal(typed: Boolean, callback: (VoiceOutcome) -> Unit) {
-        // A typed Continue can beat the final transcript. Retire the old action
-        // without discarding the correction still being delivered.
-        if (typed && (agent.unsettledInput || resumeFinal.pendingSpeech())) forgetFinal()
-        val retry = resumeFinal.take()
-        if (closed || done != null || asking || retry == null || !screen() ||
-            retry.target.controls !== host.approval.controls)
-            return callback(VoiceOutcome(SpokenResume.STOPPED))
-        pace?.removeCallbacks(expireFinal)
-        submit(retry.owner, typed, {}, callback, retry.owner, retry)
-    }
-
     override fun revisePhoneTask(words: String, done: (VoiceOutcome) -> Unit): Boolean {
-        if (retrying || resumeFinal.guarded && SpokenResume.command(words)) return false
         if (closed || this.done == null || asking || !available() || !host.liveFollowUp(words)) return false
-        forgetFinal()
         recording?.event("phone_follow_up", words)
         submission++
         this.done = done
@@ -529,15 +446,10 @@ internal class VoiceSession(
     override val activePhoneTurn get() = submission.takeIf { !closed && (done != null || pendingAnswer) }
 
     private fun submit(request: String, typed: Boolean, progress: (String) -> Unit, callback: (VoiceOutcome) -> Unit,
-                       input: String? = null, retry: SpokenResume.Retry? = null) {
+                       input: String? = null) {
         if (closed) return
-        if (resumeFinal.guarded && (input == null || SpokenResume.filler(request)) ||
-            !pendingAnswer && resumeFinal.guarded && SpokenResume.reserved(request))
-            return callback(VoiceOutcome(SpokenResume.STOPPED))
-        if (retry == null) forgetFinal()
-        pace?.removeCallbacks(expireFinal)
         if (!available()) return stop()
-        // The cancelled task can still be finishing its local feedback after done was retired.
+        // The cancelled task's tap can still be on its way after done was retired.
         readback?.interrupt()
         // The question belongs to the still-open run, with its steps, notes and evidence. The owner's next words go to
         // it whatever they are: the planner sees its question and decides whether they answer it, correct the task or
@@ -558,13 +470,10 @@ internal class VoiceSession(
         if (!resume) {
             handedOver()
             readback?.newTask()
-            host.advance(++turn, UUID.randomUUID().toString().also { activeRun = it })
+            host.advance(++turn, UUID.randomUUID().toString())
         }
         host.approval.input(request, typed, followUp = resume)
         if (!resume) host.approval.voiceExchange = (prior ?: ReviewExchange()).owner(input ?: request)
-        origin = input
-        if (resume) activeRun = askedRun
-        retrying = retry != null
         submission++
         done = callback
         report = progress
@@ -577,10 +486,6 @@ internal class VoiceSession(
         pace?.postDelayed(stall, 2_000)
         if (resume) {
             if (!host.answer(request)) cancelPhoneTask()
-            return
-        }
-        if (retry != null) {
-            if (!host.beginSpoken(retry)) finish(SpokenResume.STOPPED)
             return
         }
         if (screen()) Reflexes.settledMediaPause(LocalMoves.said(request))?.let { pause ->
@@ -654,11 +559,10 @@ internal class VoiceSession(
         if (closed) return
         if (!retiringQuestion) agent.cancelOutcomeRetry()
         if (byVoice) readback?.voiceStop() else readback?.interrupt()
-        forgetFinal()
         recording?.event("cancel_phone_task")
         asking = false
         pendingExchange = null
-        // A Stop after the announced action went out is too late: say what happened, not "Cancelled".
+        // A Stop after the final action went out is too late: say what happened, not "Cancelled".
         finish(readback?.late ?: "Cancelled. Check the app before retrying.")
         host.stopTask()
     }
@@ -669,7 +573,7 @@ internal class VoiceSession(
         question(text, if (first) ASK_FIRST else "")
     }
 
-    val dialogue get() = agent.dialogue
+    override val dialogue get() = agent.dialogue
 
     // Only a typed submission owns this callback. Do not request audio or
     // let the general model-only filter hide the sole answer.
@@ -690,7 +594,6 @@ internal class VoiceSession(
     private fun question(text: String, before: String) {
         if (closed || done == null) return
         asking = true
-        askedRun = activeRun
         if (done !== typedReply) host.show(LiveEvent.Said(text, question = true, localReply = mutedReplies()))
         finish(if (done === typedReply) text else before + text, kind = VoiceOutcome.Kind.QUESTION)
     }
@@ -706,7 +609,6 @@ internal class VoiceSession(
         val typed = done === typedReply
         val muted = mutedReplies()
         if (!typed) host.show(LiveEvent.Result(result.summary, verified, recordingId, result.detail, localReply = muted))
-        if (result.interruptedFinal != null) return finish(result.summary, stoppedLocally = true)
         val text = when {
             typed -> result.summary
             verified -> VoiceOutcome.DONE + (result.spoken ?: result.summary) + if (result.confirmed) BESIDES else ""
@@ -717,23 +619,18 @@ internal class VoiceSession(
             kind = kind, detail = result.detail.takeIf { typed && verified }, endCall = verified && result.endCall)
     }
 
-    private fun finish(text: String, quiet: Boolean = false, stoppedLocally: Boolean = false,
+    private fun finish(text: String, quiet: Boolean = false,
                        kind: VoiceOutcome.Kind = VoiceOutcome.Kind.UNCERTAIN,
                        detail: AnswerCard? = null, endCall: Boolean = false) {
         val callback = done ?: return
         done = null
-        activeRun = null
-        if (retrying) resumeFinal.reviewingInput()
-        resumeFinal.finished()
-        retrying = false
-        origin = null
         report = null
         recording?.event("phone_task_outcome", text.take(600))
         if (!closed) {
             host.show(LiveEvent.Listening)
             ring()
         }
-        val outcome = VoiceOutcome(text, quiet && kind == VoiceOutcome.Kind.SUCCESS, stoppedLocally,
+        val outcome = VoiceOutcome(text, quiet && kind == VoiceOutcome.Kind.SUCCESS,
             kind, detail, endCall)
         if (!closed && outcome.quiet) recording?.event("phone_task_silent", "visible success")
         callback(outcome)
@@ -793,7 +690,7 @@ internal object VoiceProgress {
 }
 
 /** Keep the planner's disposition separate from the text spoken to the owner. */
-internal data class VoiceOutcome(val text: String, val quiet: Boolean = false, val stoppedLocally: Boolean = false,
+internal data class VoiceOutcome(val text: String, val quiet: Boolean = false,
                                  val kind: Kind = if (text.startsWith(DONE)) Kind.SUCCESS else Kind.UNCERTAIN,
                                  val detail: AnswerCard? = null,
                                  /** The owner asked for the call to end once this is said. */
@@ -807,7 +704,7 @@ internal data class VoiceOutcome(val text: String, val quiet: Boolean = false, v
     }
     init {
         require(!quiet || kind == Kind.SUCCESS)
-        require(!endCall || kind == Kind.SUCCESS && !stoppedLocally)
+        require(!endCall || kind == Kind.SUCCESS)
     }
     companion object { const val DONE = "Done: " }
 }

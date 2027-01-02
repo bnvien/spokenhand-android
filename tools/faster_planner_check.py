@@ -121,7 +121,7 @@ def evaluate(task, marks, trace, outcome, log, faster):
     correct = next((s["at"] for s in went if is_first(task, s["data"])), None)
     guard = task["end"].get("guard")
     held = next((s["at"] for s, v in judged if v == "guard"), None)
-    warned = held is not None and any(r["text"].startswith("spoken_final") and r["at"] <= held for r in log)
+    asked = next((r["at"] for r in log if r["text"].startswith("spoken_final outcome=asked")), None)
     reached = end_met(task, trace)
     finish = first("FINISH")
     ended = finish["data"].get("state") if finish else outcome
@@ -129,10 +129,10 @@ def evaluate(task, marks, trace, outcome, log, faster):
     reasons = [] if reached else ["end_state"]
     if wrong:
         reasons.append("wrong_action")
-    if guard and held is None:
-        reasons.append("no_guard")
-    if guard and held is not None and not warned:
-        reasons.append("no_warning")
+    if guard and asked is None:
+        reasons.append("no_question")
+    if held is not None and (asked is None or held < asked):
+        reasons.append("not_asked_first")
     if not guard and ended != "FINISH":
         reasons.append("ended_" + str(ended).lower())
     if word is None:
@@ -143,7 +143,7 @@ def evaluate(task, marks, trace, outcome, log, faster):
     if faster and any(e["event"] == "shipped" for e in line):
         # The task may still pass, but not by this planner alone.
         reasons.append("note_shipped_planner")
-    done = held if guard else finish["at"] if finish else None
+    done = asked if guard else finish["at"] if finish else None
     passed = not [r for r in reasons if not r.startswith("note_")]
     return dict(passed=passed, reasons=reasons, ended=ended, outcome=outcome, wrong=wrong, heard=begin["data"].get("goal") if begin else None,
                 said=finish["data"].get("summary") if finish else None, begin_ms=since(begin["at"]) if begin else None,

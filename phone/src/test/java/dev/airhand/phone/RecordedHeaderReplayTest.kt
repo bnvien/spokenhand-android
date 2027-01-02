@@ -9,14 +9,13 @@ import org.junit.runners.Parameterized
 /** Replay the whole accessibility tree, since a saved view no longer has the list parents. */
 @RunWith(Parameterized::class)
 class RecordedHeaderReplayTest(private val recording: String) {
-    @get:org.junit.Rule val announced: org.junit.rules.TestRule = Announcing()
     companion object {
         @JvmStatic @Parameterized.Parameters
         fun screens() = System.getenv("AIRHAND_CHAT_HEADERS")?.split(File.pathSeparator)
             ?: listOf("messages-chat-contact-cover.windows.json", "messages-chat-contact.windows.json")
     }
 
-    @Test fun theAnnouncementNamesOnlyTheContactInTheTitle() {
+    @Test fun theQuestionNamesOnlyTheContactInTheTitle() {
         val file = File(recording)
         val json = if (file.isAbsolute) file.readText() else checkNotNull(
             javaClass.getResourceAsStream("/screens/$recording")).bufferedReader().use { it.readText() }
@@ -33,7 +32,7 @@ class RecordedHeaderReplayTest(private val recording: String) {
         val title = view.items.single { it.id == "top_app_bar_title_row" }.text
         val send = Decision(Act.Tap(view.items.single { it.id == "Compose:Draft:Send" }.ref), "Send", Effect.COMMIT, kind = AgentGate.Kind.SEND)
         val facts = (AgentGate.classify(view, emptyList(), send) as AgentGate.Check.Review).action
-        assertEquals(SpokenFinal.sendWords(title, view.items.single { it.editable }.text), SpokenFinal.words(facts, view, send))
+        assertEquals("Shall I send this to $title: “${view.items.single { it.editable }.text}”?", HeldStep.of(send, facts, view, AnnouncedAction.recipient(facts, view, send), "").question)
         assertEquals(AgentGate.Header(listOf(title)), AgentGate.confirmationHeader(view))
     }
 }

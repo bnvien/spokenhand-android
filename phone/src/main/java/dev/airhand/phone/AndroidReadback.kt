@@ -79,7 +79,7 @@ internal class AndroidReadback(private val app: PhoneApp, private val voice: Boo
     fun play(text: String, ticket: ReadbackWindow.Ticket, current: () -> Boolean): Boolean {
         val id = UUID.randomUUID().toString()
         val pcm = ReadbackPcm(id)
-        val deadline = SystemClock.elapsedRealtime() + if (ticket.feedback) 6_000 else 25_000
+        val deadline = SystemClock.elapsedRealtime() + 25_000
         fun valid(): Boolean {
             if (pcm.failed || SystemClock.elapsedRealtime() >= deadline || !current()) return false
             val failure = outputFailure() ?: return true
@@ -96,7 +96,7 @@ internal class AndroidReadback(private val app: PhoneApp, private val voice: Boo
             while (connection.init.get() == null && valid()) Thread.sleep(20)
             if (connection.init.get() != TextToSpeech.SUCCESS || !valid()) return false
             val ready = SystemClock.elapsedRealtime()
-            if (!ticket.feedback) ticket.timing("engine_ready prepared=${warm != null} init_ms=${ready - started}")
+            ticket.timing("engine_ready prepared=${warm != null} init_ms=${ready - started}")
             val local = engine.voices.orEmpty().filter {
                 it.locale.language == Locale.ENGLISH.language && !it.isNetworkConnectionRequired &&
                     TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in it.features.orEmpty()
@@ -113,7 +113,7 @@ internal class AndroidReadback(private val app: PhoneApp, private val voice: Boo
                 }
             } finally { Os.close(fd) }
             while (!pcm.done && valid()) Thread.sleep(20)
-            if (!ticket.feedback && pcm.done) ticket.timing("synthesis_end synthesis_ms=${SystemClock.elapsedRealtime() - ready}")
+            if (pcm.done) ticket.timing("synthesis_end synthesis_ms=${SystemClock.elapsedRealtime() - ready}")
             pcm.result() ?: run {
                 if (pcm.empty) ticket.failure = "empty_audio"
                 return false

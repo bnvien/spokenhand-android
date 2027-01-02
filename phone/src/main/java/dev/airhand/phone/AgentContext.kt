@@ -22,16 +22,14 @@ internal class AgentContext(
     @Volatile var privateRequest = false
         private set
 
-    fun bind(retry: SpokenResume.Retry?): Boolean {
-        // A spoken retry bypasses the planner. Preserve its original approval and isolation requirements.
-        if (retry != null && (retry.target.personal != (contacts != null) || contacts?.current() == false)) return false
+    fun bind(): Boolean {
         val live = approval
         if (live != null && live.personal != null && live.personal !== context) {
-            if (retry != null || live.personal !== supplied) return false
+            if (live.personal !== supplied) return false
             live.personal = null
         }
         if (contacts != null && live?.personal == null) live?.personal = contacts
-        privateRequest = retry?.target?.personal == true
+        privateRequest = false
         return true
     }
 
@@ -47,6 +45,10 @@ internal class AgentContext(
             // What rests on a file, with Memory off too, or on a saved detail stays so when it is read off the chat page.
             { view -> if (!privateRequest && OwnPages.apart(view)) apart() })
     }
+
+    /** Whoever reads the owner's yes ([FinalAnswer]). A request can become private after it began: from then on only the planner does. */
+    fun readAnswer(read: (HeldStep, Dialogue, AccessWindow) -> FinalAnswer.Said?): (HeldStep, Dialogue, AccessWindow) -> FinalAnswer.Said? =
+        { held, said, window -> if (privateRequest) null else read(held, said, window) }
 
     fun web(search: PictureSearch) =
         if (scripted || LineProfile.find(brain.info.id) == null) null else WebResults(thread?.web, search)

@@ -373,8 +373,7 @@ internal sealed interface Done {
     data class Unchanged(val view: ScreenView, val report: String = "", val ended: Boolean = false,
                          val contact: ContactDetails.Match? = null) : Done
     /** [untouched]: refused before anything was dispatched, so nothing on the screen may have happened. */
-    data class Refused(val reason: String, val untouched: Boolean = false,
-                       val interruptedFinal: InterruptedFinal? = null) : Done
+    data class Refused(val reason: String, val untouched: Boolean = false) : Done
 }
 
 /** Only the summary is for display. Speak the fixed feedback line, never screen content. */
@@ -391,8 +390,6 @@ internal data class AgentResult(
     val plan: PlanCount? = null,
     /** Visible success only. Never silence a failure or an answer using its wording. */
     val quiet: Boolean = false,
-    /** Only an announced call or message cancelled before a click. No recipient, text or authority. */
-    val interruptedFinal: InterruptedFinal? = null,
     val detail: AnswerCard? = null,
     /** Go with the answer into the chat. */
     val pictures: List<ShownPicture> = emptyList(),

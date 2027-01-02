@@ -6,10 +6,10 @@ import org.junit.Before
 import org.junit.Test
 import dev.airhand.phone.FinalAnswer.Said.*
 
-/** A final action in a language in which the phone can't announce one: the owner is asked, and only their yes does it. */
+/** A final action: the owner is asked, and only their yes does it. */
 class AskFirstTest {
     /** English as it comes with the app. */
-    @Before fun trial() { Languages.now = Languages.english; assertFalse(Languages.now.announces) }
+    @Before fun trial() { Languages.now = Languages.english }
     @After fun back() { Languages.now = Languages.english }
 
     private var time = 0L
@@ -29,7 +29,7 @@ class AskFirstTest {
         ScreenItem(2, "heading", who, area = listOf(0, 20, 900, 90)), ScreenItem(3, "field", text, "Message", editable = true, area = listOf(0, 750, 890, 880))) + more, window = "w").pictured()
     private val phone = object : Hands {
         private val window = ReadbackWindow()
-        private val gate = SpokenFinal(window, { 0L }, { fail("Nothing is waited for") }, { window.stopFrame(it, icon, 0L); icon }, { words, _, _ -> throw AssertionError("Nothing is announced: $words") }, available = { canAsk })
+        private val gate = SpokenFinal(window, { 0L }, { window.stopFrame(it, icon, 0L); icon }, { canAsk })
         override val spokenFinal get() = gate.takeIf { speaks }
         override fun apps() = listOf("Chat", "Maps")
         override fun contactName(number: String) = contact
@@ -197,8 +197,8 @@ class AskFirstTest {
         assertTrue("$did $answered", did.isEmpty() && answered.isEmpty())
     }
 
-    @Test fun theSameHoldsInEachLanguageWhoseFileSaysFalse() {
-        for (language in Languages.all.filter { !it.announces }) {
+    @Test fun theSameHoldsInEachLanguage() {
+        for (language in Languages.all) {
             Languages.now = language
             did.clear()
             val own = AccessWindow.agent({ time }) { true }
@@ -374,16 +374,6 @@ class AskFirstTest {
         then(Decision(Act.Finish("Calling.", ""), "Answering"))
         loop.spoken("Yes")
         assertEquals(listOf(call.act), did)
-    }
-
-    /** The one way to every final action stays shut by itself, whoever calls it. */
-    @Test fun withoutAYesNothingPassesTheGuard() {
-        var done = false
-        val shut = inertSpeech().run("Sending it.", { true }) { done = true; Done.Changed(screen) }
-        assertEquals(Done.Refused(SpokenFinal.LAST_TAP, untouched = true), shut)
-        assertFalse(done)
-        assertTrue(inertSpeech().run("Sending it.", { true }, agreed = true) { done = true; Done.Changed(screen) } is Done.Changed)
-        assertTrue(done)
     }
 
     /** Spoken answers off, the phone locked, or no voice at all: nobody can be asked, so nothing is done and nothing waits for a yes. */
@@ -742,21 +732,6 @@ class AskFirstTest {
             assertEquals("${first.act}", AgentState.ASK, loop.spoken("Check the time first").state)
             assertTrue("$did", did.none { it is Act.Tap })
         }
-    }
-
-    @Test fun whereItIsAnnouncedTheContactIsLookedUpOnce() {
-        Languages.now = announcingEnglish()
-        val asks = mutableListOf<String>()
-        val dialer = ScreenView("dialer", "Phone", listOf(ScreenItem(1, "button", "Call 555-014-2071", tappable = true, area = listOf(0, 800, 900, 880))), window = "w").pictured()
-        val hands = object : Hands {
-            override val spokenFinal = inertSpeech()
-            override fun apps() = listOf("Phone")
-            override fun observe() = dialer
-            override fun contactName(number: String): String? { asks += number; return "Pat" }
-            override fun perform(act: Act, view: ScreenView): Done = Done.Changed(dialer)
-        }
-        AgentExecutor(hands, permit).forRun("run", null).execute("Call Pat", dialer, hands.apps(), Decision(Act.Tap(1), "Calling", Effect.COMMIT, kind = AgentGate.Kind.CALL), listOf("Call Pat"))
-        assertEquals("$asks", 1, asks.size)
     }
 
     @Test fun theDecisionModelGetsTheDialogueAndHasToBeSure() {

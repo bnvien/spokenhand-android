@@ -7,7 +7,6 @@ import kotlin.math.sin
 
 /** The second listener for a spoken stop: its sound bands, its judgement and its place behind the present way. */
 class SmallStopTest {
-    @get:org.junit.Rule val announced: org.junit.rules.TestRule = Announcing()
     /** Says, look by look, what it was told to. One look is eight frames. */
     private class Script(private vararg val looks: Pair<String, Int?>) : StopSounds {
         var closed = false

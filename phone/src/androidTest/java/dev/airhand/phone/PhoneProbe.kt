@@ -149,14 +149,7 @@ class PhoneProbe : Instrumentation() {
                 "head-start" -> HeadStartProbe(this, report, options).follow()
                 "head-start-call" -> HeadStartProbe(this, report, options).call()
                 "word-timing" -> WordTimingProbe(this, report).run()
-                "model-warning" -> ModelWarningProbe(this, report).run()
-                "model-warning-earbuds" -> ModelWarningProbe(this, report).earbuds()
                 "warning-match" -> WarningMatchProbe(this, report, options.getString("only")).run()
-                "model-warning-recorded" -> ModelWarningProbe(this, report, options.getString("early") != "0",
-                    options.getString("replay")?.toDouble() ?: AndroidStopListener.REPLAY_SPEED,
-                    options.getString("stopwords") ?: "Stop, stop.", options.getString("micnoise")?.toInt() ?: 0).recorded(checkNotNull(options.getString("picks")).split(","))
-                "stop-bench" -> StopBench(this, report, options.getString("both") == "1").run(options.getString("from")?.toInt() ?: 0, options.getString("to")?.toInt() ?: Int.MAX_VALUE)
-                "stop-cost" -> StopBench(this, report, true).cost()
                 "partial-count" -> PartialCount(report, ::shell, options.getString("open")).run()
                 "event-timing" -> EventTimingProbe(this, ui, report, ::shell, options.getString("only")).run()
                 "system-windows" -> SystemWindowsProbe(this, ::shell, report, options.getString("only")?.split(",")?.toSet(),

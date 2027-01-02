@@ -5,7 +5,6 @@ import org.junit.Test
 
 /** The wrong person or the wrong words must never get through. */
 class RecipientGeneralReviewTest {
-    @get:org.junit.Rule val announced: org.junit.rules.TestRule = Announcing()
     private fun chat(app: String, heading: String, vararg extra: ScreenItem, hint: String = "Message") =
         ScreenView("dev.airhand.lab", app, listOf(
             ScreenItem(1, "button", "Send", tappable = true, area = listOf(820, 910, 980, 955)),
@@ -38,10 +37,10 @@ class RecipientGeneralReviewTest {
                 return Done.Changed(page)
             }
         }
-        val executor = AgentExecutor(hands, AccessWindow.agent({ 0L }) { true }).forRun("run", trial.approval)
+        val executor = AgentExecutor(hands, AccessWindow.agent({ 0L }) { true }).forRun("run", trial.approval.apply { voiceExchange = ReviewExchange() })
         val field = first.items.first { it.editable }.ref
         for (step in listOf(Decision(Act.Type(field, body), "Type"), Decision(Act.Tap(1), "Send", Effect.COMMIT))) {
-            val done = executor.execute(opening, page, hands.apps(), step, words)
+            val done = executor.withAYes(page, step, words, hands.apps())
             if (done is Done.Refused) return events + done.reason
         }
         return events

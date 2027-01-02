@@ -236,7 +236,7 @@ class AssistantNameTest {
     private val commands = listOf("go home", "go back", "take me back", "scroll down", "swipe left", "pause the video", "open Maps", "go to the home screen", "next", "scroll up again",
         "tap red kettle", "start over", "continue")
     private fun meaning(said: String): List<Any?> = listOf(Reflexes.decide(said, shop, apps)?.act, Reflexes.quick(said), Reflexes.scrollOnly(said), Reflexes.mediaPause(said),
-        Reflexes.settledMediaPause(said), Reflexes.launch(said, apps)?.act, ShortcutIntent.classify(said), SpokenResume.command(said), LiveVoiceTurns.brake(said))
+        Reflexes.settledMediaPause(said), Reflexes.launch(said, apps)?.act, ShortcutIntent.classify(said), LiveVoiceTurns.brake(said))
 
     @Test fun aCommandWithTheNameMeansWhatItMeansWithoutIt() {
         for (name in odd + "") {

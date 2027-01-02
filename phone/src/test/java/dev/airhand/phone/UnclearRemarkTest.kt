@@ -6,7 +6,6 @@ import org.junit.Test
 
 /** A remark that cannot be sorted, or one more than before, no longer ends the task. */
 class UnclearRemarkTest {
-    @get:org.junit.Rule val announced: org.junit.rules.TestRule = Announcing()
     private val task = "Find a kettle and write to Sam about it"
     private val page = ScreenView("fixture.shop", "Shop", listOf(
         ScreenItem(1, "button", "Next", tappable = true, area = listOf(0, 100, 400, 200)),
@@ -17,24 +16,24 @@ class UnclearRemarkTest {
         val acts = mutableListOf<Act>()
         val asked = mutableListOf<String>()
         val pasts = mutableListOf<List<Turn>>()
-        val warnings = mutableListOf<String>()
-        /** Said while question number n is out, and while the warning is spoken. */
+        var questions = 0
+        /** Said while question number n to the planner is out, and behind a yes, while the tap is on its way. */
         var during: Map<Int, List<String>> = emptyMap()
-        var inWarning: List<String> = emptyList()
+        var behindTheYes: List<String> = emptyList()
         var sorts = 0
         override val info = EngineInfo(Part.BRAIN, "fake", "Fake", runs = Runs.PHONE)
         override fun apps() = listOf("Shop")
         override fun observe() = page
         override fun perform(act: Act, view: ScreenView): Done { acts += act; return Done.Changed(page) }
-        override val spokenFinal = inertSpeech { words, _ -> warnings += words; inWarning.also { inWarning = emptyList() }.forEach { assertTrue(loop.liveFollowUp(it)) } }
+        override val spokenFinal = inertSpeech { behindTheYes.also { behindTheYes = emptyList() }.forEach { assertTrue(loop.liveFollowUp(it)) } }
         override fun next(goal: String, view: ScreenView, history: List<Turn>, apps: List<String>, permit: AccessWindow, run: String): Decision {
             asked += goal
             pasts += history
             during[asked.size]?.forEach { assertTrue(loop.liveFollowUp(it)) }
             return steps.getOrNull(asked.size - 1) ?: Decision(Act.GiveUp("Nothing more"), "Done")
         }
-        val loop: AgentLoop = AgentLoop(this, this, AccessWindow.agent({ 0L }) { true }, liveRouter = LiveFollowUp { _, _, _ -> sorts++; sorted() })
-        fun go() = loop.forDelivery(loop.start(task, "one"))
+        val loop: AgentLoop = AgentLoop(this, this, AccessWindow.agent({ 0L }) { true }, LiveApproval().apply { voiceExchange = ReviewExchange() }, liveRouter = LiveFollowUp { _, _, _ -> sorts++; sorted() }, readAnswer = YES_TO_ALL)
+        fun go() = loop.forDelivery(loop.withYeses(task) { questions++ })
     }
     private val next = Decision(Act.Tap(1), "Looking further")
     private val send = Decision(Act.Tap(3), "Sending the message to Sam", Effect.COMMIT, recipient = "Sam", message = "The blue one")
@@ -66,20 +65,20 @@ class UnclearRemarkTest {
     }
 
     @Test fun aFinalActionWaitsForThePlannerToReadTheWords() {
-        // Said while the planner chose Send, and said into the warning.
-        for (warned in listOf(false, true)) {
+        // Said while the planner chose Send, and said behind the yes.
+        for (agreed in listOf(false, true)) {
             val run = Run(listOf(send, Decision(Act.Ask("Which one, then?"), "Asking")))
-            if (warned) run.inWarning = listOf("Hmm, or the other") else run.during = mapOf(1 to listOf("Hmm, or the other"))
+            if (agreed) run.behindTheYes = listOf("Hmm, or the other") else run.during = mapOf(1 to listOf("Hmm, or the other"))
             assertEquals(AgentState.ASK, run.go().state)
             assertTrue("Nothing was sent", run.acts.isEmpty())
-            assertEquals(if (warned) 1 else 0, run.warnings.size)
+            assertEquals(if (agreed) 1 else 0, run.questions)
             assertTrue("Hmm, or the other" in run.asked.last())
         }
-        // It goes out once the planner chose it with the words before it, and is announced as always.
-        val run = Run(listOf(send, send, done)).apply { inWarning = listOf("Hmm, nice") }
+        // It goes out once the planner chose it with the words before it, and is asked about as always.
+        val run = Run(listOf(send, send, done)).apply { behindTheYes = listOf("Hmm, nice") }
         run.go()
         assertEquals(listOf<Act>(Act.Tap(3)), run.acts)
-        assertEquals(2, run.warnings.size)
+        assertEquals(2, run.questions)
         assertTrue(run.pasts[1].last().result, run.pasts[1].last().result.startsWith("Not done."))
     }
 

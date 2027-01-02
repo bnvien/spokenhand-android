@@ -26,9 +26,10 @@ class FinalGateTest {
         var onTheWay: () -> Unit = {}
         var took = true
         var comes: () -> Done = { Done.Changed(page) }
-        private val gate = SpokenFinal(window, { now.also { clockRead() } }, { fail("Nothing is waited for") }, { drawing() },
-            { words, _, _ -> throw AssertionError("Nothing is announced: $words") }, available = { available }, timing = { marks += it })
-        fun run() = gate.run("", { current }, kind, agreed = true) { allowed ->
+        private val gate = SpokenFinal(window, { now.also { clockRead() } }, { drawing() }, { available }, timing = { marks += it })
+        private val action = ActionFacts("Chat", kind, "Go", listOf("Mira"), listOf("See you at six"), emptyList())
+        val asked = HeldStep(Decision(Act.Tap(1), "Doing it", Effect.COMMIT), action, page, "", "")
+        fun run(yes: HeldStep? = asked, about: ActionFacts = action) = gate.run(yes, about, { current }) { allowed ->
             onTheWay()
             if (!allowed()) Done.Refused(Hands.CHANGED, untouched = true) else {
                 taps++
@@ -216,17 +217,29 @@ class FinalGateTest {
     }
 
     @Test fun whatWasStoppedSaysSoAndWhatCouldNotBeAskedSaysWhy() {
-        for ((how, stop) in stops - "Stop by voice") with(Tap()) {
+        for ((how, stop) in stops) with(Tap()) {
             drawing = { frame(); stop(); true }
             assertEquals(how, if (how == "no voice any more") SpokenFinal.FAILED else SpokenFinal.INTERRUPTED, (run() as Done.Refused).reason)
         }
     }
 
-    /** Nobody said yes: the lock itself stays shut, whoever calls it. */
-    @Test fun withoutAYesItStaysShut() {
-        val gate = inertSpeech()
-        val shut = gate.run("", { true }) { throw AssertionError("Nobody said yes") }
-        assertEquals(Done.Refused(SpokenFinal.LAST_TAP, untouched = true), shut)
-        assertFalse(gate.window.active)
+    /** Nobody said yes, or it was about something else: the lock itself stays shut, whoever calls it. */
+    @Test fun withoutAYesToThisVeryActionItStaysShut() = with(Tap()) {
+        onTheWay = { throw AssertionError("Nobody said yes") }
+        val action = ActionFacts("Chat", AgentGate.Kind.SEND, "Go", listOf("Mira"), listOf("See you at six"), emptyList())
+        for (shut in listOf(run(yes = null), run(about = action.copy(recipientOrItem = listOf("Ben"))), run(about = action.copy(content = listOf("See you at nine"))),
+            run(about = action.copy(amount = listOf("$5"))), run(about = action.copy(attachments = listOf("plan.pdf"))), run(about = action.copy(kind = AgentGate.Kind.POST)))) {
+            assertEquals(Done.Refused(SpokenFinal.LAST_TAP, untouched = true), shut)
+            assertFalse(window.active)
+        }
+        assertEquals(0, taps)
+    }
+
+    /** The worker was told to end while it waited for the icon. It stays told. */
+    @Test fun anEndedWorkerStaysEnded() = with(Tap()) {
+        drawing = { throw InterruptedException() }
+        assertTrue(run().untouched())
+        assertTrue(Thread.interrupted())
+        assertEquals(0, taps)
     }
 }

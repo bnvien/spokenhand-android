@@ -10,7 +10,7 @@ The planner comes from OpenAI or Anthropic; hearing is Android's own on-device r
 - **Decision model:** OpenAI Decisions API (the model GPT-6 Luna), unless changed, or Gemini Decision 2 (`QuickModel.kt`). It chooses skills and simple moves beside the planner through its company's Decisions API and gets no picture, so choosing it leaves the sharing of the screen as it is. It is saved as `quick_model` and cannot be changed during a call. [More](skills.md#opened-before-the-planner-asks).
 - **API key or subscription** lets the OpenAI planner and helper run on your ChatGPT subscription. The choice is saved as `openai_on_subscription`. `ChatGpt.body` leaves out unsupported parameters and sends Fast as `priority`. The voice and the decision model keep using their keys. The lab has a stand-in in `tools/chatgpt_lab.mjs`.
 - **API keys:** a row for every key (`KeySlot.keys`). A key is needed while a chosen model is of that company (`Missing.stands`), else it is optional. OpenAI's is always needed, for the voice. Without Google's a call still starts, and the planner does those requests itself.
-- **Final actions:** no model checks them. Every final action the planner marks COMMIT (send, call, post, delete, share, purchase, or a drag that reaches other people or cannot be undone) waits for the owner's yes: the voice asks, the decision model reads what was said since the question, and the planner decides where that model is not sure. Silence, a no or a voice that is switched off does nothing. Where a language's file says `"announcements": true`, the step is announced aloud instead, with a 1.5 s Stop window. The planner also says what such a step does, for example COMMIT_SEND or COMMIT_BUY. The phone takes it from there and never from the name of the button, which can be in any language.
+- **Final actions:** no model checks them. Every final action the planner marks COMMIT (send, call, post, delete, share, purchase, or a drag that reaches other people or cannot be undone) waits for the owner's yes: the voice asks, the decision model reads what was said since the question, and the planner decides where that model is not sure. Silence, a no or a voice that is switched off does nothing. The planner also says what such a step does, for example COMMIT_SEND or COMMIT_BUY. The phone takes it from there and never from the name of the button, which can be in any language.
 
 ## How the planner searches
 
@@ -44,7 +44,7 @@ A plain answer is a `Finish`. If more steps follow, the planner starts a fresh c
 
 ## Add a voice model
 
-1. Write one `VoiceAgent`, as `LiveVoiceAgent` is one, and add its id, name, voices and constructor to `VoiceAgents`. The calls, tasks and warnings around it (`VoiceSession`) stay as they are.
+1. Write one `VoiceAgent`, as `LiveVoiceAgent` is one, and add its id, name, voices and constructor to `VoiceAgents`. The calls, tasks and questions around it (`VoiceSession`) stay as they are.
 2. With two models Setup needs a list for them again, on the page AI Models. A sample of each voice goes to `assets/voices/<model>/<voice>.m4a`.
 
 ## Add a hearing engine

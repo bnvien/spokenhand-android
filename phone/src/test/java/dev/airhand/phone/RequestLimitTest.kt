@@ -6,7 +6,6 @@ import org.junit.Test
 
 /** No request grows past [RequestLimit], and tidying up loses nothing and does nothing twice. The token counts are made up. */
 class RequestLimitTest {
-    @get:org.junit.Rule val announced: org.junit.rules.TestRule = Announcing()
     @get:Rule val pictures: org.junit.rules.TestRule = PicturesOn()
     private val permit = AccessWindow.agent({ 0L }) { true }
     private val companies = listOf<LineProfile>(OpenAiProfile.SOL_LOW_ULTRAFAST, ClaudeProfile.SONNET)
@@ -121,14 +120,14 @@ class RequestLimitTest {
         assertTrue(RequestLimit.TIDY < RequestLimit.NEVER && RequestLimit.NEVER < 272_000)
     }
 
-    /** Sixty pages with pictures, then a final button with its warning. The provider reports [counts]. */
+    /** Sixty pages with pictures, then a final button that they are asked about. The provider reports [counts]. */
     private inner class Pages : Hands {
         var at = 1
         val taps = mutableListOf<Int>()
-        val warnings = mutableListOf<String>()
+        var questions = 0
         var sent = 0
         private var id = 0L
-        override val spokenFinal = inertSpeech { words, _ -> warnings += words }
+        override val spokenFinal = inertSpeech()
         override fun apps() = listOf("Lab Pages")
         override fun observe() = ScreenView("lab", "Lab Pages", if (sent > 0) listOf(ScreenItem(1, "text", "Your order was sent")) else
             listOf(ScreenItem(1, "text", "Sheet $at of $LAST"), ScreenItem(2, "button", if (at == LAST) "Place order" else "Next", tappable = true, area = listOf(0, 800, 1000, 900))),
@@ -149,8 +148,8 @@ class RequestLimitTest {
                 else -> step("""{"op":"Tap","target":{"ref":2}}""")
             })
         }
-        val approval = LiveApproval().apply { input("Go through all sheets and place the order", false, false) }
-        val result = AgentLoop(line(profile, link).Request(), pages, AccessWindow.agent({ 0L }) { true }, approval).start("Go through all sheets and place the order", "run")
+        val approval = LiveApproval().apply { input("Go through all sheets and place the order", false, false); voiceExchange = ReviewExchange() }
+        val result = AgentLoop(line(profile, link).Request(), pages, AccessWindow.agent({ 0L }) { true }, approval, readAnswer = YES_TO_ALL).withYeses("Go through all sheets and place the order") { assertEquals(0, pages.sent); pages.questions++ }
         return Triple(pages, link, result)
     }
 
@@ -159,7 +158,7 @@ class RequestLimitTest {
             val (pages, link, result) = task(profile, counts)
             assertEquals(result.summary, AgentState.FINISH, result.state)
             assertEquals((1 until LAST).toList(), pages.taps)
-            assertEquals(1 to 1, pages.sent to pages.warnings.size)
+            assertEquals(1 to 1, pages.sent to pages.questions)
             assertEquals(LAST + 1, link.packets.size)
             // Without counts every packet is reckoned at its bytes, the answer form each time again, so it happens more often than it must.
             assertTrue("${link.begins}", link.begins.size in 2..(if (counts(1) == null) 15 else 4))
@@ -168,12 +167,12 @@ class RequestLimitTest {
         }
     }
 
-    @Test fun tidyingRightBeforeTheWarningNeitherLosesNorRepeatsTheFinalStep() {
+    @Test fun tidyingRightBeforeTheQuestionNeitherLosesNorRepeatsTheFinalStep() {
         for (profile in companies) for (at in listOf(LAST - 1, LAST)) {
             val (pages, link, result) = task(profile) { if (it == at) RequestLimit.TIDY else 15_000 }
             assertEquals(listOf(1, at + 1), link.begins)
             assertEquals(result.summary, AgentState.FINISH, result.state)
-            assertEquals(1 to 1, pages.sent to pages.warnings.size)
+            assertEquals(1 to 1, pages.sent to pages.questions)
             assertEquals(LAST - 1, pages.taps.size)
             // The new conversation knows that the order is out.
             if (at == LAST) assertTrue("Placing the order" in link.packets.last() && "Never repeat one" in link.packets.last())

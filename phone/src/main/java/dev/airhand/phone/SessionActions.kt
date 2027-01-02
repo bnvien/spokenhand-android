@@ -73,15 +73,6 @@ internal class SessionActions {
         }
     }
 
-    /** Whether an earlier final action of this request, or the same action earlier in the session, has a receipt or an
-     * observed status. A Stop of such an action is not offered for a spoken retry. */
-    @Synchronized
-    fun completedBefore(action: ActionFacts, run: String, words: List<String>): Boolean = records.any {
-        if (it.run != run && key(it.facts) != key(action) && !sameTarget(it.facts, action)) return@any false
-        // A different action in this same request can see what appeared after dispatch.
-        it.receipt != null || it.observedStatus != null && it.run == run && it.words == words && !similar(it.facts, action)
-    }
-
     @Synchronized
     @Suppress("UNUSED_PARAMETER")
     fun refusal(action: ActionFacts, run: String, words: List<String>): Done.Refused? =

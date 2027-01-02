@@ -8,7 +8,6 @@ import org.junit.Test
  * does today. Tests named ...Finding pin a behaviour that is known as a problem; flip them when it is fixed.
  */
 class SessionThreadReviewTest {
-    @get:org.junit.Rule val announced: org.junit.rules.TestRule = Announcing()
     private fun read(text: String) = checkNotNull(EngineJson.read("{\"t\":$text}"))["t"] as List<*>
     private fun area(i: Int) = listOf(65, i * 95, 935, i * 95 + 80)
     private fun item(ref: Int, role: String, text: String, hint: String = "") =

@@ -6,7 +6,6 @@ import org.junit.Test
 
 /** GPT Live 1.2 is the only voice model. Whatever a phone has stored, a call starts with it and with a voice it has. */
 class VoiceModelTest {
-    @get:org.junit.Rule val announced: org.junit.rules.TestRule = Announcing()
     @Test fun everyStoredModelAndNoneStartsWithLive() {
         for (stored in listOf("gpt-realtime-2.1", null, "", "android", "gpt-live-1.1", "gpt-live-1.2", "unknown")) {
             val model = VoiceAgents.stored(stored)

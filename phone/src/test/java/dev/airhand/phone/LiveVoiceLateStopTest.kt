@@ -5,7 +5,6 @@ import org.junit.Test
 
 /** Synthetic Live packets and microphone frames. No Android queue, socket or speaker. */
 internal class LiveVoiceLateStopTest : VoiceAudio, VoiceAgentHost, LiveVoiceTransport {
-    @get:org.junit.Rule val announced: org.junit.rules.TestRule = Announcing()
     override val rateHz = 24_000
     override val readback = ReadbackWindow()
     private lateinit var mic: (ShortArray) -> Unit

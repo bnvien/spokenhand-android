@@ -4,7 +4,6 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class CommitReviewTest {
-    @get:org.junit.Rule val announced: org.junit.rules.TestRule = Announcing()
     private val words = "Text Sam Lee Hello"
     private val send = Decision(Act.Tap(1), "Sending", Effect.COMMIT, kind = AgentGate.Kind.SEND)
     private fun chat(name: String = "Sam Lee", body: String = "Hello", label: String = "Send") =
@@ -14,13 +13,10 @@ class CommitReviewTest {
             ScreenItem(3, "field", body, "Message", editable = true, area = listOf(0, 750, 950, 880)))).pictured()
 
     private inner class Phone : Hands {
-        override val spokenFinal = inertSpeech { words, _ ->
-            assertEquals(expected, words)
-            events += "announcement"
-            duringSpeech()
-        }
-        var expected = "Sending a message to Sam Lee. Hello"
-        var duringSpeech = {}
+        override val spokenFinal = inertSpeech { behindTheYes() }
+        var expected = "Shall I send this to Sam Lee: “Hello”?"
+        /** The page is as it was when they said yes, and then this happens. */
+        var behindTheYes = {}
         val events = mutableListOf<String>()
         var screen = chat()
         var active = true
@@ -28,7 +24,6 @@ class CommitReviewTest {
         var result: Done? = null
         val actions = SessionActions()
         val permit = AccessWindow.agent({ 0L }) { true }
-        val reviews = mutableListOf<Pair<List<String>, ActionFacts>>()
         override fun apps() = listOf("Chat")
         override fun observe() = screen
         var fresh: () -> ScreenView = { screen }
@@ -38,69 +33,67 @@ class CommitReviewTest {
             return result ?: Done.Changed(screen)
         }
         val brain = EngineInfo(Part.BRAIN, "fake", "Fake", Runs.PHONE)
-        fun executor(live: LiveApproval? = null) = AgentExecutor(this, permit, { waiting }, actions).forRun("request", live)
-        fun step(step: Decision = send, owner: String = words, live: LiveApproval? = null) =
-            executor(live).execute("planner paraphrase", screen, apps(), step, listOf(owner)) { active }
+        fun executor() = AgentExecutor(this, permit, { waiting }, actions).inACall()
+        fun asked(question: String) { assertEquals(expected, question); events += "question" }
+        fun step(step: Decision = send, owner: String = words) =
+            executor().withAYes(screen, step, listOf(owner), apps(), between = { asked(it.question) }) { active }
+        fun loop(brain: Brain) = AgentLoop(brain, this, permit, LiveApproval().apply { voiceExchange = ReviewExchange() }, actions = actions, readAnswer = YES_TO_ALL).withYeses(words, asked = ::asked)
     }
 
-    @Test fun sendsUseLocalSpeechWithoutAReviewerOnPanelAndLive() {
-        for (live in listOf(false, true)) with(Phone()) {
-            val approval = if (live) LiveApproval().apply { input(words, true, false) } else null
-            assertTrue(step(live = approval) is Done.Changed)
-            assertEquals(listOf("announcement", "fresh", "act"), events)
-            assertTrue(reviews.isEmpty())
-        }
+    @Test fun aSendIsAskedAboutAndThenDone() = with(Phone()) {
+        assertTrue(step() is Done.Changed)
+        assertEquals(listOf("question", "fresh", "act"), events)
     }
 
-    @Test fun aDeleteIsAnnouncedInThePlannersWordsWithoutAReviewer() = with(Phone()) {
+    @Test fun aDeleteIsAskedAboutInThePlannersWords() = with(Phone()) {
         screen = ScreenView("notes", "Notes", listOf(ScreenItem(1, "button", "Delete", tappable = true),
             ScreenItem(2, "heading", "Packing"), ScreenItem(3, "text", "Hat and water")))
-        expected = "Deleting the note Packing."
-        val result = step(send.copy(note = "Deleting the note Packing"), owner = "Delete the note called Packing")
+        expected = "Deleting the note Packing. Shall I do it?"
+        val result = step(send.copy(note = "Deleting the note Packing", kind = AgentGate.Kind.DELETE), owner = "Delete the note called Packing")
         assertTrue(result.toString(), result is Done.Changed)
-        assertEquals(listOf("announcement", "fresh", "act"), events)
+        assertEquals(listOf("question", "fresh", "act"), events)
     }
 
-    @Test fun aPostIsAnnouncedAndStopCancelsIt() {
+    @Test fun aPostIsAskedAboutAndAStopBehindTheYesCancelsIt() {
         for (stop in listOf(false, true)) with(Phone()) {
             screen = chat(label = "Post")
-            expected = "Posting to the feed: Hello."
-            if (stop) duringSpeech = { spokenFinal.window.interrupt() }
+            expected = "Posting to the feed: Hello. Shall I do it?"
+            if (stop) behindTheYes = { spokenFinal.window.interrupt() }
             val result = step(send.copy(note = "Posting to the feed", recipient = "Hello", kind = AgentGate.Kind.POST), owner = "Post Hello to the feed")
             if (stop) {
                 assertTrue(result.toString(), result is Done.Refused && result.untouched)
-                assertEquals(listOf("announcement"), events)
+                assertEquals(listOf("question"), events)
             } else {
                 assertTrue(result.toString(), result is Done.Changed)
-                assertEquals(listOf("announcement", "fresh", "act"), events)
+                assertEquals(listOf("question", "fresh", "act"), events)
             }
         }
     }
 
-    @Test fun unrelatedScreenMetadataDoesNotChangeTheAnnouncedMessage() {
+    @Test fun unrelatedScreenMetadataDoesNotChangeTheMessage() {
         for (next in listOf(chat().copy(partial = true), chat().copy(identifiers = true),
                 chat().copy(panes = listOf(Pane("chat", "Chat", "left", true, listOf(0, 0, 500, 1000)))))) with(Phone()) {
-            duringSpeech = { screen = next }
+            behindTheYes = { screen = next }
             assertTrue(step() is Done.Changed)
-            assertEquals(listOf("announcement", "fresh", "act"), events)
+            assertEquals(listOf("question", "fresh", "act"), events)
         }
     }
 
-    @Test fun aChangedScreenNoLongerStopsTheAnnouncedTapButTheOwnerStill() {
+    @Test fun aScreenThatChangesOnTheWayToTheTapDoesNotStopItButTheOwnerDoes() {
         for (next in listOf(chat("Pat"), chat(body = "Changed"), chat().copy(partial = true, cut = setOf(2)),
                 chat().copy(identifiers = true))) with(Phone()) {
-            duringSpeech = { screen = next }
+            behindTheYes = { screen = next }
             assertTrue(step() is Done.Changed)
-            assertEquals(listOf("announcement", "fresh", "act"), events)
+            assertEquals(listOf("question", "fresh", "act"), events)
         }
         for (pause in listOf(false, true)) with(Phone()) {
-            duringSpeech = { if (pause) waiting = true else active = false }
+            behindTheYes = { if (pause) waiting = true else active = false }
             assertTrue((step() as Done.Refused).untouched)
-            assertEquals(listOf("announcement"), events)
+            assertEquals(listOf("question"), events)
         }
     }
 
-    @Test fun stoppedAndFailedAnnouncementsNeverAskThePlannerForAnotherWay() {
+    @Test fun aStoppedTapOrAMissingIconNeverAsksThePlannerForAnotherWay() {
         for (mode in listOf("stop", "failed")) with(Phone()) {
             var plans = 0
             val brain = object : Brain {
@@ -111,24 +104,23 @@ class CommitReviewTest {
                     return send.copy(note = "Sending attempt $plans")
                 }
             }
-            duringSpeech = {
+            behindTheYes = {
                 when (mode) {
                     "stop" -> spokenFinal.window.interrupt()
-                    "failed" -> error("playback failed")
+                    "failed" -> error("no icon")
                 }
             }
-            val result = AgentLoop(brain, this, permit, actions = actions).start(words, "test")
+            val result = loop(brain)
             assertEquals(AgentState.FAILED, result.state)
             assertEquals(if (mode == "stop") SpokenFinal.INTERRUPTED else SpokenFinal.FAILED, result.summary)
             assertEquals(1, plans)
-            assertEquals(1, events.count { it == "announcement" })
+            assertEquals(1, events.count { it == "question" })
             assertFalse("act" in events)
-            assertTrue(reviews.isEmpty())
         }
     }
 
-    /** The planner is told and may decide, but the same tap on the same screen is never announced again. */
-    @Test fun aMissingControlIsReportedToThePlannerAndTheSameTapIsNotAnnouncedAgain() = with(Phone()) {
+    /** The planner is told and may decide, but the same tap on the same screen is never asked about again. */
+    @Test fun aMissingControlIsReportedToThePlannerAndTheSameTapIsNotAskedAboutAgain() = with(Phone()) {
         var plans = 0
         val brain = object : Brain {
             override val info = this@with.brain
@@ -140,24 +132,25 @@ class CommitReviewTest {
             }
         }
         // Only the dispatch-time look misses the button; the planner's next look sees the same screen as before.
-        var missing = true
+        var missing = false
+        behindTheYes = { missing = true }
         val gone = chat().let { it.copy(items = it.items.drop(1)) }
         fresh = { if (missing) gone.also { missing = false } else screen }
-        val result = AgentLoop(brain, this, permit, actions = actions).start(words, "test")
+        val result = loop(brain)
         assertEquals(AgentState.FAILED, result.state)
         assertEquals(Hands.MISSING, result.summary)
         assertEquals(2, plans)
-        assertEquals(1, events.count { it == "announcement" })
+        assertEquals(1, events.count { it == "question" })
         assertFalse("act" in events)
     }
 
-    @Test fun changedOwnerWordsInvalidateAnAnnouncement() = with(Phone()) {
+    @Test fun changedOwnerWordsInvalidateAYes() = with(Phone()) {
         val runner = executor()
         val owner = mutableListOf(words)
-        duringSpeech = { owner += "Cancel" }
-        val result = runner.execute(words, screen, apps(), send, owner)
+        behindTheYes = { owner += "Cancel" }
+        val result = runner.withAYes(screen, send, owner, apps(), between = { events += "question" })
         assertTrue(result is Done.Refused && result.untouched)
-        assertEquals(listOf("announcement"), events)
+        assertEquals(listOf("question"), events)
         assertFalse(runner.attempted)
     }
 

@@ -432,7 +432,6 @@ internal class ModelWarning(
     /** Ask the model to say [words]; returns once the phrase played, or false with
      *  [ReadbackWindow.Ticket.failure] set to the refusal reason. */
     fun speak(words: String, ticket: ReadbackWindow.Ticket, valid: () -> Boolean, request: (String) -> Boolean): Boolean {
-        if (ticket.feedback) return true
         // Reached only with the fallback switched off: never dispatch on an unverifiable warning.
         if (!capable()) return refuse(ticket, "no_word_timing")
         val phrase = if (ticket.lead.isEmpty()) PhraseMatch.phrase(words) else PhraseMatch.bare(ticket.lead)

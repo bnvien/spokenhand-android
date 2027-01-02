@@ -5,7 +5,6 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class WaveReadbackTest {
-    @get:org.junit.Rule val announced: org.junit.rules.TestRule = Announcing()
     @Test fun cancellingEntryNeedsANewIconDrawEvenIfTheViewNeverWentAway() {
         val icon = StopIconDrawing()
         assertFalse(icon.ready)
@@ -45,77 +44,53 @@ class WaveReadbackTest {
         assertFalse(window.stopReady(ticket, 220))
     }
 
-    /** Real readback, wave and aim lifetimes with synthetic traversal, sound and main-thread dispatch. */
-    @Test fun competingAimEntryStopAndDetachNeverStealStopOrDispatchTwice() {
-        for (mode in listOf("complete", "missing draw", "close", "rebuild", "recognized", "stop feedback")) {
+    /** The real lock and the real wave and aim lifetimes, with a stand-in for drawing and for the main thread. */
+    @Test fun anAimTheEntryWaveAndADetachNeverTakeTheIconAway() {
+        for (mode in listOf("complete", "missing draw", "close", "rebuild")) {
             val window = ReadbackWindow()
             val playback = WavePlayback()
             val icon = StopIconDrawing().apply { wave = true }
             val entry = playback.start(WavePass.entry) { icon.wave = false }
             entry.frame(.2f)
             val stale = window.aimToken()
-            var pass = true // pointer prepared before readback
+            var pass = true // a pointer prepared before the final tap
             var now = 0L
             var attempts = 0
-            var sounds = 0
-            lateinit var current: ReadbackWindow.Ticket
-            fun frame() {
-                assertFalse(pass)
-                assertFalse(window.allowsAim(stale))
-                assertFalse(window.allowsAim(window.aimToken()))
-                assertNull(entry.frame(.9f))
-                entry.finish()
-                window.stopFrame(current, icon.ready, now)
-            }
-            val gate = SpokenFinal(window, { now }, { step ->
-                now += step
-                frame()
-                if (mode == "close" && now == 1_600L) window.interrupt()
-                if (mode == "rebuild" && now == 200L) {
-                    window.interrupt()
-                    playback.cancel()
-                    icon.drawn() // a replacement cannot revive the old ticket
-                }
-            }, { ticket ->
-                current = ticket
+            val gate = SpokenFinal(window, { now }, { ticket ->
                 playback.cancel()
                 pass = false
                 if (mode != "missing draw") icon.drawn()
-                frame()
+                repeat(2) {
+                    now += 20
+                    assertFalse(window.allowsAim(stale))
+                    assertFalse(window.allowsAim(window.aimToken()))
+                    assertNull(entry.frame(.9f))
+                    entry.finish()
+                    window.stopFrame(ticket, icon.ready, now)
+                }
+                if (mode == "close") window.interrupt()
+                if (mode == "rebuild") {
+                    window.interrupt()
+                    playback.cancel()
+                    icon.drawn() // a replacement cannot revive the old ticket
+                    window.stopFrame(ticket, icon.ready, now)
+                }
                 window.stopReady(ticket, now)
-            }, { _, ticket, valid ->
-                assertTrue(valid())
-                assertTrue(icon.ready)
-                assertFalse(pass)
-                sounds++
-                ticket.playing = true
-                now += 100
-                frame()
-                if (ticket.feedback) {
-                    if (mode == "stop feedback") window.interrupt()
-                } else if (mode == "recognized" || mode == "stop feedback") window.recognized(ticket, "recognizer")
-                valid()
             }, beforeTap = {
                 assertTrue(icon.ready)
                 assertFalse(pass)
-                assertEquals(1_600L, now)
                 pass = true
                 true
-            }, feedback = true)
-            val result = gate.run("Calling example.", { true }, AgentGate.Kind.CALL) { valid ->
+            })
+            val facts = ActionFacts("Phone", AgentGate.Kind.CALL, "Call", listOf("Nell Ford"), emptyList(), emptyList())
+            val held = HeldStep(Decision(Act.Tap(1), "Calling", Effect.COMMIT), facts, ScreenView("phone", "Phone", emptyList()), "", "")
+            gate.run(held, facts, { true }) { valid ->
                 assertTrue(valid() && gate.beforeTap() && valid())
-                assertTrue(pass)
                 attempts++
                 Done.Refused("unknown")
-            } as Done.Refused
+            }
             assertEquals(mode, if (mode == "complete") 1 else 0, attempts)
             assertEquals(mode == "complete", pass)
-            assertEquals(when (mode) {
-                "missing draw" -> 0
-                "recognized", "stop feedback" -> 2
-                else -> 1
-            }, sounds)
-            if (sounds == 2) assertEquals(mode == "recognized", result.interruptedFinal?.acknowledged)
             assertFalse(window.active)
             assertFalse(window.allowsAim(stale))
             assertTrue(window.allowsAim(window.aimToken()))

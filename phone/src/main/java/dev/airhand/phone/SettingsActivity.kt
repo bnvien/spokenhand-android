@@ -429,10 +429,8 @@ class SettingsActivity : Screen() {
         subheading("End a call with")
         gap(4)
         words { goodbye }
-        if (!now.announces) {
-            divider()
-            label("Messages, calls and purchases: $APP_NAME asks first, and only your yes does it.", 14, quiet)
-        }
+        divider()
+        label("Messages, calls and purchases: $APP_NAME asks first, and only your yes does it.", 14, quiet)
     }
 
     private fun LinearLayout.memoryCard() {
@@ -808,13 +806,7 @@ class SettingsActivity : Screen() {
             addView(quickCard(), -1, -2)
             gap(12)
         }
-        // Only the small ear for a spoken "Stop" ([StopModel]) still runs on the phone, where final actions are announced. Nothing to switch.
-        if (Languages.now.announces) addView(card().apply {
-            heading("On your phone")
-            gap(4)
-            label("A tiny AI listens for \"Stop\" while $APP_NAME announces a final action. It works without the internet.", 14, quiet)
-        }, -1, -2)
-        // There is no “Check recipients” switch: before every final action the owner hears whom it is for.
+        // There is no “Check recipients” switch: before every final action the owner is asked, with whom it is for.
     }
 
     private fun helperCard() = card().apply {

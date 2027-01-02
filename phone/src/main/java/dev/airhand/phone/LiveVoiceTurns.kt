@@ -31,9 +31,7 @@ internal class LiveVoiceTurns(
      *  outside it, where only the bare word does. */
     private val stopWindow: () -> ((String) -> Boolean)? = { null },
     private val overlapping: (String, Boolean) -> Unit = heard,
-    private val guarded: () -> Boolean = { false },
-    private val resume: (String?, Int, Int) -> Unit = { _, _, _ -> },
-    // A rejected guarded caption cannot borrow an unrelated task's late Stop claim.
+    // A rejected caption cannot borrow an unrelated task's late Stop claim.
     private val handoff: (String, String, String, Int) -> Long? = { id, text, _, _ ->
         request(id, text)
         phoneTurn()
@@ -228,10 +226,6 @@ internal class LiveVoiceTurns(
     private var closed = false
     private var quickCaption: Caption? = null
 
-    private fun continuing(caption: Caption) = guarded() &&
-        !caption.overlap && !overlapsPlayback(caption.start, caption.end) &&
-        !caption.continuation && earlier.isEmpty() && SpokenResume.command(caption.text)
-
     // The delegation can run ahead of its caption. Only the first separate input
     // in that gap can brake the matched task. Never reopen the request itself.
     private fun allowLateBrake(text: String, turn: Long?) {
@@ -280,13 +274,9 @@ internal class LiveVoiceTurns(
     private fun pause(caption: Caption) = if (pending == null && replyStarted <= caption.start && caption.fired == null && quickCaption == null &&
         !caption.control && !closes(caption)) PAUSE_MS else MAX_AGE_MS
 
-    fun words(piece: LiveVoiceWire.Words, busy: Boolean) {
-        if (piece.delta.isEmpty()) return
-        val blank = piece.owner && piece.delta.isBlank()
-        // Live can send a piece without a word long after the last one. Behind "Continue" more may follow it, a "?" for instance, and a stopped
-        // message must not go out for a question. So there the wait begins again. It counts as said right behind the word then.
-        val event = owner?.takeIf { blank && !it.final && piece.start - it.end > GAP_MS && continuing(it) }
-            ?.let { LiveVoiceWire.Words(true, piece.delta, it.end, it.end) } ?: piece
+    fun words(event: LiveVoiceWire.Words, busy: Boolean) {
+        if (event.delta.isEmpty()) return
+        val blank = event.owner && event.delta.isBlank()
         if (event.owner) {
             if (event.end <= consumedThrough) return lateInput(event)
             lastInputEnd = maxOf(lastInputEnd, event.end)
@@ -303,8 +293,7 @@ internal class LiveVoiceTurns(
         val answered = event.owner && caption != null && caption.start < replyStarted &&
             event.start >= replyStarted && spoken
         val overlap = event.owner && overlapsPlayback(event.start, event.end)
-        if (caption == null || event.start - caption.end > GAP_MS || caption.final || answered ||
-            caption.overlap && !overlap && guarded() && event.start - caption.end >= 200) {
+        if (caption == null || event.start - caption.end > GAP_MS || caption.final || answered) {
             // Live can send a piece without a word long after the last one, and hand the request over only then. As a caption of its
             // own it would stand in the place of the words. How old those are still counts from their own end.
             if (blank) return
@@ -339,7 +328,7 @@ internal class LiveVoiceTurns(
             caption.continuation = earlier.isNotEmpty()
             caption.lead = lead
             // The reply began in the owner's pause, and they went on with their sentence: the request is all of it, not its last words.
-            if (answered && lead.isNotEmpty() && !guarded()) earlier += lead
+            if (answered && lead.isNotEmpty()) earlier += lead
             caption.after = reply
             if (event.owner) owner = caption else { model = caption; reply = caption }
         }
@@ -398,17 +387,6 @@ internal class LiveVoiceTurns(
             caption.finish()
             // Whether Live gave any owner words at all, e.g. after the planner's question. Offsets only.
             if (event.owner) note("owner caption ${caption.start}-${caption.end} overlap=${caption.overlap} control=${caption.control}")
-            // Live has no final input event. Wait out the full caption gap even if a
-            // delegation raced ahead. This consumes the caption once, with or without it.
-            if (event.owner && owner === caption && continuing(caption)) {
-                val handoff = pending?.takeIf { it.offset >= caption.start }
-                pending = null
-                consumedThrough = maxOf(consumedThrough, caption.end)
-                owner = null
-                quickCaption = null
-                resume(handoff?.id, caption.start, caption.end)
-                return@later
-            }
             // Live can return just the tail of its sign-off. Never infer consent from that
             // fragment, a quoted phrase, or the last part of a longer request.
             if (!event.owner) return@later
@@ -476,7 +454,6 @@ internal class LiveVoiceTurns(
         // A transcript can arrive after delegation. Never substitute the assistant's words or a previous task.
         later(GAP_MS) {
             if (pending === event) {
-                if (owner?.let(::continuing) == true) return@later
                 // Live sometimes delegates again during or just after a task. Give a late
                 // transcript the normal grace period, then close only this empty hand-off.
                 // Never advance the speech watermark past words we haven't received.
@@ -515,7 +492,6 @@ internal class LiveVoiceTurns(
         val caption = owner ?: return
         if (caption.start <= event.offset && event.offset - caption.end in -GAP_MS..MAX_AGE_MS &&
             caption.text.isNotBlank()) matching()
-        if (continuing(caption)) return
         val captured = caption.text
         // If Live delegated in the middle of a media phrase, keep listening through its
         // usual late-caption window instead of sending a fragment to the planner.

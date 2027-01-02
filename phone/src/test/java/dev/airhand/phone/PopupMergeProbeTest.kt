@@ -5,7 +5,6 @@ import org.junit.Test
 
 /** Another app's small popup over the app being used, read through ScreenReader.summarize. Synthetic apps and people. */
 class PopupMergeProbeTest {
-    @get:org.junit.Rule val announced: org.junit.rules.TestRule = Announcing()
     private val messages = "com.google.android.apps.messaging"
     private val whole = listOf(0, 0, 1000, 2000)
     private val small = listOf(100, 1300, 900, 1560)
@@ -30,8 +29,7 @@ class PopupMergeProbeTest {
     private fun run(goal: String, page: ScreenView, ref: Int): List<Act> {
         val phone = Phone(page)
         AgentExecutor(phone, AccessWindow.agent({ 0L }) { true })
-            .forRun("run", null)
-            .execute(goal, page, emptyList(), Decision(Act.Tap(ref), "Send", Effect.COMMIT), listOf(goal))
+            .inACall().withAYes(page, Decision(Act.Tap(ref), "Send", Effect.COMMIT), listOf(goal))
         return phone.sent
     }
 

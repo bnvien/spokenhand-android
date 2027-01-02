@@ -6,7 +6,6 @@ import org.junit.Test
 
 /** A spoken Stop in a call. The Live adapter and the session are real; the service, clock and phone are not. */
 class CallStopTest {
-    @get:org.junit.Rule val announced: org.junit.rules.TestRule = Announcing()
     private class Room : SessionHost, VoiceAudio, LiveVoiceTransport {
         val begun = mutableListOf<String>()
         val sent = mutableListOf<Map<*, *>>()
@@ -194,60 +193,28 @@ class CallStopTest {
         val first = "Send the draft to Morgan"
         room.say(first)
         repeat(24) { room.sound() }
-        val gate = SpokenFinal(room.readback, room::clock, room::pass, { true },
-            audible = { _, _, valid ->
-                // The microphone is at 4800. The next request is at 5400–5800 and Stop at 6100–6500.
-                for (ms in 200L..3_000L step 200) room.later(ms) { room.sound() }
-                room.later(1_400) { room.caption("Find the library hours") }
-                room.later(1_850) { room.handoffThrough(6_600, pause = 300) }
-                room.later(2_300) { room.caption("Stop") }
-                valid()
-            })
-        val result = gate.run("Sending a message to Morgan.", { true }, AgentGate.Kind.SEND) {
-            Done.Changed(ScreenView("example.chat", "Chat", emptyList()))
+        // The owner goes on while the tap they agreed to waits for the icon.
+        val gate = inertSpeech(window = room.readback) {
+            // The microphone is at 4800. The next request is at 5400–5800 and Stop at 6100–6500.
+            for (ms in 200L..3_000L step 200) room.later(ms) { room.sound() }
+            room.later(1_400) { room.caption("Find the library hours") }
+            room.later(1_850) { room.handoffThrough(6_600, pause = 300) }
+            room.later(2_300) { room.caption("Stop") }
+            room.pass(1_500)
         }
-        val held = (result as? Done.Refused)?.interruptedFinal
-        assertTrue("result=$result", held != null || result is Done.Changed)
+        val page = ScreenView("example.chat", "Chat", emptyList())
+        val facts = ActionFacts("Chat", AgentGate.Kind.SEND, "Send", listOf("Morgan"), emptyList(), emptyList())
+        val result = gate.run(HeldStep(Decision(Act.Tap(1), "Sending", Effect.COMMIT), facts, page, "", ""), facts, { true }) { Done.Changed(page) }
+        assertTrue("$result", result is Done.Changed)
+        room.pass(1_500)
         // Run the posted handoff, if any. Only deliver the first result if that request still owns the session.
         room.pass(0)
-        if (room.begun.size == 1) room.session.result(if (held != null)
-            AgentResult(AgentState.STOPPED, "Stopped.", 1, "r", FeedbackKind.STOPPED, 1, interruptedFinal = held)
-            else AgentResult(AgentState.FINISH, "Sent.", 1, "r", FeedbackKind.SENT, 1))
+        if (room.begun.size == 1) room.session.result(AgentResult(AgentState.FINISH, "Sent.", 1, "r", FeedbackKind.SENT, 1))
         room.pass(4_000)
         val busy = room.session.busy
         val stops = room.stops
         room.session.stop()
-        assertFalse("held=$held begun=${room.begun} stops=$stops busy=$busy", busy && room.begun.size > 1)
-    }
-
-    @Test fun reviewALocalWarningEchoWithOneMisheardWordCannotBecomeARequest() {
-        for (echo in listOf("Bye. Check the calendar.", "Goodbye. Check the calendar.")) {
-            val room = Room().open()
-            val request = "Send the draft to Morgan"
-            room.say(request)
-            assertEquals(listOf(request), room.begun)
-            repeat(14) { room.sound() }
-            val gate = SpokenFinal(room.readback, room::clock, room::pass, { true }, feedback = true,
-                audible = { _, ticket, valid ->
-                    if (!ticket.feedback) {
-                        ticket.playing = true
-                        repeat(16) { room.sound() }
-                        // Room's second input is at 5400–5800, inside the local warning.
-                        assertTrue(room.readback.overlapsPlayback(5_400, 5_800))
-                        room.say(echo)
-                    }
-                    valid()
-                })
-            val result = gate.run(SpokenFinal.sendWords("Morgan", "Bye. Check the calendar."), { true }, AgentGate.Kind.SEND) {
-                Done.Changed(ScreenView("example.chat", "Chat", emptyList()))
-            }
-            val held = (result as? Done.Refused)?.interruptedFinal
-            if (held != null) room.session.result(AgentResult(AgentState.STOPPED, "Stopped.", 1, "r", FeedbackKind.STOPPED, 1,
-                interruptedFinal = held))
-            room.pass(2_000)
-            room.session.stop()
-            assertEquals(echo, listOf(request), room.begun)
-        }
+        assertFalse("begun=${room.begun} stops=$stops busy=$busy", busy && room.begun.size > 1)
     }
 
     @Test fun aSpokenStopAfterTheActionWentOutIsAnsweredAloud() {
@@ -282,7 +249,7 @@ class CallStopTest {
         room.pass(3_000)
         assertTrue(room.session.ownersFloor)
         val ticket = checkNotNull(room.readback.begin())
-        assertFalse("a warning is open", room.session.ownersFloor)
+        assertFalse("a final tap is on its way", room.session.ownersFloor)
         room.readback.end(ticket)
         room.session.stop()
         assertFalse(room.session.ownersFloor)
@@ -311,23 +278,6 @@ class CallStopTest {
         room.pass(3_000)
         assertTrue(room.spoken.toString(), room.spoken.any { it == "Stopped. The message was already sent." })
         assertTrue(room.spoken.none { "Too late" in it })
-        room.session.stop()
-    }
-
-    // Live hears the word before the phone has proof, so the task is over by the time the proof comes.
-    @Test fun theProofThatNothingWentOutIsHeardAfterASpokenStop() {
-        val room = Room().open()
-        room.say("Text Ari that I am running late")
-        val ticket = checkNotNull(room.readback.begin()).also { it.modelVoice = true }
-        room.caption("Stop")
-        assertTrue(ticket.voiceStopped)
-        room.readback.end(ticket)
-        room.sent.clear()
-        room.agent.confirmStopped(AgentGate.Kind.SEND)
-        room.agent.confirmStopped(AgentGate.Kind.SEND)
-        assertEquals("once", listOf("Message not sent. The message was not sent."), room.spoken)
-        room.voice()
-        assertEquals(1, room.played)
         room.session.stop()
     }
 

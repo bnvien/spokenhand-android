@@ -5,7 +5,6 @@ import org.junit.Test
 
 /** Deleting the item that is open. */
 class DeleteOpenReviewProbeTest {
-    @get:org.junit.Rule val announced: org.junit.rules.TestRule = Announcing()
     private fun button(ref: Int, text: String) = ScreenItem(ref, "button", text, tappable = true)
     private fun heading(text: String) = ScreenItem(2, "heading", text)
     private fun line(ref: Int, text: String) = ScreenItem(ref, "text", text)
@@ -43,9 +42,9 @@ class DeleteOpenReviewProbeTest {
     }
     private fun executor(device: Device) =
         AgentExecutor(device, AccessWindow.agent({ 0 }) { true })
-            .forRun("run", null)
+            .inACall()
     private fun Device.commit(ex: AgentExecutor, words: String) =
-        ex.execute(words, screen, apps(), step, listOf(words))
+        ex.withAYes(screen, step, listOf(words))
 
 
     private val page = ScreenView("mail", "Mail", listOf(heading("Team lunch"),

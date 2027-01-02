@@ -4,8 +4,7 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ReviewExchangeTest {
-    @get:org.junit.Rule val announced: org.junit.rules.TestRule = Announcing()
-    @Test fun callAndSendAfterClarificationGoStraightToLocalSpeechAndOneTap() {
+    @Test fun callAndSendAfterClarificationAreAskedAboutAndGetOneTap() {
         for (call in listOf(true, false)) {
             val events = mutableListOf<String>()
             val approval = LiveApproval().apply {
@@ -24,7 +23,7 @@ class ReviewExchangeTest {
                 ScreenItem(2, "heading", "Abuela", area = listOf(0, 0, 900, 100)),
                 ScreenItem(3, "field", "Hi", "Message", editable = true, area = listOf(0, 700, 800, 800))))
             val hands = object : Hands {
-                override val spokenFinal = inertSpeech { line, _ -> events += line }
+                override val spokenFinal = inertSpeech()
                 override fun apps() = listOf("Directory")
                 override fun observe() = screen
                 override fun quickLook() = screen.also { events += "fresh" }
@@ -50,12 +49,17 @@ class ReviewExchangeTest {
                     else -> Decision(Act.Finish("Done", "Done"), "Done")
                 }
             }
-            val loop = AgentLoop(brain, hands, AccessWindow.agent({ 0L }) { true }, approval)
+            val loop = AgentLoop(brain, hands, AccessWindow.agent({ 0L }) { true }, approval, readAnswer = YES_TO_ALL)
             assertEquals(AgentState.ASK, loop.start("new handoff", "test").state)
-            assertEquals(AgentState.FINISH, loop.resume("The default").state)
+            val question = loop.resume("The default")
+            assertEquals(AgentState.ASK, question.state)
+            events += question.summary
             assertEquals(approval.voiceExchange!!.ask("Which line?").owner("The default").wire(), loop.exchange.wire())
-            val words = if (call) "Calling the number ending in 0 1 1 8." else "Sending a message to Abuela. Hi"
-            assertEquals(listOf("decision", words, "fresh", "tap"), events.dropWhile { it != "decision" }.take(4))
+            assertEquals(AgentState.FINISH, loop.resume("Yes", said = listOf(false to question.summary, true to "Yes")).state)
+            val words = if (call) "Shall I call the number ending in 0 1 1 8?" else "Shall I send this to Abuela: “Hi”?"
+            val order = events.dropWhile { it != "decision" }
+            assertEquals("$events", listOf("decision", words), order.take(2))
+            assertEquals("$events", listOf("fresh", "tap"), order.take(order.indexOf("tap") + 1).takeLast(2))
             assertEquals(1, events.count { it == "tap" })
         }
     }

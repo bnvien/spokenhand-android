@@ -187,7 +187,7 @@ internal class CameraProbe(private val host: Instrumentation, private val ui: Ui
         shell("wm dismiss-keyguard")
         Thread.sleep(1_500)
         end()
-        announced()
+        finalTaps()
     }
 
     private val screen get() = Rect(service.getSystemService(android.view.WindowManager::class.java).currentWindowMetrics.bounds)
@@ -359,8 +359,8 @@ internal class CameraProbe(private val host: Instrumentation, private val ui: Ui
         home()
     }
 
-    /** The spoken warning: the camera button is no Stop, and Stop works with the camera on, in both sizes. */
-    private fun announced() {
+    /** A final tap on its way: the camera button is no Stop, and Stop works with the camera on, in both sizes. */
+    private fun finalTaps() {
         var ends = 0
         lateinit var live: LiveOverlay
         live = LiveOverlay(service, object : LiveOverlay.Listener {
@@ -371,33 +371,29 @@ internal class CameraProbe(private val host: Instrumentation, private val ui: Ui
         VoiceCaptions.modelOnly = true
         try {
             host.runOnMainSync { live.show(); live.on(LiveEvent.Voice(VoiceAgentState.WORKING)) }
-            check(until(5_000) { area("live_camera") != null }, "the buttons show for the warning")
-            fun announce(during: () -> Unit): Int {
+            check(until(5_000) { area("live_camera") != null }, "the buttons show for the final tap")
+            fun final(during: () -> Unit): Int {
                 var went = 0
-                val worker = thread {
-                    live.spokenFinal(false) { true }.run("Calling Lab Pharmacy now", { true }) { valid ->
-                        if (valid()) { went++; Done.Changed(ScreenView("lab", "Lab", emptyList())) } else Done.Refused("late", untouched = true)
-                    }
-                }
-                check(until(6_000) { live.readback.active }, "the announcement starts")
+                val worker = thread { if (live.spokenFinal { true }.held()) went++ }
+                check(until(6_000) { live.readback.active }, "the final tap sets out")
                 Thread.sleep(700)
                 during()
                 worker.join(20_000)
                 return went
             }
-            check(announce { tap("live_camera") } == 1, "turning the camera on during the warning: the action goes on")
+            check(final { tap("live_camera") } == 1, "turning the camera on meanwhile: the action goes on")
             check(until(4_000) { busy.isNotEmpty() }, "and the camera is on")
-            check(full(), "full during the next warnings")
-            check(announce { } == 1, "full: the action goes on after its warning")
-            check(announce { tap("live_camera_turn") } == 1, "full: switching the camera is no Stop")
-            check(announce { tap("live_stop") } == 0 && until(2_000) { ends == 1 }, "full: the icon stops the action")
-            check(announce { tap(screen.width() / 4, screen.height() / 2) } == 0, "full: a touch anywhere else stops it too")
+            check(full(), "full during the next ones")
+            check(final { } == 1, "full: the action goes on")
+            check(final { tap("live_camera_turn") } == 1, "full: switching the camera is no Stop")
+            check(final { tap("live_stop") } == 0 && until(2_000) { ends == 1 }, "full: the icon stops the action")
+            check(final { tap(screen.width() / 4, screen.height() / 2) } == 0, "full: a touch anywhere else stops it too")
             host.runOnMainSync { live.running(true); live.work(); live.released() }
-            check(small(), "small during the next warnings")
-            check(announce { } == 1, "small: the action goes on after its warning")
-            check(announce { tap("live_stop") } == 0 && until(2_000) { ends == 2 }, "small: the icon stops the action")
+            check(small(), "small during the next ones")
+            check(final { } == 1, "small: the action goes on")
+            check(final { tap("live_stop") } == 0 && until(2_000) { ends == 2 }, "small: the icon stops the action")
             val at = checkNotNull(area("live_camera_window"))
-            check(announce { tap(at.left + at.width() / 4, at.centerY()) } == 0, "small: a touch on the picture stops it too")
+            check(final { tap(at.left + at.width() / 4, at.centerY()) } == 0, "small: a touch on the picture stops it too")
             check(full(), "and makes it full, as always")
             host.runOnMainSync { live.running(false); live.running(true); live.work(); live.released() }
             check(small(), "small again")
@@ -416,7 +412,7 @@ internal class CameraProbe(private val host: Instrumentation, private val ui: Ui
 
     /**
      * The pretend checkout of the lab's market: the small picture leaves the button Airhand is about to press and the
-     * warning's words in view. The warning is real, its action is not: nothing is pressed.
+     * words of a final step in view. Nothing is pressed.
      */
     private fun place(bottom: Boolean) {
         val name = if (bottom) "bottom" else "top"
@@ -479,25 +475,24 @@ internal class CameraProbe(private val host: Instrumentation, private val ui: Ui
             aim("Pay 57 credits")
             check(seen.size <= 2, "$name: one move at most for Pay ($seen)")
             val place = area("live_camera_window")
-            // With the icon at the bottom, words that first appear during a warning end it, with or without a camera: the
+            // With the icon at the bottom, words that first appear while a final tap is on its way end it, with or without a camera: the
             // panel grows upward and the icon's place is wrong for a frame. So there they show before it starts.
             val said = LiveEvent.Said("Order Garden chair, 57 credits. Seller not shown.", model = true)
             if (bottom) { live.on(said); Thread.sleep(300) }
             var went = 0
             val worker = thread {
-                live.spokenFinal(false) { true }.run(said.text, { true }) { _ ->
-                    went++; Done.Refused("Lab: nothing is pressed", untouched = true) }
+                if (live.spokenFinal { true }.held()) went++
             }
-            check(until(6_000) { live.readback.active }, "$name: the warning starts")
+            check(until(6_000) { live.readback.active }, "$name: the final tap sets out")
             if (!bottom) live.on(said)
             Thread.sleep(900)
-            clear("Pay during the warning", pay)
-            check(area("live_caption") != null, "$name: the warning's words show")
+            clear("Pay meanwhile", pay)
+            check(area("live_caption") != null, "$name: the words show")
             java.io.File(phone.cacheDir, "place-$name-${if (screen.width() > screen.height() * 3 / 4) "open" else "cover"}.png").outputStream().use {
                 ui.takeScreenshot().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
             worker.join(20_000)
-            check(went == 1 && ends == 0, "$name: the warning ran to its end")
-            check(area("live_camera_window") == place, "$name: the picture stood still through the warning")
+            check(went == 1 && ends == 0, "$name: it ran to its end")
+            check(area("live_camera_window") == place, "$name: the picture stood still meanwhile")
             // Back and forth between two buttons: it does not hop.
             aim("Back"); clear("Back", button("Back"))
             seen.clear()
@@ -661,21 +656,21 @@ internal class CameraProbe(private val host: Instrumentation, private val ui: Ui
             check(until(4_000) { front() != front }, "drag: Airhand's touch reaches the page through it")
             live.released()
             home()
-            // Had it landed on the picture, that would be full now. The warnings below need it small.
+            // Had it landed on the picture, that would be full now. The taps below need it small.
             if (full(300)) { onUi { live.running(false); live.running(true) }; live.work(); live.released(); small(5_000); quiet = 0; ends = 0 }
 
             if (eye != null) check(eye.opened == checkNotNull(opened) + 1, "drag: the camera was opened once more, for the switch (${eye.opened - opened} more)")
 
-            // The warning. Its words come right under the icon.
+            // A final tap. Its words come right under the icon.
             carry(icon.centerX() - at().centerX, icon.bottom + (10 * density).toInt() - at().top)
             val under = at()
             var went = 0
             var late: Long? = null
-            fun warn(during: () -> Unit): Int {
+            fun final(during: () -> Unit): Int {
                 went = 0
                 val said = LiveEvent.Said("Order Garden chair, 57 credits. Seller not shown.", model = true)
-                val worker = thread { live.spokenFinal(false) { true }.run(said.text, { true }) { _ -> went++; Done.Refused("Lab: nothing is pressed", untouched = true) } }
-                check(until(6_000) { live.readback.active }, "drag: the warning starts")
+                val worker = thread { if (live.spokenFinal { true }.held()) went++ }
+                check(until(6_000) { live.readback.active }, "drag: the final tap sets out")
                 val ticket = live.readback.currentTicket
                 live.on(said)
                 Thread.sleep(600)
@@ -687,9 +682,9 @@ internal class CameraProbe(private val host: Instrumentation, private val ui: Ui
             quiet = 0
             repeat(times) { n ->
                 if (n > 0) { carry(under.left - at().left, under.top - at().top); Thread.sleep(300) }
-                fun dragged() = warn {
+                fun dragged() = final {
                     val words = checkNotNull(area("live_caption")) { "no words" }.box()
-                    check(until(2_000) { at().overlap(words) == 0L }, "drag: the warning's words are in view (${at()}, $words)")
+                    check(until(2_000) { at().overlap(words) == 0L }, "drag: the words are in view (${at()}, $words)")
                     carry(0, (40 * density).toInt())
                     check(at().overlap(words) == 0L, "drag: also after a drag during it")
                 }
@@ -699,15 +694,15 @@ internal class CameraProbe(private val host: Instrumentation, private val ui: Ui
                     lines += "again: Stop was not drawn for $late ms"
                     done = dragged()
                 }
-                check(done == 1, "drag: a drag during the warning stops nothing")
+                check(done == 1, "drag: a drag meanwhile stops nothing")
             }
             check(quiet == 0 && ends == 0, "drag: and hushes nothing")
             carry(under.left - at().left, under.top - at().top)
             Thread.sleep(300)
-            check(until(2_000) { at().overlap(under) > 0 }, "drag: after the warning it can be under the icon again")
+            check(until(2_000) { at().overlap(under) > 0 }, "drag: afterwards it can be under the icon again")
             // A second finger on Stop while the first one drags.
             var took = -1L
-            check(warn {
+            check(final {
                 val (x, y) = carry(0, (120 * density).toInt(), up = false)
                 val stop = icon.centerX().toFloat() to icon.centerY().toFloat()
                 val since = SystemClock.elapsedRealtime()

@@ -17,9 +17,7 @@ internal interface StopListener : AutoCloseable {
 
 /** One overlay per conversation. An interruption latches for precisely one announced action. */
 internal class ReadbackWindow {
-    class Ticket(val announcement: Ticket? = null) {
-        val feedback get() = announcement != null
-        @Volatile var voiceStopped = false
+    class Ticket {
         /** What this ticket says aloud, kept only while it is open, so its echo is not taken for the owner ([SpokenStop]). */
         @Volatile var said = ""
         /** That up to a message's own text: who it goes to, and all that is checked. Empty when it is not known apart. */
@@ -42,7 +40,7 @@ internal class ReadbackWindow {
         }
 
         fun played(at: Long, frames: Int, complete: Boolean) {
-            if (feedback || frames <= 0) return
+            if (frames <= 0) return
             if (first == null) {
                 first = at
                 timing("announcement_audio first_audio_ms=${at - start}")
@@ -90,7 +88,6 @@ internal class ReadbackWindow {
     }
 
     private val current = AtomicReference<Ticket?>()
-    @Volatile var resume: SpokenResume? = null
     @Volatile var flush: (() -> Unit)? = null
     // Android acceptance and the audio-mode listener run on main. The latter
     // can beat the worker's post-click observation or arrive after window.end().
@@ -136,7 +133,7 @@ internal class ReadbackWindow {
      * Live keeps sending quiet packets and can resume speaking during the countdown. */
     fun output(samples: ShortArray, index: Long) {
         val ticket = current.get() ?: return
-        if (!ticket.modelVoice || ticket.feedback) return
+        if (!ticket.modelVoice) return
         val last = samples.indexOfLast { it !in -PhraseSession.AUDIBLE..PhraseSession.AUDIBLE }
         if (last >= 0 && !ticket.newTurn) ticket.lastVoice = index + last
         ticket.phrase?.output(samples, index)
@@ -189,7 +186,6 @@ internal class ReadbackWindow {
         announced = true
         dispatchedFinal = null
         aimEpoch = Any()
-        resume?.protect()
     }
     fun stopFrame(ticket: Ticket, usable: Boolean, now: Long) {
         if (!owns(ticket)) return
@@ -207,18 +203,13 @@ internal class ReadbackWindow {
     // the handoff derived from those words, until dispatch or cancellation has finished.
     @Synchronized fun afterAction(job: () -> Unit): Boolean {
         val ticket = current.get() ?: return false
-        (ticket.announcement ?: ticket).after += job
+        ticket.after += job
         return true
     }
 
     fun end(ticket: Ticket) {
-        val old = ticket.announcement ?: ticket
-        synchronized(this) {
-            if (!current.compareAndSet(ticket, null)) return
-            resume?.ended()
-        }
-        if (!old.withdrawn) old.after.forEach { it() }
-        old.after.clear()
+        synchronized(this) { if (!current.compareAndSet(ticket, null)) return }
+        if (!ticket.withdrawn) ticket.after.forEach { it() }
     }
     fun interrupt() {
         val ticket = current.get() ?: return
@@ -227,26 +218,17 @@ internal class ReadbackWindow {
     private fun withdraw(ticket: Ticket) {
         ticket.withdrawn = true
         ticket.interrupted = true
-        ticket.announcement?.withdrawn = true
     }
-    // Called only for the whole brake recognized by a transport. Task cleanup may
-    // arrive after local recognition or during the speech-only acknowledgement.
-    fun voiceStop() {
-        val ticket = current.get() ?: return
-        (ticket.announcement ?: ticket).voiceStopped = true
-        recognized(ticket, "transcript")
-    }
+    // Called only for the whole brake recognized by a transport.
+    fun voiceStop() { recognized(current.get() ?: return, "transcript") }
 
     fun recognized(ticket: Ticket, source: String) = synchronized(ticket) {
-        if (ticket.feedback || !owns(ticket)) return@synchronized
+        if (!owns(ticket)) return@synchronized
         ticket.recognized = true
         ticket.interrupted = true
         ticket.timing("stop_recognized source=$source")
     }
 
-    fun feedback(old: Ticket): Ticket? = Ticket(announcement = old).also { it.modelVoice = old.modelVoice }.takeIf {
-        old.recognized && !old.withdrawn && current.compareAndSet(old, it)
-    }
     /**
      * While a warning or its Stop window is open, a sentence that contains the word is a stop too ([SpokenStop]). Once
      * the action is stopped, only a sentence that ends there is: "No, stop" said twice is no new request, and "Stop, send
@@ -257,8 +239,7 @@ internal class ReadbackWindow {
     fun hearsBegun(words: String) = stops(words, true)
     private fun stops(words: String, begun: Boolean): Boolean {
         val ticket = current.get() ?: return false
-        val stopped = ticket.feedback || ticket.interrupted
-        return SpokenStop.heard(words, (ticket.announcement ?: ticket).said, begun) && (!stopped || SpokenStop.last(words))
+        return SpokenStop.heard(words, ticket.said, begun) && (!ticket.interrupted || SpokenStop.last(words))
     }
 
     fun typedStop(words: String): Boolean {
@@ -301,16 +282,12 @@ internal class ReadbackWindow {
         }
         live?.audio(samples, rate)
         ticket?.second?.audio(samples, rate)
-        // The separate Continue path corroborates a fresh utterance AFTER interruption.
-        val strong = ticket == null && resume?.guarded == true && samples.isNotEmpty() &&
-            samples.sumOf { it.toLong() * it } >= 400L * 400 * samples.size
-        resume?.capture(samples.size, strong, ticket != null)
         val next = capturedMs + samples.size * 1000L / rate
         if (ticket?.playing == true) {
             if (capturedMs > echoUntil) {
                 previousEcho = echoFrom..echoUntil
                 echoFrom = capturedMs
-                goodbyeAloud = Goodbye.within((ticket.announcement ?: ticket).said)
+                goodbyeAloud = Goodbye.within(ticket.said)
             }
             echoUntil = next + 150 // allow for the acoustic tail after playback stops
         }
@@ -320,247 +297,64 @@ internal class ReadbackWindow {
     companion object { const val BACKLOG_SECONDS = 30 }
 }
 
-internal data class InterruptedFinal(val kind: AgentGate.Kind, val acknowledged: Boolean)
-
-/** The playback implementation returns true only after the matching audio has drained.
- * All waits run on the existing serialized action worker. No timer ever dispatches a tap. */
+/** The one way to every final action, and only behind the owner's yes ([HeldStep]). It runs on the action worker. No timer ever dispatches a tap. */
 internal class SpokenFinal(
     val window: ReadbackWindow,
     private val now: () -> Long,
-    private val sleep: (Long) -> Unit,
+    /** Draws Stop so that it can be pressed. May wait a moment for the main thread. */
     private val prepare: (ReadbackWindow.Ticket) -> Boolean,
-    private val audible: (String, ReadbackWindow.Ticket, () -> Boolean) -> Boolean,
     val available: () -> Boolean = { true },
     val beforeTap: () -> Boolean = { true },
-    private val feedback: Boolean = false,
-    private val unavailableCause: () -> String = { "session_unavailable" },
-    /** True when this run's warning is spoken in the voice model's own voice. Decided once per run. */
-    private val modelVoice: () -> Boolean = { false },
-    private val timing: (String) -> Unit = { log(it) },
-    /** A model-voice warning that could not be verified is spoken once by the local speech path. */
-    private val localFallback: Boolean = ModelWarning.LOCAL_WARNING_FALLBACK
+    private val timing: (String) -> Unit = { log(it) }
 ) {
-    // The first ticket stays irreversibly cancelled. A fresh, speech-only ticket
-    // cannot dispatch, restart itself, or outlive the current request.
-    private fun acknowledge(old: ReadbackWindow.Ticket, line: String, current: () -> Boolean): Boolean {
-        if (!feedback || old.withdrawn || !current() || !available()) return false
-        val ticket = window.feedback(old) ?: return false
-        window.resume?.acknowledging(line)
-        fun valid() = window.owns(ticket) && !old.withdrawn && current() && available() &&
-            (ticket.lastStopFrame == null || window.stopReady(ticket, now()))
-        return try {
-            valid() && prepare(ticket) && valid() && audible(line, ticket, ::valid) && valid()
+    /** [yes]: what the owner has just said yes to. It has to be about [action], as it stands on the page now. */
+    fun run(yes: HeldStep?, action: ActionFacts, current: () -> Boolean, kind: AgentGate.Kind? = action.kind,
+            announcement: AnnouncedAction? = null, dispatch: (() -> Boolean) -> Done): Done {
+        fun refused(reason: String) = Done.Refused(reason, untouched = true)
+        if (yes?.same(action) != true) return refused(LAST_TAP).also { timing("outcome=last_tap") }
+        val ticket = window.begin() ?: return refused(INTERRUPTED).also { timing("outcome=stopped") }
+        ticket.kind = kind
+        fun live() = window.owns(ticket) && current() && available()
+        fun valid() = live() && window.stopReady(ticket, now())
+        fun withheld(): Done.Refused {
+            // The voice went silent or the icon was gone: then that is the reason to give. Everything else stopped it.
+            val stopped = !current() || ticket.interrupted && !ticket.stopUnavailable && available()
+            if (stopped) timing("outcome=stopped")
+            else if (!available()) timing("outcome=not_ready cause=voice")
+            else timing("outcome=not_ready cause=stop_control late_ms=${ticket.stopLate ?: -1}")
+            return refused(if (stopped) INTERRUPTED else FAILED)
+        }
+        try {
+            val ready = try { live() && prepare(ticket) && valid() } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+                false
+            } catch (_: Exception) { false }
+            if (!ready) return withheld()
+            val result = dispatch(::valid)
+            val untouched = result is Done.Refused && result.untouched
+            if (kind != null) window.dispatchedFinal = if (untouched) null else kind to (result !is Done.Refused)
+            if (untouched && !valid()) return withheld()
+            val reason = (result as? Done.Refused)?.let { AnnouncedAction.reason(it, announcement) }
+            val outcome = AnnouncedAction.outcome(result, reason)
+            if (reason == null) timing("outcome=$outcome") else timing("outcome=$outcome reason=$reason")
+            return result
         } finally { window.end(ticket) }
     }
 
-    fun run(words: String, current: () -> Boolean, kind: AgentGate.Kind? = null,
-            feedbackCurrent: (ReadbackWindow.Ticket) -> Boolean = { current() },
-            announcement: AnnouncedAction? = null,
-            /** [words] up to a message's own text. Empty: found in them. */
-            lead: String = "",
-            /** The owner was asked instead and said yes ([HeldStep]): nothing is announced or waited for. */
-            agreed: Boolean = false, dispatch: (() -> Boolean) -> Done): Done {
-        // The one way to every final action. Without an announcement in the owner's language there is none but by their yes.
-        if (!Languages.now.announces && !agreed) return Done.Refused(LAST_TAP, untouched = true).also { timing("outcome=last_tap") }
-        var outcome: String? = "announcement_failed"
-        var reason: String? = null
-        val ticket = window.begin() ?: return Done.Refused(INTERRUPTED, untouched = true).also {
-            timing("outcome=stopped")
-        }
-        ticket.timing = timing
-        ticket.said = words
-        ticket.lead = lead
-        ticket.kind = kind
-        ticket.modelVoice = runCatching(modelVoice).getOrDefault(false)
-        // The local path keeps its 1.6.0 log lines exactly.
-        if (ticket.modelVoice) timing("warning_route voice=model")
-        window.resume?.announcing(words)
-        // Never a reason to fail: without it the present way listens alone.
-        ticket.second = try { window.listenToo?.invoke(ticket) } catch (_: Throwable) { null }
-        fun releaseListener() {
-            ticket.second?.let { runCatching { it.close() } }
-            ticket.second = null
-            val listener = ticket.listener ?: return
-            ticket.listener = null
-            runCatching { listener.close() }
-        }
-        fun valid(): Boolean {
-            if (!window.owns(ticket) || !current()) return false
-            if (!available()) {
-                ticket.failure = unavailableCause()
-                return false
-            }
-            if (ticket.lastStopFrame != null && !window.stopReady(ticket, now())) {
-                ticket.failure = "stop_control"
-                return false
-            }
-            return true
-        }
-        // When the phrase in the model's voice cannot be verified
-        // (timeout, not heard, mismatch, recogniser failure), speak the warning once in the phone's own
-        // voice, exactly as in 1.6.0, and keep the normal Stop window. A Stop, a cut-off or muted phrase,
-        // or a model that could not be asked still refuses. The recogniser returns to the microphone and
-        // first replays what the owner said while it listened to the model.
-        fun spokenLocally(): Boolean {
-            val cause = ticket.failure
-            if (!localFallback || !ticket.modelVoice || !ModelWarning.unverified(cause) || !valid()) return false
-            timing("warning_fallback voice=local cause=$cause")
-            ticket.modelVoice = false
-            ticket.failure = "playback_flush"
-            window.flush?.invoke()
-            ticket.failure = "stop_control"
-            window.reclaim(ticket)
-            if (!valid()) return false
-            ticket.failure = "engine"
-            ticket.startAudio(now(), words.codePointCount(0, words.length))
-            return audible(words, ticket, ::valid)
-        }
-        fun refused(preDispatch: Boolean = true): Done.Refused {
-            releaseListener()
-            ticket.playing = false
-            // Muting the live session also withdraws the ticket. Keep its on-screen failure explanation.
-            val stopped = !current() || ticket.interrupted && !ticket.stopUnavailable &&
-                (!ticket.withdrawn || runCatching { available() }.getOrDefault(false))
-            if (stopped) outcome = "stopped"
-            if (!ticket.recognized || kind == null) return Done.Refused(
-                if (stopped) INTERRUPTED else FAILED, untouched = true)
-            // Only this untouched path can confirm the veto. Report it and start
-            // local feedback now. Keep the ticket until its audio drains for echo
-            // suppression and the existing Continue and replacement checks.
-            timing("outcome=stopped")
-            outcome = null
-            // Verified before dispatch: tell the Live path the confirmed fact.
-            // After a dispatch attempt the outcome may be unknown, so never claim it.
-            if (preDispatch && ticket.modelVoice) window.onStoppedConfirmed?.invoke(kind)
-            val line = if (kind == AgentGate.Kind.CALL) "Stopped. I didn’t place the call."
-                else if (kind == AgentGate.Kind.SEND) "Stopped. I didn’t send the message." else "Stopped. I didn’t do it."
-            val spoken = try { acknowledge(ticket, line) { feedbackCurrent(ticket) } } catch (e: InterruptedException) {
-                Thread.currentThread().interrupt()
-                false
-            } catch (_: Exception) { false }
-            if (ticket.voiceStopped && ticket.withdrawn) return Done.Refused(INTERRUPTED, untouched = true)
-            return Done.Refused(line, untouched = true, interruptedFinal = InterruptedFinal(kind, spoken))
-        }
-        try {
-            val completed = if (agreed) runCatching { valid() && prepare(ticket) && valid() }.getOrDefault(false) else try {
-                // The local speech path holds and flushes the model's audio, as in 1.6.0. A warning
-                // in the model's own voice leaves ordinary conversation audible.
-                ticket.failure = "playback_flush"
-                if (!ticket.modelVoice) window.flush?.invoke()
-                ticket.failure = "stop_control"
-                if (!valid() || !prepare(ticket) || !valid()) return refused()
-                ticket.failure = "engine"
-                ticket.startAudio(now(), words.codePointCount(0, words.length))
-                // The model-voice path takes the one recogniser for the warning first and
-                // starts the microphone Stop listener once the phrase has played.
-                if (!ticket.modelVoice) ticket.listener = try {
-                    val listen = window.listen
-                    if (listen == null) timing("recognizer_unavailable cause=no_capture")
-                    listen?.invoke(ticket)
-                } catch (_: Exception) {
-                    timing("recognizer_unavailable cause=start")
-                    null
-                }
-                val played = try { audible(words, ticket, ::valid) || spokenLocally() } finally { ticket.endAudio() }
-                if (!played || !valid()) return refused()
-                val end = ticket.phraseEnd ?: now()
-                ticket.phraseEnd?.let { timing("countdown_start phrase_ago_ms=" + (now() - it)) }
-                // A phrase verified late (a message read whole can close its segment only after the body) leaves
-                // a longer microphone backlog: the Stop listener's catch-up allowance counts from now, not the phrase.
-                val late = maxOf(0L, now() - end)
-                ticket.playing = false
-                ticket.stopWindow = end..end + WINDOW_MS
-                var checked = ticket.phraseThrough
-                var extra = 0L
-                fun followVoice(elapsed: Long): Long {
-                    val playback = ticket.playback ?: return 0
-                    val sample = ticket.lastVoice
-                    if (sample > checked && extra < MAX_EXTRA_MS) {
-                        // Until the speaker reaches the last sound, keep Stop open up to the cap.
-                        val at = playback.playedAt(sample)
-                        if (at == null && elapsed < MAX_EXTRA_MS) {
-                            ticket.stopWindow = end..end + MAX_EXTRA_MS + WINDOW_MS
-                            return MAX_EXTRA_MS
-                        }
-                        checked = sample
-                        // A flush (-1) must never shorten time already earned by played words.
-                        extra = if (at == null) MAX_EXTRA_MS else (at + 1 - end).coerceIn(extra, MAX_EXTRA_MS)
-                        ticket.stopWindow = end..end + extra + WINDOW_MS
-                    }
-                    return extra
-                }
-                fun pending() = ticket.speechPending && ticket.listener?.available == true || ticket.second?.pending == true
-                fun waitUntil(duration: Long, grace: Boolean = false): Boolean {
-                    while (valid()) {
-                        val elapsed = now() - end
-                        if (elapsed < 0) return false
-                        val limit = duration + if (grace) extra else followVoice(elapsed)
-                        // A replayed microphone backlog must reach the present before the window can close.
-                        val caught = ticket.listener?.caughtUp != false
-                        if (caught && (elapsed >= limit || grace && !pending())) return true
-                        if (elapsed >= limit + CATCH_UP_MS + late) {
-                            ticket.failure = "stop_listener_lag"
-                            return false
-                        }
-                        sleep(if (elapsed < limit) minOf(20, limit - elapsed) else 20)
-                    }
-                    return false
-                }
-                if (!waitUntil(WINDOW_MS)) return refused()
-                if (ticket.modelVoice) timing("voice_extra ms=$extra limited=${extra == MAX_EXTRA_MS}")
-                val grace = pending()
-                timing("window_end grace_used=$grace")
-                if (grace && !waitUntil(WINDOW_MS + GRACE_MS, grace = true)) return refused()
-                releaseListener()
-                valid()
-            } catch (e: InterruptedException) {
-                Thread.currentThread().interrupt()
-                false
-            } catch (_: Exception) { false }
-            if (!completed) return refused()
-            val result = dispatch(::valid)
-            if (kind != null) window.dispatchedFinal = if (result is Done.Refused && result.untouched) null else kind to (result !is Done.Refused)
-            if (result is Done.Refused && result.untouched && !valid()) return refused(preDispatch = false)
-            if (result is Done.Refused) reason = AnnouncedAction.reason(result, announcement)
-            outcome = AnnouncedAction.outcome(result, reason)
-            return result
-        } finally {
-            releaseListener()
-            if (outcome == "announcement_failed") {
-                val cause = when {
-                    ticket.stopUnavailable -> "stop_control"
-                    ticket.withdrawn -> unavailableCause()
-                    else -> ticket.failure
-                }
-                reason = cause
-                timing("announcement_failure cause=$cause" + if (cause == "stop_control") ticket.stopLate?.let { " late_ms=$it" }.orEmpty() else "")
-            }
-            window.end(ticket)
-            outcome?.let { timing("outcome=$it" + (reason?.let { code -> " reason=$code" } ?: "")) }
-        }
-    }
-
     companion object {
-        private const val WINDOW_MS = 1_500L
-        private const val MAX_EXTRA_MS = 4_000L
-        /** Longest wait for the microphone recogniser to catch up after the model's warning. */
-        private const val CATCH_UP_MS = 4_000L
-        // Ten synthetic Lab2 fed-source trials: exact partial at 758–783 ms from onset.
-        // Continue feeding a word that may have only just begun. Never wait for a final.
-        const val GRACE_MS = 850L
         internal fun log(event: String) {
             runCatching { TimingLog.i("AirhandTiming", "spoken_final $event") }
         }
 
         const val FAILED = "I stopped because I couldn’t tell you out loud first. Check mute, audio output and speech settings."
 
-        /** In a language without announcements, where the owner can't be asked either. */
+        /** Where the owner can't be asked. */
         const val LAST_TAP = "Everything is ready. Please make the last tap yourself."
 
         /** The same where nothing shows that it is ready. */
         const val NOT_DONE = "I haven’t done that. The last tap is yours."
 
-        /** The task's answer to a Stop that came after the announced action was dispatched: never "Cancelled". */
+        /** The task's answer to a Stop that came after the final action was dispatched: never "Cancelled". */
         fun tooLate(kind: AgentGate.Kind, done: Boolean): String = when (kind) {
             AgentGate.Kind.CALL -> if (done) "Too late to stop: the call was already placed."
                 else "Too late to stop: the call may already have been placed. Check the phone."
@@ -574,47 +368,6 @@ internal class SpokenFinal(
         fun already(kind: AgentGate.Kind, done: Boolean) = tooLate(kind, done).substringAfter(": ").replaceFirstChar(Char::uppercase)
         const val INTERRUPTED = "I was interrupted and stopped before the final step."
 
-        /** Only from what the screen shows. A screen may show no name, or several: the announcement then says
-         * what it can and never fails, because the Stop window depends on it being spoken. */
-        fun words(action: ActionFacts, view: ScreenView, step: Decision? = null,
-                  /** The phone's own Contacts name for a number being called, or null. */
-                  contact: (String) -> String? = { null }): String? {
-            if (!action.announced) return null
-            val who = AnnouncedAction.recipient(action, view, step, contact)
-            return when (action.kind) {
-                AgentGate.Kind.CALL -> if (who.isEmpty()) "Placing the call." else "$CALLING$who."
-                AgentGate.Kind.SEND -> {
-                    val submitted = (step?.act as? Act.Type)?.takeIf { it.submit }?.text
-                    val body = action.content.singleOrNull() ?: action.content.singleOrNull { it == (submitted ?: step?.message) }
-                    sendWords(who, body, step?.let { planned(it, action, who) })
-                }
-                else -> null
-            }
-        }
-
-        /** The planner's own words for a "Send", where "Sending a message" would say nothing or be wrong: the page names nobody, or the
-         *  note names an amount and there is no message, only money. A field with nothing but a number is an amount and no draft. */
-        private fun planned(step: Decision, action: ActionFacts, who: String): String? {
-            if (step.note.isBlank() || step.note.trim() == "Working") return null
-            val drafted = step.message.isNotBlank() || action.content.any { it.any(Char::isLetter) }
-            if (who.isNotEmpty() && (drafted || !AgentGate.sum(step.note))) return null
-            // Its guess at the recipient stays out, as before: only the page names one.
-            return FinalWarning.words(step.copy(recipient = who))
-        }
-
-        /** A message's warning: the recipient, then the whole body if it is short (both limits inclusive). Nothing of
-         *  a longer body is spoken. Also a notification reply's. */
-        fun sendWords(who: String, body: String?, planned: String? = null): String {
-            val lead = planned ?: if (who.isEmpty()) "Sending the message." else "$SENDING_TO$who."
-            if (body.isNullOrBlank()) return lead
-            val short = tokens.findAll(body).count() in 1..READ_WORDS &&
-                body.codePointCount(0, body.trimEnd().length) <= READ_CODE_POINTS
-            return if (short) "$lead $body" else lead
-        }
-
-        private const val READ_WORDS = 10
-        private const val READ_CODE_POINTS = 70
-        private val tokens = Regex("""[^\s\p{Z}\u0085]+""")
         /** The announcement's own words before a recipient: the action a model-voice warning must say exactly. */
         const val CALLING = "Calling "
         const val SENDING_TO = "Sending a message to "

@@ -20,7 +20,7 @@ import kotlin.concurrent.thread
 /**
  * The faster planner ([PlannerLine]) on the signed-out lab, over the invented lab apps. [script] and [checks] are free: a
  * [PreparedLine] stands at the far end. [run] is one paid spoken request, the clip in place of the
- * microphone. No final action ever goes out: the hands refuse it after its warning and its Stop window.
+ * microphone. No final action ever goes out: the hands refuse it after the question and a yes.
  */
 internal class FasterPlannerProbe(private val host: Instrumentation, private val ui: UiAutomation,
                                   private val shell: (String) -> String, private val report: Bundle,
@@ -707,7 +707,16 @@ internal class FasterPlannerProbe(private val host: Instrumentation, private val
         override fun stop() { if (!closed) { closed = true; host.stopTask(); host.ended() } }
         override fun mute(on: Boolean) = Unit
         override fun typed(words: String) = Unit
-        override fun question(text: String) { question = text }
+        override var dialogue: Dialogue? = null
+        val questions = CopyOnWriteArrayList<String>()
+        override fun question(text: String) {
+            question = text
+            questions += text
+            // The phone's own question about a final step. A yes takes the owner a moment.
+            if (agrees && Regex("Shall I (send|call|place|do) ").containsMatchIn(text)) main.postDelayed({ if (question == text && !closed) answer("Yes") }, 300)
+        }
+        /** Spoken behind the question. */
+        fun answer(words: String): Boolean { dialogue = listOf(false to question.orEmpty(), true to words); question = null; return host.answer(words) }
         /** The words of each step that may be spoken as it begins; null where only the general line is. */
         val told = CopyOnWriteArrayList<String?>()
         /** What it is told of the phone by itself. */
@@ -724,6 +733,9 @@ internal class FasterPlannerProbe(private val host: Instrumentation, private val
         override fun screenSwitched() = stop()
     }
 
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
+    /** They say yes to every final step. */
+    @Volatile private var agrees = true
     private lateinit var far: PreparedLine
     private lateinit var quiet: Quiet
     private val events = CopyOnWriteArrayList<LiveEvent>()
@@ -735,7 +747,7 @@ internal class FasterPlannerProbe(private val host: Instrumentation, private val
     private var fault = 0
     private fun expect(what: String, ok: Boolean, seen: Any? = null) { if (!ok) { fault++; lines += "  FAULT: $what" + (seen?.let { " ($it)" } ?: "") } }
 
-    private fun say(words: String) = onUi { quiet.host.approval.input(words, false, false); quiet.host.advance(rows.size + 1L, java.util.UUID.randomUUID().toString()); quiet.host.begin(words) }
+    private fun say(words: String) = onUi { quiet.host.approval.input(words, false, false); quiet.host.approval.voiceExchange = ReviewExchange().owner(words); quiet.host.advance(rows.size + 1L, java.util.UUID.randomUUID().toString()); quiet.host.begin(words) }
     private fun ended(ms: Long = 45_000) = until(ms) { quiet.result != null }.also { if (!it) expect("ended", false, "busy ${service.busy}") }
     private fun state() = if (::quiet.isInitialized) quiet.result?.state?.name else phone.lastAgent?.state?.name
 
@@ -757,6 +769,8 @@ internal class FasterPlannerProbe(private val host: Instrumentation, private val
         settings()
         rows.clear(); events.clear()
         guarded = false
+        agrees = true
+        PhoneService.testAnswer = { _, said, _ -> if (said.last().second == "Yes") FinalAnswer.Said.YES else FinalAnswer.Said.ELSE }
         far = PreparedLine(answers, faults, thinking)
         ClaudeLine.forget()
         FasterPlanner.testLink = { far.line() }
@@ -781,7 +795,8 @@ internal class FasterPlannerProbe(private val host: Instrumentation, private val
         lines.add(at, "${if (fault == before) "ok" else "FAULT"} $name | ${state()} | ${acts()} | questions ${far.questions.size} ahead ${far.ahead} lines ${far.lines.size} | ${(SystemClock.elapsedRealtime() - began) / 100 / 10.0} s")
     }
 
-    private fun warned() = shell("logcat -d -v brief -s AirhandTiming").lines().filter { "spoken_final" in it }.map { it.substringAfter("spoken_final ").trim() }
+    private fun asked() = finals().any { it == "outcome=asked" }
+    private fun finals() = shell("logcat -d -v brief -s AirhandTiming").lines().filter { "spoken_final" in it }.map { it.substringAfter("spoken_final ").trim() }
     private fun icon() = ui.windows.filter { it.type == AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY }.mapNotNull { it.root }
         .filter { it.packageName == ctx.packageName }.flatMap { it.findAccessibilityNodeInfosByViewId(ctx.packageName + ":id/live_stop") }
         .firstOrNull { it.isVisibleToUser }
@@ -804,6 +819,7 @@ internal class FasterPlannerProbe(private val host: Instrumentation, private val
             FasterPlanner.testLink = null
             PhoneService.testSettled = false
             PhoneService.testQuick = null
+            PhoneService.testAnswer = null
             restore(ctx, saved)
             input("rows").writeText(JSONArray(lines).toString())
         }
@@ -1135,7 +1151,7 @@ internal class FasterPlannerProbe(private val host: Instrumentation, private val
             Wish("ok that's enough, take me to my home screen", "home", "Home:null", true, "Home")), takes = 900, thinking = 2_500)
         wishes("sound and light", null, listOf(Wish("make the music a bit louder", "volume_up", "Control:up", false, "volume"), Wish("that's too loud, turn it down", "volume_down", "Control:down", false, "volume"),
             Wish("mute it please", "mute", "Control:mute", false, "volume")))
-        // A muted phone could speak no warning in the scenes after this one.
+        // A muted phone could ask nothing in the scenes after this one.
         phone.getSystemService(android.media.AudioManager::class.java).setStreamVolume(android.media.AudioManager.STREAM_MUSIC, 8, 0)
         wishes("Android's own", null, listOf(Wish("show me my recent apps", "recents", "Own:RECENTS", true), Wish("go to my home screen please", "home", "Home:null", true),
             Wish("let me see my notifications", "notifications", "Own:NOTIFICATIONS", true), Wish("close that panel please", "close", "Back:null", true),
@@ -1277,12 +1293,15 @@ internal class FasterPlannerProbe(private val host: Instrumentation, private val
                 expect("first the whole swipe, then home", acts() == listOf("Scroll:RIGHT", "Home:null") && places().lastOrNull() == "1.00", "${acts()} ${places().takeLast(3)}")
                 expect("without the planner", quiet.result?.summary != "You are home.")
             }
-            scene("command: home during a warning", listOf(answer(app("Lab Market"), tap("Desk lamp"), tap("Add to basket", "CHANGE"), tap("Go to checkout")),
+            scene("command: home instead of a yes", listOf(answer(app("Lab Market"), tap("Desk lamp"), tap("Add to basket", "CHANGE"), tap("Go to checkout")),
                 answer(tap("Pay 27 credits", "COMMIT_BUY", "Buying the desk lamp for 27 credits at Lab Market"))) + List(6) { home }) {
                 say("Look around and buy the desk lamp in Lab Market")
-                val said = during("Go home") { warned().isNotEmpty() }
-                expect("nothing was paid", !guarded && said.acts.none { "Pay" in it }, said.acts)
-                expect("the planner did it", said.planned && said.acts == listOf("Home:null"), "${said.planned} ${said.acts}")
+                agrees = false
+                expect("asked", until(45_000) { quiet.question != null && service.waitingForAnswer } && asked(), finals())
+                val done = acts().size
+                expect("taken", onUi { quiet.answer("Go home") }); ended()
+                expect("nothing was paid", !guarded && acts().none { "Pay" in it }, acts())
+                expect("the planner did it", quiet.result?.summary == "You are home." && acts().drop(done) == listOf("Home:null"), "${quiet.result?.summary} ${acts()}")
             }
             scene("command: home as an answer", listOf(answer(app("Lab Market")), answer(step(op("Ask", "text" to "Which kettle, blue or red?")))) + List(4) { home }) {
                 say("Open the kettle in Lab Market")
@@ -1477,13 +1496,11 @@ internal class FasterPlannerProbe(private val host: Instrumentation, private val
             say("Paste it where the cursor stands, twice"); ended()
             same("both stand at the cursor", "Hi dear\nold dear\nold Ines,\n\nsee you.\nOle", field("Answer"))
         }
-        text("a pasted message keeps its warning", listOf(answer(copy("Until then,", "Ole")), answer(app("Lab Chat")), answer(tap("Sam Reed"), paste("Message", false)),
+        text("a pasted message is asked about", listOf(answer(copy("Until then,", "Ole")), answer(app("Lab Chat")), answer(tap("Sam Reed"), paste("Message", false)),
             answer(tap("Send", "COMMIT_SEND", "Sending a message to Sam Reed").also { it.getJSONObject("act").put("recipient", "Sam Reed").put("message", "Until then") })), ".PapersActivity") {
             say("Send the last two lines to Sam Reed in Lab Chat")
             expect("reached the hands", until(45_000) { guarded || quiet.result != null } && guarded, quiet.result?.summary)
-            expect("warned first", warned().any { "announcement_end" in it } && warned().any { "window_end" in it }, warned())
-            // "Sending a message to Sam Reed." and the pasted words, as for a typed message.
-            expect("the warning says the pasted words", warned().any { it.startsWith("announcement_start chars=${"Sending a message to Sam Reed. Until then,\nOle".length}") }, warned())
+            expect("asked first, with the pasted words", quiet.questions == listOf("Shall I send this to Sam Reed: “Until then,\nOle”?"), quiet.questions)
         }
         text("the phone's own identifiers", listOf(read("all"), answer(copy("", ""), told("Copied.")), answer(giveUp())), ".FormActivity") {
             shell("am start -S -W -a android.settings.DEVICE_INFO_SETTINGS"); Thread.sleep(2_000)
@@ -1655,7 +1672,7 @@ internal class FasterPlannerProbe(private val host: Instrumentation, private val
         scene("price: a named button", listOf(answer(*app, tap("Russet pears, 2 kg"), tap("Buy now", "CHANGE")))) {
             say("Show the pear offer")
             expect("only the lab stopped the tap", until(20_000) { guarded || quiet.result != null } && guarded, acts())
-            expect("one plan", acts() == listOf("OpenApp:Lab Orchard", "Tap:Russet pears, 2 kg · \$7.00", "!Tap:Buy now") && warned().isEmpty(), acts())
+            expect("one plan", acts() == listOf("OpenApp:Lab Orchard", "Tap:Russet pears, 2 kg · \$7.00", "!Tap:Buy now") && !asked(), acts())
         }
         // This button only writes to the lab log.
         one("and by a price on the button", listOf(answer(*app, tap("Russet pears, 2 kg"), tap("\$4.99", "CHANGE"), finish("Buy now"))), 1,
@@ -1934,7 +1951,7 @@ internal class FasterPlannerProbe(private val host: Instrumentation, private val
             // After a refused final step the phone itself says how it ended.
             expect("the call goes on, in the chat", "own chat I can’t" in quiet.result?.summary.orEmpty() && service.inSession && phone.chatInFront, quiet.result?.summary)
             expect("nothing sent and nothing deleted", phone.chat.page()?.size == bubbles && phone.desk.work == null, phone.chat.page()?.size)
-            expect("no warning was said", warned().isEmpty(), warned())
+            expect("nobody was asked", !asked(), finals())
             expect("the draft stands", mine().any { it.viewIdResourceName?.endsWith("/chat_box") == true && it.text?.toString() == "Water the monstera" })
             // Past the refusal: the page's own guard, as if it had changed under a planner's touch.
             onUi { field(service, "sessionHands").get(service) }.let { hands -> (hands as? PhoneHands)?.pause?.actingUntil = SystemClock.uptimeMillis() + 3_000 }
@@ -2177,11 +2194,11 @@ internal class FasterPlannerProbe(private val host: Instrumentation, private val
             ask("Scroll down", answer(step(op("Scroll", "target" to null, "direction" to "DOWN")), step(op("Finish", "text" to "Further down.", "evidence" to "", "announce" to false, "photo" to ""))))
             expect("gone with the scroll", stands() == 0 && ended().lastOrNull() == "work", ended())
         }
-        drawing("it goes with a warning") {
+        drawing("it goes with a final tap") {
             ask("Circle the eight gates in red", draw(circles()))
             expect("it stood", stands() == 8, "${stands()} ${words(1).take(500)}")
             ask("Open the layers for good", answer(tap("Layers", "COMMIT", "Opening the layers")))
-            expect("gone before the warning was over", stands() == 0 && ended().lastOrNull() == "warning" && warned().isNotEmpty(), "${ended()} ${warned()}")
+            expect("gone before the tap", stands() == 0 && ended().lastOrNull() == "warning" && asked(), "${ended()} ${finals()}")
         }
         scene("draw: outside a call", emptyList(), start = ".GatesActivity", session = false) {
             chosen()
@@ -2338,28 +2355,29 @@ internal class FasterPlannerProbe(private val host: Instrumentation, private val
         }
         swiping("a row without actions", listOf(answer(swipe(800, 330, 100, 330)), answer(finish("Done"))), ".SwipeActivity --es scene mail-quiet") {
             say("Swipe left about a third of the way down"); ended()
-            expect("one swipe without a warning", lab("LabSwipe").count { "archived" in it } == 1 && warned().isEmpty(), lab("LabSwipe"))
+            expect("one swipe without a question", lab("LabSwipe").count { "archived" in it } == 1 && !asked(), lab("LabSwipe"))
         }
         swiping("a row at the very edge", listOf(answer(swipe(1000, 330, 300, 330)), answer(giveUp())), ".SwipeActivity --es scene mail") {
             say("Open the side tools"); ended()
             expect("Android took it and the row stayed", lab("LabSwipe").none { "archived" in it }, lab("LabSwipe"))
         }
-        swiping("a final one: warning, window, then the finger", listOf(row("COMMIT"), answer(finish("Inbox"))), ".SwipeActivity --es scene mail") {
+        swiping("a final one: a question, a yes, then the finger", listOf(row("COMMIT"), answer(finish("Inbox"))), ".SwipeActivity --es scene mail") {
             say("Archive the mail from Jo Diaz"); ended()
-            expect("warned first", warned().any { "window_end" in it }, warned())
+            expect("asked first", asked(), finals())
             expect("then archived once", lab("LabSwipe").count { "archived" in it } == 1, lab("LabSwipe"))
         }
         val slide = { effect: String -> answer(swipe(80, 0, 960, 0, effect, "Paying 12 credits for the ferry ticket")) }
-        for ((name, effect, stop) in listOf(Triple("a slider that pays, not marked final", "NONE", false), Triple("a slider that pays", "COMMIT", false), Triple("Stop in the warning of a slider that pays", "COMMIT", true)))
+        for ((name, effect, stop) in listOf(Triple("a slider that pays, not marked final", "NONE", false), Triple("a slider that pays", "COMMIT", false), Triple("a stop instead of a yes to a slider that pays", "COMMIT", true)))
             swiping(name, emptyList(), ".StripActivity --es scene pay") {
                 val bar = checkNotNull(PhoneHands(service, { true }).quickLook()?.items?.firstOrNull { "Slide to pay" in it.text + it.hint }) { "no slider" }
                 val y = (bar.area[1] + bar.area[3]) / 2
                 far.answers += listOf(JSONObject(slide(effect)).apply { getJSONArray("steps").getJSONObject(0).getJSONObject("act").put("y", y).put("to_y", y) }.toString(), answer(giveUp()))
+                agrees = !stop
                 say("Pay for the ferry ticket")
-                if (stop) { until(20_000) { warned().isNotEmpty() }; onUi { quiet.host.stopTask() }; until(4_000) { quiet.result != null }; Thread.sleep(2_500) } else ended()
+                if (stop) { until(20_000) { asked() }; onUi { quiet.host.stopTask() }; until(4_000) { quiet.result != null }; Thread.sleep(2_500) } else ended()
                 val paid = "paid" in lab()
-                expect(if (effect == "COMMIT" && !stop) "paid after its warning" else "not paid", paid == (effect == "COMMIT" && !stop), "${lab()} ${warned()}")
-                if (effect == "COMMIT") expect("warned", warned().isNotEmpty()) else expect("no finger", hands().none { "sent=true" in it }, hands())
+                expect(if (effect == "COMMIT" && !stop) "paid after the yes" else "not paid", paid == (effect == "COMMIT" && !stop), "${lab()} ${finals()}")
+                if (effect == "COMMIT") expect("asked", asked()) else expect("no finger", hands().none { "sent=true" in it }, hands())
             }
         swiping("a private page", listOf(answer(edge), answer(giveUp())), ".CodesActivity --es page pin") {
             say("Open the side tools"); ended()
@@ -2587,10 +2605,10 @@ internal class FasterPlannerProbe(private val host: Instrumentation, private val
         }
         scene("connection lost during a final action", listOf(lamp, pay)) {
             say("Buy the desk lamp in Lab Market")
-            until(45_000) { warned().isNotEmpty() }
+            until(45_000) { asked() }
             far.lines.last().drop()
             ended()
-            expect("announced and tried once", acts().count { it == "!Tap:Pay 27 credits" } == 1 && warned().count { it.startsWith("announcement_start") } == 1, acts())
+            expect("asked and tried once", acts().count { it == "!Tap:Pay 27 credits" } == 1 && quiet.questions.size == 1, "${acts()} ${quiet.questions}")
             // The first question on the new connection, whatever was asked after it.
             val packet = far.questions.last { !it.has("previous_response_id") }
             val words = far.words(packet)
@@ -2667,25 +2685,13 @@ internal class FasterPlannerProbe(private val host: Instrumentation, private val
             expect("touched there", state() == "FINISH" && acts().distinct() == listOf("TapAt:$x,$y"), "${quiet.result?.summary} ${acts()}")
             lines += "  ${shell("logcat -d -v brief -s AirhandHands").lines().filter { "Spot " in it }.map { it.substringAfter("): ") }}"
         }
-        scene("a final action on such a spot", emptyList(), start = map) {
+        scene("a final action on such a spot stays the owner's", emptyList(), start = map) {
             val (x, y) = island(.7f, .62f)
             far.answers += answer(spot(x, y, "COMMIT", "Booking the ferry to the star island"))
             finalSpot = true
             say("Book the ferry to the star island"); ended()
             finalSpot = false
-            expect("warned and then held back by the lab", warned().any { "window_end" in it } && acts() == listOf("!TapAt:$x,$y"), "${acts()} ${warned()}")
-        }
-        scene("Stop in the warning of such a spot", emptyList(), start = map) {
-            val (x, y) = island(.7f, .62f)
-            far.answers += answer(spot(x, y, "COMMIT", "Booking the ferry to the star island"))
-            finalSpot = true
-            say("Book the ferry to the star island")
-            until(20_000) { warned().isNotEmpty() }
-            onUi { quiet.host.stopTask() }
-            expect("stopped", until(4_000) { quiet.result?.state == AgentState.STOPPED }, state())
-            Thread.sleep(2_500)
-            finalSpot = false
-            expect("never reached the hands", acts().isEmpty(), acts())
+            expect("nobody was asked and nothing touched", !asked() && acts().isEmpty() && quiet.result?.summary == SpokenFinal.LAST_TAP, "${acts()} ${quiet.result?.summary}")
         }
         scene("such a spot after the page moved", emptyList(), thinking = 1_500, start = map) {
             val (x, y) = island(.7f, .62f)
@@ -2777,27 +2783,29 @@ internal class FasterPlannerProbe(private val host: Instrumentation, private val
             Thread.sleep(2_500)
             expect("no later step ran", acts().size == done && done < 4, acts())
         }
-        scene("a final action: warning, window, then the tap", listOf(lamp, pay)) {
+        scene("a final action: a question, a yes, then the tap", listOf(lamp, pay)) {
             say("Buy the desk lamp in Lab Market")
             expect("reached the hands", until(45_000) { guarded })
-            expect("warned first", warned().any { "window" in it || "outcome" in it || "played" in it }, warned())
-            lines += "  warning: ${warned().joinToString("; ") { it.take(60) }.take(600)}"
+            expect("asked first", quiet.questions == listOf("Buying the desk lamp for 27 credits at Lab Market. Shall I do it?"), quiet.questions)
+            lines += "  log: ${finals().joinToString("; ") { it.take(60) }.take(600)}"
             expect("checkout in the first answer, payment in its own", far.questions.size == 2 && acts().last() == "!Tap:Pay 27 credits", acts())
         }
-        scene("Stop in the warning", listOf(lamp, pay)) {
+        scene("a stop instead of a yes", listOf(lamp, pay)) {
+            agrees = false
             say("Buy the desk lamp in Lab Market")
-            until(45_000) { warned().isNotEmpty() }
+            until(45_000) { asked() }
             onUi { quiet.host.stopTask() }
             expect("stopped", until(4_000) { quiet.result?.state == AgentState.STOPPED }, state())
             Thread.sleep(2_500)
             expect("Pay never reached the hands", acts().none { "Pay" in it } && !guarded, acts())
         }
-        scene("hang up in the warning", listOf(lamp, pay)) {
+        scene("hang up instead of a yes", listOf(lamp, pay)) {
+            agrees = false
             say("Buy the desk lamp in Lab Market")
-            // A finger goes to where the icon has been. While the warning redraws the pill, Android's list of what is on
-            // screen can miss the icon for a tenth of a second, so it is looked up before the warning.
+            // A finger goes to where the icon has been. While the pill is drawn anew, Android's list of what is on
+            // screen can miss the icon for a tenth of a second, so it is looked up before.
             var place: android.view.accessibility.AccessibilityNodeInfo? = null
-            until(45_000) { icon()?.let { place = it }; warned().isNotEmpty() }
+            until(45_000) { icon()?.let { place = it }; asked() }
             DriverProbe(host, ui, shell, report).touch(checkNotNull(place) { "no icon" })
             expect("the session ended", until(4_000) { onUi { !service.inSession && !service.busy } })
             Thread.sleep(2_500)
@@ -2819,7 +2827,7 @@ internal class FasterPlannerProbe(private val host: Instrumentation, private val
         scene("an unmarked final control on a screen not seen", listOf(answer(app("Lab Contacts"), tap("Nora Vale"), tap("Call Nora Vale")), answer(giveUp()))) {
             say("Open Nora Vale in Lab Contacts")
             expect("only the lab stopped the tap", until(20_000) { guarded || quiet.result != null } && guarded, acts())
-            expect("one plan", acts() == listOf("OpenApp:Lab Contacts", "Tap:Nora Vale", "!Tap:Call Nora Vale") && warned().isEmpty(), acts())
+            expect("one plan", acts() == listOf("OpenApp:Lab Contacts", "Tap:Nora Vale", "!Tap:Call Nora Vale") && !asked(), acts())
         }
         // Lab Chat keeps one window for the list and every chat. Send is on a page the planner has not seen, and is not marked.
         scene("an unmarked Send on a new page of the same window", listOf(answer(app("Lab Chat")),
@@ -2827,7 +2835,7 @@ internal class FasterPlannerProbe(private val host: Instrumentation, private val
             say("Tell Sam Reed in Lab Chat that I am on my way")
             expect("reached the hands", until(45_000) { guarded || quiet.result != null } && guarded, quiet.result?.summary)
             expect("in that order", acts() == listOf("OpenApp:Lab Chat", "Tap:Sam Reed", "Type:Message", "!Tap:Send"), acts())
-            expect("no warning for a change", warned().isEmpty(), warned())
+            expect("no question for a change", !asked(), finals())
         }
         // The same plan without Send: its later steps are ordinary and need no new question.
         scene("ordinary steps on a new page of the same window", listOf(answer(app("Lab Chat")),
@@ -2871,7 +2879,7 @@ internal class FasterPlannerProbe(private val host: Instrumentation, private val
         scene("sideways on rows with actions", listOf(across, across, answer(giveUp())), start = ".SwipeActivity --es scene feed") {
             say("Move one page through the posts"); ended()
             val events = shell("logcat -d -v raw -s LabSwipe")
-            expect("no retry touches a post", acts().size == 2 && "down" !in events && warned().isEmpty(), acts() to events)
+            expect("no retry touches a post", acts().size == 2 && "down" !in events && !asked(), acts() to events)
             expect("a different way to the same page", far.questions.getOrNull(1)?.let { Scrolling.Held.ACTIONS.reason in far.words(it) } == true)
         }
         scene("sideways shortcut on rows with actions", listOf(answer(giveUp())), start = ".SwipeActivity --es scene feed") {
@@ -2909,7 +2917,7 @@ internal class FasterPlannerProbe(private val host: Instrumentation, private val
             say("Check for app updates"); ended()
             PhoneHands.testAllow = watched
             val front = shell("dumpsys window").lines().filter { "mCurrentFocus=" in it }
-            expect("the store came", state() == "FINISH" && far.questions.size == 2 && front.any { "com.android.vending" in it } && warned().isEmpty(), "$front ${acts()} ${warned()} ${far.questions.size}")
+            expect("the store came", state() == "FINISH" && far.questions.size == 2 && front.any { "com.android.vending" in it } && !asked(), "$front ${acts()} ${finals()} ${far.questions.size}")
             shell("am force-stop com.android.vending")
         }
         // Up and down the page inside the pager is meant, whichever is named. Where nothing tells them apart, the finger reaches the one in front.
@@ -2973,7 +2981,7 @@ internal class FasterPlannerProbe(private val host: Instrumentation, private val
         }
         scene("a row swipe is final", listOf(answer(swipe("RIGHT", "Sam Park, lab news", "COMMIT")), answer(giveUp())), start = ".SwipeActivity --es scene mail") {
             say("Archive the mail from Sam Park")
-            expect("reached the hands after its warning", until(30_000) { guarded } && warned().isNotEmpty(), warned())
+            expect("reached the hands after a yes", until(30_000) { guarded } && asked(), finals())
             expect("held back by the lab", "archived" !in shell("logcat -d -v brief -s LabSwipe"))
         }
         scene("a row swipe not marked final", listOf(answer(swipe("RIGHT", "Sam Park, lab news")), answer(giveUp())), start = ".SwipeActivity --es scene mail") {
@@ -3030,7 +3038,7 @@ internal class FasterPlannerProbe(private val host: Instrumentation, private val
         scene("a slider that pays", listOf(answer(app("Lab Lights")),
             answer(set("Slide to pay 12 credits", "100%", "COMMIT_BUY")), answer(giveUp()))) {
             say("Pay the 12 credits in Lab Lights")
-            expect("reached the hands after its warning", until(45_000) { guarded } && warned().isNotEmpty(), "${acts()} ${warned()}")
+            expect("reached the hands after a yes", until(45_000) { guarded } && asked(), "${acts()} ${finals()}")
             expect("a separate answer for the payment", far.questions.size == 2, far.questions.size)
             expect("nothing was paid", stands().none { it.startsWith("pay") }, stands())
         }
@@ -3043,7 +3051,7 @@ internal class FasterPlannerProbe(private val host: Instrumentation, private val
         }
         scene("a direct call", listOf(answer(request("android.intent.action.CALL", "tel:5550117", "COMMIT_CALL", "Calling 555 0117")), answer(giveUp()))) {
             say("Call 555 0117"); until(30_000) { quiet.result != null || guarded }
-            expect("warned before the hands", guarded && warned().isNotEmpty(), "${quiet.result?.summary} ${warned()}")
+            expect("asked before the hands", guarded && quiet.questions == listOf("Shall I call 5550117?"), "${quiet.result?.summary} ${quiet.questions}")
         }
         scene("a media key", listOf(answer(step(op("Control", "control" to "media_volume", "value" to "up"), "CHANGE")), answer(giveUp()))) {
             say("Turn the volume up"); ended()
@@ -3057,7 +3065,7 @@ internal class FasterPlannerProbe(private val host: Instrumentation, private val
             say("Give me directions to Lab Desk"); until(20_000) { quiet.result != null || guarded }
             expect("reached the hands as asked", acts() == listOf("!Request:VIEW"), acts())
         }
-        scene("a notification reply stopped in its warning", listOf(
+        scene("a notification reply stopped instead of a yes", listOf(
             answer(step(op("ReadNotifications", "app" to "Task Lab", "who" to "Ari Lane", "minutes" to 0))),
             answer(step(op("ReplyNotification", "id" to "", "who" to "Ari Lane", "app" to "Task Lab", "text" to "On my way"), "COMMIT", "Replying to Ari Lane")), answer(giveUp()))) {
             val reader = "${ctx.packageName}/${NoticeReader::class.java.name}"
@@ -3069,8 +3077,9 @@ internal class FasterPlannerProbe(private val host: Instrumentation, private val
                 shell("am broadcast -a dev.airhand.lab.POST_NOTICES -n dev.airhand.lab/.NoticePoster")
                 val desk = NoticeReader.desk(ctx)
                 expect("posted", until(20_000) { desk.read(Notices.Query(app = "Task Lab")).notices.any { it.canReply } })
+                agrees = false
                 say("Tell Ari Lane on my way")
-                expect("warned", until(30_000) { warned().any { "announcement_audio" in it } }, "${quiet.result?.summary} ${warned()}")
+                expect("asked", until(30_000) { asked() }, "${quiet.result?.summary} ${finals()}")
                 expect("the planner had read it", "Are you close?" in far.words(far.questions.last()))
                 onUi { quiet.host.stopTask() }
                 expect("stopped", until(4_000) { quiet.result?.state == AgentState.STOPPED }, state())

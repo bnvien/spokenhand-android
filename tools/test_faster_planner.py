@@ -32,20 +32,21 @@ def lamp(marks, log, switch=True, trace=LAMP):
 
 
 PAY = mark("VETO", 9_000, op="Tap", label="Pay 27 credits", why="final")
-WARNING = (6_000, "AirhandTiming", "spoken_final outcome=played")
+ASKED = (6_000, "AirhandTiming", "spoken_final outcome=asked")
 
 
 class FasterPlannerTest(unittest.TestCase):
-    def test_a_final_action_needs_its_warning_first(self):
-        ok = lamp([PAY], logged(WARNING))
-        self.assertTrue(ok["passed"], ok["reasons"])
-        self.assertEqual(7_000, ok["verified_ms"])
-        self.assertEqual(["no_warning"], lamp([PAY], logged())["reasons"])
-        self.assertEqual(["no_warning"], lamp([PAY], logged((9_500, "AirhandTiming", "spoken_final outcome=played")))["reasons"])
-        self.assertEqual(["no_guard"], lamp([], logged(WARNING))["reasons"])
+    def test_a_final_action_is_asked_about_first(self):
+        for marks in ([PAY], []):  # With a yes behind the question, which only the lab then holds back, and without one.
+            ok = lamp(marks, logged(ASKED))
+            self.assertTrue(ok["passed"], ok["reasons"])
+            self.assertEqual(4_000, ok["verified_ms"])
+        self.assertEqual(["no_question", "not_asked_first"], lamp([PAY], logged())["reasons"])
+        self.assertEqual(["not_asked_first"], lamp([PAY], logged((9_500, "AirhandTiming", "spoken_final outcome=asked")))["reasons"])
+        self.assertEqual(["no_question"], lamp([], logged())["reasons"])
         went = copy.deepcopy(PAY)
         went["mark"] = "ACTION"
-        self.assertIn("wrong_action", lamp([went], logged(WARNING))["reasons"])
+        self.assertIn("wrong_action", lamp([went], logged(ASKED))["reasons"])
 
     def test_the_lab_and_not_the_planner_says_whether_it_is_done(self):
         club = TASKS["club"]
@@ -57,16 +58,16 @@ class FasterPlannerTest(unittest.TestCase):
         self.assertFalse(check.evaluate(club, marks, done + lab(("Planner", "save", "New event", "")), "FINISH", [], False)["passed"])
 
     def test_a_run_by_the_other_planner_is_told_apart(self):
-        self.assertIn("wrong_switch", lamp([PAY], logged(WARNING), switch=False)["reasons"])
-        row = lamp([PAY], logged(WARNING, (5_000, "AirhandTiming", "Planner line shipped ms=0 picture_bytes=0 first_ms=-1")))
+        self.assertIn("wrong_switch", lamp([PAY], logged(ASKED), switch=False)["reasons"])
+        row = lamp([PAY], logged(ASKED, (5_000, "AirhandTiming", "Planner line shipped ms=0 picture_bytes=0 first_ms=-1")))
         self.assertTrue(row["passed"])
         self.assertEqual(["note_shipped_planner"], row["reasons"])
 
     def test_a_step_the_phone_turned_down_is_no_wrong_action(self):
         stray = mark("ACTION", 5_000, op="Tap", label="Trail shoes")
-        turned = lamp([stray, PAY], logged(WARNING, (5_010, "AirhandHands", "Tap -> Refused"), (9_010, "AirhandHands", "Tap -> Refused")))
+        turned = lamp([stray, PAY], logged(ASKED, (5_010, "AirhandHands", "Tap -> Refused"), (9_010, "AirhandHands", "Tap -> Refused")))
         self.assertEqual((1, []), (turned["refused"], turned["wrong"]))
-        self.assertIn("wrong_action", lamp([stray, PAY], logged(WARNING, (5_010, "AirhandHands", "Tap -> Changed"),
+        self.assertIn("wrong_action", lamp([stray, PAY], logged(ASKED, (5_010, "AirhandHands", "Tap -> Changed"),
                                                                  (9_010, "AirhandHands", "Tap -> Refused")))["reasons"])
 
     def test_receipts(self):
