@@ -151,7 +151,7 @@ https://github.com/user-attachments/assets/d7660767-d382-4bb2-b17a-361540ba6d5a
 - It is not instant: a task of several steps often takes ten seconds or more, and some tasks fail.
 - With **Spoken answers** off it takes no step it knows to be final, such as sending, calling or buying.
 - Some apps hide their content from it.
-- The app's own pages are in English. So is the voice: it understands and speaks English only.
+- The app's own pages are in English. The voice speaks one language at a time, English or Vietnamese so far.
 
 </details>
 
