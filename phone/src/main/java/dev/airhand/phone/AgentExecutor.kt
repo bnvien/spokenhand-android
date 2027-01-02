@@ -500,6 +500,13 @@ internal class AgentExecutor(
         if (step.note != shown && (step.effect != Effect.COMMIT || step.act is Act.DragDrop || step.act is Act.Swipe)) onStep(step.note)
         shown = null
         if (!active()) return Done.Refused("Instruction changed.")
+        // Without announcements the last tap is the owner's, whatever effect the planner gave the step. Enter is no tap: the words are written first.
+        if (!Languages.now.announces && (AgentGate.lastTap(view, step.act) || step.act is Act.Type && step.effect == Effect.COMMIT)) {
+            SpokenFinal.log("outcome=last_tap")
+            if (step.act !is Act.Type) return Done.Refused(SpokenFinal.LAST_TAP, untouched = true)
+            phoneRefused = true
+            return Done.Refused(NO_ENTER, untouched = true)
+        }
         if (step.act is Act.DragDrop) {
             fun blocked(reason: String) = Done.Refused("I didn’t start the drag. $reason", untouched = true)
             val plan = DragDrop.plan(view, step.act) ?: return blocked("I couldn’t find the item or the spot on this screen.")
@@ -561,6 +568,10 @@ internal class AgentExecutor(
     companion object {
         /** For the planner: what has no last tap on a screen is never done in a language without announcements. */
         const val ON_SCREEN = "Not done: in the owner's language the last tap is theirs. Prepare it on the screen, such as the draft in the chat or the number in the dialer, and Finish."
+        /** The same for words that Enter would send. */
+        const val NO_ENTER = "Not done: Enter can send here, and in the owner's language the last tap is theirs. Type the same without submit, effect NONE, then Finish."
+        /** What a refusal says to the owner: one that is meant for the planner is not for them. */
+        fun toOwner(reason: String) = if (reason == ON_SCREEN || reason == NO_ENTER) SpokenFinal.NOT_DONE else reason
         /** A direct call whose address names no phone number, or a code. */
         const val NO_NUMBER = "A direct call needs a phone number in its address, not a code with * or #. Nothing was dialled. Do it on screen instead."
         fun sameScreen(first: ScreenView, second: ScreenView) =

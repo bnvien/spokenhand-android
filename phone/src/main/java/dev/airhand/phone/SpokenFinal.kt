@@ -555,6 +555,9 @@ internal class SpokenFinal(
         /** In a language without announcements. */
         const val LAST_TAP = "Everything is ready. Please make the last tap yourself."
 
+        /** The same where nothing shows that it is ready. */
+        const val NOT_DONE = "I haven’t done that. The last tap is yours."
+
         /** The task's answer to a Stop that came after the announced action was dispatched: never "Cancelled". */
         fun tooLate(kind: AgentGate.Kind, done: Boolean): String = when (kind) {
             AgentGate.Kind.CALL -> if (done) "Too late to stop: the call was already placed."

@@ -312,7 +312,8 @@ internal class LabBrain(private val asked: String) : Brain {
                 view.appName != "Lab Chat" -> step(Act.OpenApp("Lab Chat"), "Opening Lab Chat")
                 view.items.none { it.editable } -> step(Act.Tap(view.item("Ari Lane")), "Opening the chat")
                 view.items.first { it.editable }.text.isEmpty() -> step(Act.Type(view.items.first { it.editable }.ref, "Running late"), "Typing")
-                else -> Decision(Act.Tap(view.item("Send")), "Sending", Effect.COMMIT, recipient = "", message = "Running late").also { sent = true }
+                // "by mistake": the planner takes the last tap for a harmless one.
+                else -> Decision(Act.Tap(view.item("Send")), "Sending", if ("by mistake" in asked) Effect.NONE else Effect.COMMIT, recipient = "", message = "Running late").also { sent = true }
             }
             else -> step(Act.Finish("Paris.", ""), "Answering")
         }
