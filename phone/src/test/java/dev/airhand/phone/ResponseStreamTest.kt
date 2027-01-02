@@ -34,9 +34,8 @@ class ResponseStreamTest {
             }
             assertEquals(text, chunks.toString())
             assertEquals(listOf(note), notes)
-            // Only a known navigation control may run during decoding.
-            if (label == "Sent") assertEquals(listOf(Decision(Act.Tap(1), note)), actions)
-            else assertTrue(actions.isEmpty())
+            // A single tap runs as soon as its step is whole, whatever the control is called.
+            assertEquals(label, listOf(Decision(Act.Tap(1), note)), actions)
             assertEquals(end, terminal)
         }
     }
