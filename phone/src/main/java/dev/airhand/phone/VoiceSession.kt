@@ -18,6 +18,8 @@ internal interface RunningSession {
     fun screenSwitched()
     fun progress(text: String) = Unit
     fun sourceChange(note: String) = Unit
+    /** What was said since the last question ([VoiceAgent.dialogue]). Null where nobody speaks. */
+    val dialogue: Dialogue? get() = null
     fun step(step: TaskStep) = Unit
     fun known(facts: PhoneNow.Facts) = Unit
 }
@@ -669,7 +671,7 @@ internal class VoiceSession(
         question(text, if (first) ASK_FIRST else "")
     }
 
-    val dialogue get() = agent.dialogue
+    override val dialogue get() = agent.dialogue
 
     // Only a typed submission owns this callback. Do not request audio or
     // let the general model-only filter hide the sole answer.
