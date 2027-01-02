@@ -609,8 +609,14 @@ internal object AgentGate {
     }
 
 
-    /** Only a known navigation action or field focus can overlap decoding.
-     * No edits, coordinates, switches or consequential actions, even with a mistaken NONE. */
+    /** A planner can start a single tap as soon as the whole step is in. */
+    fun preview(view: ScreenView, apps: List<String>, step: Decision): Boolean {
+        val tap = step.act as? Act.Tap ?: return early(view, apps, step)
+        return !tap.double && tap.level == null && step.effect != Effect.COMMIT && step.following.isEmpty() &&
+            classify(view, apps, step) == Check.Allow
+    }
+
+    /** Navigation the phone can choose itself. Also used for non-tap previews. */
     fun early(view: ScreenView, apps: List<String>, step: Decision): Boolean {
         if (view.dialog || step.effect != Effect.NONE || step.following.isNotEmpty() ||
             classify(view, apps, step) != Check.Allow) return false
@@ -722,8 +728,8 @@ internal object AgentGate {
         val control = act is Act.Tap || act is Act.LongPress || act is Act.TapAt || act is Act.Swipe || act is Act.Type || act is Act.Paste
         // The one fixed limit: Airhand never operates a password field.
         if (control && target?.secret == true) return Check.HandOver(HANDOVER)
-        val kind = if (control) irreversible(target, view, act) else null
         if (decision.effect != Effect.COMMIT || !control) return Check.Allow
+        val kind = irreversible(target, view, act)
         val action = describe(if (kind == null || kind == Kind.CONFIRM) Kind.OTHER else kind, view, target, act)
         return Check.Review(action)
     }
@@ -757,11 +763,7 @@ internal object AgentGate {
 
     private val keeping = Regex("""\b(?:save|done|apply)\b""")
 
-    /**
-     * [looksFinal] for a step of a plan, whose page the planner has not seen. "Save", "Done" and "Apply" are ordinary buttons there, in a
-     * sheet too, unless their name says more or the dialog they stand in asks about buying, sending or deleting. Not for a press
-     * that no planner stands behind ([sure]).
-     */
+    /** Extra check when the phone finds a search field or considers tapping a different control at the centre. */
     fun finalInPlan(view: ScreenView, act: Act): Boolean {
         if (!looksFinal(view, act)) return false
         val target = (act as? Act.Tap)?.let { tap -> view.items.singleOrNull { it.ref == tap.ref } } ?: return true
@@ -786,19 +788,8 @@ internal object AgentGate {
             confirming(target) && target.checked == null && Route.words(target.fullLabel) !in setOf("ok", "okay", "continue") || view.items.any { sum(it.fullLabel) }
     }
 
-    /** Whether [act], an ordinary step on [view] where it was weighed, looks final on the page it now goes to, as the control [now]. */
-    fun turnedFinal(view: ScreenView, act: Act, fresh: ScreenView, now: ScreenItem): Boolean {
-        val there = when (act) {
-            is Act.Tap -> act.copy(ref = now.ref)
-            is Act.LongPress -> act.copy(ref = now.ref)
-            is Act.Type -> act.copy(ref = now.ref)
-            else -> return false
-        }
-        return finalInPlan(fresh, there) && !finalInPlan(view, act)
-    }
-
     /** The control a step presses, for the steps [looksFinal] looks at. */
-    fun finalRef(act: Act): Int? = when (act) {
+    private fun finalRef(act: Act): Int? = when (act) {
         is Act.Tap -> act.ref
         is Act.LongPress -> act.ref
         is Act.Type -> act.ref.takeIf { act.submit }

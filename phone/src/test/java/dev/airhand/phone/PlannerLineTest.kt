@@ -438,6 +438,26 @@ class PlannerLineTest {
     }
 
     /** The first step may already be running when the answer breaks off. Then nobody is asked about the old screen again. */
+    @Test fun theFirstWholeStepIsTimedBeforeThePhoneStartsWorking() {
+        val link = object : Link(said = { home }) {
+            override fun send(text: String) {
+                super.send(text)
+                waiting.removeFirst()
+                val split = home.indexOf("Home")
+                waiting.addFirst(delta(home.drop(split)))
+                waiting.addFirst(delta(home.take(split)))
+            }
+            override fun receive() = super.receive().also { pass(10) }
+        }
+        var answer = ""
+        ask(line(link).request(), "A", progress = object : BrainProgress {
+            override fun note(note: String) = Unit
+            override fun first(step: Decision) { pass(80) }
+            override fun answered(numbers: AnswerNumbers) { answer = numbers.toString() }
+        })
+        assertTrue(answer, "first_ms=10 " in answer && answer.endsWith(" step_ms=20") && "whole_ms=110 " in answer)
+    }
+
     @Test fun aStepThatWentOutEarlyIsNeverAskedForAgain() {
         val broken = object : Link() {
             override fun send(text: String) { packets += checkNotNull(EngineJson.read(text)); waiting += delta(home.substringBefore("""],"notes"""")) }

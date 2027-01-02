@@ -69,11 +69,11 @@ internal object DescribedTargets {
     private fun ScreenItem.holds(p: DropSpot) = area.size == 4 && p.x in area[0]..area[2] && p.y in area[1]..area[3]
     private fun ScreenItem.size() = if (area.size == 4) (area[2] - area[0]).toLong() * (area[3] - area[1]) else Long.MAX_VALUE
 
-    private fun find(view: ScreenView, target: DescribedTarget, op: String): Pair<List<ScreenItem>, Way> {
+    private fun find(view: ScreenView, target: DescribedTarget, op: String, nameOnly: Boolean): Pair<List<ScreenItem>, Way> {
         val want = words(target.label)
         val controls = view.items.filter { usable(it, op) }
         fun narrow(found: List<ScreenItem>): List<ScreenItem> {
-            if (found.size <= 1) return found
+            if (nameOnly || found.size <= 1) return found
             // The same label twice: the one the planner pointed at, then the kind it named.
             val pointed = target.point?.let { p -> found.filter { it.holds(p) }.minByOrNull { it.size() } }
             if (pointed != null) return listOf(pointed)
@@ -87,13 +87,15 @@ internal object DescribedTargets {
             val holders = texts.mapNotNull { text ->
                 controls.firstOrNull { it.ref == text.within } ?: text.area.takeIf { it.size == 4 }?.let { a ->
                     val middle = DropSpot((a[0] + a[2]) / 2, (a[1] + a[3]) / 2)
-                    controls.filter { it.holds(middle) && it.size() >= text.size() }.minByOrNull { it.size() }
+                    val rows = controls.filter { it.holds(middle) && it.size() >= text.size() }
+                    if (nameOnly && rows.size > 1) return rows to Way.LABEL
+                    rows.minByOrNull { it.size() }
                 }
             }.distinctBy { it.ref }
             if (holders.isNotEmpty()) return narrow(holders) to Way.LABEL
         }
         // Without its label on the screen, only something that has none to compare: an icon, a field, a list, a switch.
-        val p = target.point ?: return emptyList<ScreenItem>() to Way.NONE
+        val p = target.point?.takeUnless { nameOnly } ?: return emptyList<ScreenItem>() to Way.NONE
         val here = controls.filter { it.holds(p) }.minByOrNull { it.size() } ?: return emptyList<ScreenItem>() to Way.NONE
         val nameless = names(here).isEmpty() || target.role == "icon" && here.role in setOf("button", "image", "icon")
         return if (nameless || target.role in setOf("field", "switch", "list") && suits(here, target.role)) listOf(here) to Way.POINT
@@ -126,25 +128,12 @@ internal object DescribedTargets {
         return same.singleOrNull() ?: same.singleOrNull { it.area == want.area }
     }
 
-    /** Whether the control [ref] of [view] is one the planner was shown on that very page, [from]. For a control that looks
-     * final. By the same rule as a number: a page with anything new on it is another page, also in the same window. In
-     * doubt it is not: when part of the page could not be read, for a control without a name, or for one of several alike. */
-    fun seen(view: ScreenView, from: ScreenView, ref: Int): Boolean {
-        val item = view.items.singleOrNull { it.ref == ref } ?: return false
-        if (view.partial || view.beyond.any { it !in from.beyond } || names(item).isEmpty()) return false
-        // A panel that came since is something new for a control that looks final.
-        if (view.panels.isNotEmpty() && from.panels.isEmpty()) return false
-        val alike = from.items.filter { sign(it) == sign(item) }
-        val shown = alike.singleOrNull() ?: alike.singleOrNull { it.area == item.area } ?: return false
-        return numbered(view, from, shown.ref)?.ref == ref
-    }
-
     /** The controls that carry one of the planner's other names as their whole name or title. All names count alike, so two
      * controls are never told apart by the order the planner guessed in. */
-    private fun other(view: ScreenView, target: DescribedTarget, op: String): Pair<List<ScreenItem>, Way> {
+    private fun other(view: ScreenView, target: DescribedTarget, op: String, nameOnly: Boolean): Pair<List<ScreenItem>, Way> {
         val wants = target.others.map(::words).filter { it.isNotEmpty() }
         val found = view.items.filter { item -> usable(item, op) && wants.any { titled(item, it) } }
-        return (if (found.size > 1) found.filter { suits(it, target.role) }.ifEmpty { found } else found) to Way.OTHER_NAME
+        return (if (!nameOnly && found.size > 1) found.filter { suits(it, target.role) }.ifEmpty { found } else found) to Way.OTHER_NAME
     }
 
     /** For the planner's next answer: the controls that share most words with the names it gave. */
@@ -177,7 +166,11 @@ internal object DescribedTargets {
                 way = Way.NUMBER
                 continue
             }
-            val (found, how) = find(view, target, step.op).let { if (others && it.first.isEmpty()) other(view, target, step.op) else it }
+            // On a later page the planner could only guess where a button would be and what kind it would be.
+            val nameOnly = step.op == "Tap" && view !== step.from
+            val (found, how) = find(view, target, step.op, nameOnly).let {
+                if (others && it.first.isEmpty()) other(view, target, step.op, nameOnly) else it
+            }
             val what = "“${target.label.take(80)}” (${target.role})"
             if (found.isEmpty()) return Result.Miss(Why.NOT_FOUND, "$what is not on the screen that is there now. This step and the rest did not run." +
                 closest(view, target, step.op))

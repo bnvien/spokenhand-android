@@ -126,6 +126,11 @@ class FormActivity : Activity() {
         setContentView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(space, 3 * space, space, space)
+            if (intent.getBooleanExtra("direction", false)) {
+                addView(field("Direction", InputType.TYPE_CLASS_TEXT, "East"))
+                addView(Button(context).apply { text = "Arrow"; isAllCaps = false; setOnClickListener { text = "Pointing east" } })
+                return@apply
+            }
             addView(field("Note", several))
             addView(field("Answer", several, "Hi Ines,\n\nsee you.\nOle"))
             addView(field("Title", InputType.TYPE_CLASS_TEXT, "Boat: "))

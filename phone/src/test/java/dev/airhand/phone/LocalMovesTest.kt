@@ -241,6 +241,19 @@ class LocalMovesTest {
         fun loop() = AgentLoop(this, this, AccessWindow.agent({ 1L }) { true }, actions = session, onAct = { steps += it }, onEvent = { records += it }, quick = quick)
         fun start(words: String, request: AgentLoop.Request = AgentLoop.Request(words)) = loop().start(request, "test")
     }
+    @Test fun englishShortcutsFinishWithoutAPlannerTurn() {
+        fun check(words: String, move: String, screen: ScreenView, act: Act) {
+            val run = Run(screen, quick = quickAnswer(move))
+            assertEquals(words, AgentState.FINISH, run.start(words).state)
+            assertEquals(words, listOf(act), run.acts)
+            assertEquals(words, 0, run.plans.size)
+        }
+        check("Next photo", "next", page(item(1, "button", "Next photo")), Act.Tap(1))
+        check("Next tab", "next", page(tab(1, "Dunes", selected = true), tab(2, "Shores")), Act.Tap(2))
+        check("Close", "close", page(item(1, "button", "Close")), Act.Tap(1))
+        check("Go back", "back", plain, Act.Back)
+    }
+
     @Test fun aSureAnswerNeedsNoPlannerAndIsRemembered() {
         val run = Run(quick = quickAnswer("scroll_down"))
         val result = run.start("a little further please")

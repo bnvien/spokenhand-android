@@ -1319,9 +1319,6 @@ internal class PhoneHands(
                     fresh.items.filter { it.role == old.role && it.text == old.text }.take(8).joinToString { it.area.toString() + it.axis }) }
             if (act is Act.Tap && AgentGate.settingsDestination(view, old) &&
                 !AgentGate.settingsDestination(fresh, now)) return null
-            // What was checked is the control on the page the step was chosen on. Here is the one that is pressed.
-            if (!finalStep && AgentGate.turnedFinal(view, act, fresh, now))
-                return null.also { TimingLog.i("AirhandHands", "Moved: final now") }
             val source = before.summary.sources[fresh.items.indexOf(now)]
             if (act is Act.Tap) notes?.step(source, finalStep)
             return now to (before.nodes[source] ?: return null)
