@@ -3602,7 +3602,8 @@ def instruction_scenes():
     order = json.loads((skills_size.parity.agent.RESOURCES / "instructions/order.json").read_text(encoding="utf-8"))
     names = list(dict.fromkeys(place.split(" ")[0] for places in order["planner"] + order["voice"] + [order["later"]] for place in places))
     sizes = json.loads(skills_size.told())
-    groups = [[name for name in names if heads[name]["for"] in (reader, "both")] for reader in ("planner", "voice")]
+    # The rules of another language are shown only while one is in use.
+    groups = [[name for name in names if heads[name]["for"] in (reader, "both") and name not in ("planner-language", "planner-last-tap")] for reader in ("planner", "voice")]
 
     def look():
         for _ in range(4):
@@ -3729,6 +3730,16 @@ def language_scenes():
         press(texts[code]["name"])
         check(f"language {code}: chosen", *stands(code))
         looks_of(code)
+        back()
+        press("Instructions")
+        extra = {"Another language": True, "The last tap": not texts[code]["announcements"]}
+        check(f"language {code}: Instructions has the rules in use", all((name in words_on()) == there for name, there in extra.items()), words_on())
+        press("Another language")
+        check(f"language {code}: with its name in them", any(f"The owner speaks {texts[code]['english']}." in w for w in words_on()), words_on())
+        picture(f"language-{code}-instructions")
+        back()
+        back()
+        press("Language")
         before = code
     back()
     to_setup()
@@ -3878,8 +3889,9 @@ def goodbye_scenes(only=None):
             scene(f"language {code}: {word} ends the work and not the call", lambda: (shell(send("say", "errand that works")), upon("planner #2", .3, send("word", f"{word}.|500"))), False, lambda text: "planner #4" not in text)
         scene(f"language {code}: the voice's goodbye behind a stop ends nothing", lambda: shell(send("bye", f"{halt}.")), False, lambda text: "goodbye refused by=reply reason=stop" in text)
         if not own["announcements"]:
-            scene(f"language {code}: a message is written and not sent", lambda: shell(send("say", "send Ari that I am running late")), False,
-                  lambda text: sent() == 0 and "Type -> Changed" in text and "outcome=last_tap" in text and "announcement_start" not in text, ["make the last tap yourself"])
+            for how in ("", " by mistake"):
+                scene(f"language {code}: a message is written and not sent{how}", lambda: shell(send("say", "send Ari that I am running late" + how)), False,
+                      lambda text: sent() == 0 and "Type -> Changed" in text and "outcome=last_tap" in text and "announcement_start" not in text, ["make the last tap yourself"])
         lab("language", "en")
 
 

@@ -104,6 +104,8 @@ class FlagNoteActivity : Activity() {
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
             .putExtra(RecognizerIntent.EXTRA_PROMPT, "Say what went wrong")
+        // With English it stays the phone's own choice, as before.
+        if (!Languages.now.isEnglish) ask.putExtra(RecognizerIntent.EXTRA_LANGUAGE, Languages.now.speech)
         runCatching { startActivityForResult(ask, SPEAK) }
     }
 

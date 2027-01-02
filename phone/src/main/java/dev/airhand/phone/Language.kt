@@ -56,16 +56,20 @@ internal class Language(val code: String, file: Map<String, Any?>) {
     /** An instruction that is written for English, for this language. */
     fun told(text: String): String = if (isEnglish) text else text.replace("English", english).replace("'Bye for now.'", "'$signOff'")
 
+    /** The planner's extra rules for this language. */
+    private val rules = listOfNotNull(LANGUAGE.takeUnless { isEnglish }, LAST_TAP.takeUnless { announces })
     /** Behind the planner's rules, or nothing. */
-    val line: String by lazy {
-        if (isEnglish) "" else (listOf("planner-language") + if (announces) emptyList() else listOf("planner-last-tap"))
-            .joinToString("") { "\n" + Instructions.text(it).replace("{language}", english) }
-    }
+    val line: String by lazy { rules.joinToString("") { "\n" + Instructions.text(it).replace("{language}", english) } }
+    /** Whether [one] is in use, and how it reads then: for the page in Setup. */
+    fun uses(one: Instruction) = one.name in rules || one.name != LANGUAGE && one.name != LAST_TAP
+    fun read(one: Instruction) = if (Instruction.Reader.VOICE in one.readers) told(one.text) else one.text.replace("{language}", english)
 
     override fun toString() = code
 
     companion object {
         const val ENGLISH = "en"
+        private const val LANGUAGE = "planner-language"
+        private const val LAST_TAP = "planner-last-tap"
         /** They make a goodbye something that is only quoted. */
         private const val QUOTES = "\"'“”‘’«»`„"
     }
