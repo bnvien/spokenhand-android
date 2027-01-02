@@ -4,6 +4,7 @@ Newest first.
 
 ## Unreleased
 
+- SpokenHand can tap a button while it is still planning the rest of your request. If several buttons on a new page match the same name, it takes another look before choosing.
 - In Vietnamese, and in every language that is added later, SpokenHand now asks before a message, a call, a purchase or anything else that is final: whom or what it is for, and what the message says. It is done only when you say yes, in your own words. If you say nothing, no or something unclear, nothing is sent and everything stays ready on the screen. Say "yes, but fifteen minutes", and it changes the message and asks again. Until now you had to make the last tap yourself. In English nothing changes: such steps are announced, and "Stop" still stops them.
 - Holding the power button starts a call, from any app while the phone is unlocked. Setup › Calls now has a card for it, "Power button": tap "Set up" and choose SpokenHand as your assistant. The card shows when that is done, and a tap there lets you change it. The row "Default assistant" in Permissions is gone, because the card does the same.
 - The language of the assistant is now chosen in Setup › Calls, in a card below "Power button". It has the download for typing by voice and the words that stop the assistant or end a call, as before. The page Language is gone.

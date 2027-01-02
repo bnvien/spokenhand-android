@@ -27,6 +27,9 @@ internal class PreparedLine(answers: List<String>, faults: Map<Int, Fault> = emp
     val searching get() = all.filter { it.web }
     /** For each question, how long after the answer before it (or after the start) it came. */
     val gaps = CopyOnWriteArrayList<Long>()
+    var tailDelay: Long? = null
+    @Volatile var firstAt = 0L
+    @Volatile var tailAt = 0L
     private var free = android.os.SystemClock.uptimeMillis()
     val open get() = all.count { !it.closed }
     val ahead get() = sent.count { it.has("generate") && !it.has("tools") }
@@ -178,16 +181,30 @@ internal class PreparedLine(answers: List<String>, faults: Map<Int, Fault> = emp
             if (claude) waiting.put(JSONObject().put("type", "content_block_delta").put("delta", JSONObject().put("type", "text_delta").put("text", it)).toString()) else
             waiting.put(JSONObject().put("type", "response.output_text.delta").put("delta", it).toString()) }
         private fun done(packet: JSONObject, id: String, said: String?) {
+            if (claude) waiting.put("""{"type":"message_start","message":{"id":"$id","usage":{"input_tokens":1,"output_tokens":0}}}""")
+            // Keep writing while the phone acts on the first step.
+            val delay = tailDelay
+            if (delay != null && said != null && firstAt == 0L) {
+                val first = JSONObject(said).getJSONArray("steps").getJSONObject(0).toString()
+                val prefix = said.substringBefore(first) + first
+                firstAt = android.os.SystemClock.uptimeMillis()
+                delta(prefix)
+                kotlin.concurrent.thread {
+                    Thread.sleep(delay)
+                    tailAt = android.os.SystemClock.uptimeMillis()
+                    complete(packet, id, said, prefix.length)
+                }
+            } else complete(packet, id, said, 0)
+        }
+        private fun complete(packet: JSONObject, id: String, said: String?, skip: Int) {
             last = id
             free = android.os.SystemClock.uptimeMillis()
+            said?.drop(skip)?.let(::delta)
             if (claude) {
-                waiting.put("""{"type":"message_start","message":{"id":"$id","usage":{"input_tokens":1,"output_tokens":0}}}""")
-                said?.let(::delta)
                 waiting.put("""{"type":"message_delta","delta":{"stop_reason":"${if (said == null) "max_tokens" else "end_turn"}"},"usage":{"output_tokens":${if (said == null) 0 else 1}}}""")
                 waiting.put("""{"type":"message_stop"}""")
                 return
             }
-            said?.let(::delta)
             val output = JSONArray()
             if (said != null) output.put(JSONObject().put("type", "message").put("content", JSONArray().put(JSONObject().put("type", "output_text").put("text", said))))
             waiting.put(JSONObject().put("type", "response.completed").put("response", JSONObject().put("id", id).put("status", "completed")

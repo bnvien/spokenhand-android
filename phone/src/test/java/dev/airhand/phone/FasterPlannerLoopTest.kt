@@ -200,19 +200,6 @@ class FasterPlannerLoopTest {
         assertEquals("A box without a name", "Sending a message to Mira. On my way", warning("Working", *nameless, recipient = "Mira", message = "On my way"))
     }
 
-    /** The control on the page it goes to, against the page it was weighed on. */
-    @Test fun aPressIsRefusedOnlyWhenItsControlTurnedFinal() {
-        fun page(vararg items: ScreenItem, dialog: Boolean = false) = ScreenView("lab", "Lab", items.toList(), dialog = dialog)
-        fun turned(from: ScreenView, to: ScreenView) = AgentGate.turnedFinal(from, Act.Tap(1), to, to.items.single { it.ref == 1 })
-        val icon = item(1, "button", "", 700).copy(id = "")
-        val box = item(2, "field", "", 700, editable = true, hint = "Message")
-        assertTrue("An icon without a name beside words that came since", turned(page(icon, box), page(icon, box.copy(text = "On my way"))))
-        for (name in listOf("OK", "Continue", "Blue", "Filters", "Save")) for (dialog in listOf(true, false)) {
-            val view = page(item(1, "button", name, 100), item(2, "text", "Pick one", 50, tappable = false), dialog = dialog)
-            assertFalse("$name $dialog", turned(view, view.copy(id = 7)))
-        }
-    }
-
     @Test fun viewingAnAvatarCannotPressTheSendRowAroundIt() {
         val avatar = RawNode("ImageButton", "avatar", desc = "Mira", clickable = true,
             bounds = listOf(25, 125, 125, 225))
@@ -370,12 +357,11 @@ class FasterPlannerLoopTest {
         assertEquals(listOf(Act.OpenApp("Lab Shop"), Act.Tap(1)), lab.acts)
     }
 
-    @Test fun aFinalButtonFoundByAnotherNameGoesBackToThePlanner() {
+    @Test fun aUniqueAlternateNameIsEnoughForAPlannedTap() {
         val lab = Lab()
         val planner = Planner(answer(open("Lab Shop"), guess("Get it", "Buy")), answer(finish("Nothing", "x")))
         run(planner, lab, "Open the shop")
-        assertEquals(listOf<Act>(Act.OpenApp("Lab Shop")), lab.acts)
-        assertTrue("looks final" in planner.histories[1].last().result)
+        assertEquals(listOf<Act>(Act.OpenApp("Lab Shop"), Act.Tap(3)), lab.acts)
     }
 
     /** The first step runs while its answer is still arriving. It is said as it begins, once, and is over when it has run. */
@@ -458,13 +444,11 @@ class FasterPlannerLoopTest {
         assertTrue("did not run" in planner.histories[1].last().result || "final step runs only" in planner.histories[1].last().result)
     }
 
-    /** The phone reads the control itself, so a final button the planner did not mark is not pressed on a screen it has not seen. */
-    @Test fun aLaterStepOnAFinalButtonGoesBackToThePlanner() {
+    @Test fun aUniquePlannedTapRunsOnTheNewPage() {
         val lab = Lab()
         val planner = Planner(answer(open("Lab Shop"), tap("Buy")), answer(finish("Nothing", "x")))
         run(planner, lab, "Open the shop")
-        assertEquals(listOf<Act>(Act.OpenApp("Lab Shop")), lab.acts)
-        assertTrue("looks final" in planner.histories[1].last().result)
+        assertEquals(listOf<Act>(Act.OpenApp("Lab Shop"), Act.Tap(3)), lab.acts)
     }
 
     /** One app that keeps one window for all its pages, as an app with one activity does. */
@@ -497,51 +481,41 @@ class FasterPlannerLoopTest {
         }
     }
 
-    private fun asked(lab: OneWindow, vararg steps: String) = Planner(answer(*steps), answer(finish("Nothing", "x"))).also { run(it, lab, "Write to Sam Park") }
-    private val again = "looks final"
+    private fun tryPlan(lab: OneWindow, vararg steps: String) {
+        val planner = Planner(answer(*steps), answer(finish("Nothing", "x")))
+        run(planner, lab, "Write to Sam Park")
+    }
 
-    /** A chat, its message and Send in one answer: the window is the old one, but the planner never saw the page with Send. */
-    @Test fun aFinalButtonOnAChangedPageOfTheSameWindowGoesBackToThePlanner() {
+    @Test fun aNamedTapRunsOnANewPageInTheSameWindow() {
         for (effect in listOf("NONE", "CHANGE")) {
             val lab = OneWindow()
-            val planner = asked(lab, tap("Sam Park", "row"), type("Message", "Hello"), tap("Send", effect = effect))
-            assertEquals(listOf<Act>(Act.Tap(1), Act.Type(2, "Hello")), lab.acts)
-            assertEquals(2, planner.asked.size)
-            assertTrue(again in planner.histories[1].last().result)
+            tryPlan(lab, tap("Sam Park", "row"), type("Message", "Hello"), tap("Send", effect = effect))
+            assertEquals(listOf<Act>(Act.Tap(1), Act.Type(2, "Hello"), Act.Tap(3)), lab.acts)
         }
-        // The same names on the page of another person are another page.
         val other = OneWindow("Ari Lane", next = "Sam Park")
-        val planner = asked(other, tap("Emoji"), tap("Send"))
-        assertEquals(listOf<Act>(Act.Tap(4)), other.acts)
-        assertTrue(again in planner.histories[1].last().result)
+        tryPlan(other, tap("Emoji"), tap("Send"))
+        assertEquals(listOf<Act>(Act.Tap(4), Act.Tap(3)), other.acts)
     }
 
-    @Test fun aFinalButtonThatAppearsAfterTypingGoesBackToThePlanner() {
+    @Test fun aButtonThatAppearsAfterTypingCanBeNamedInAdvance() {
         val lab = OneWindow("Sam Park", hidden = true)
-        val planner = asked(lab, type("Message", "Hello"), tap("Send"))
-        assertEquals(listOf<Act>(Act.Type(2, "Hello")), lab.acts)
-        assertEquals(2, planner.asked.size)
-        assertTrue(again in planner.histories[1].last().result)
+        tryPlan(lab, type("Message", "Hello"), tap("Send"))
+        assertEquals(listOf<Act>(Act.Type(2, "Hello"), Act.Tap(3)), lab.acts)
     }
 
-    /** The next photo has the same buttons. Only its picture differs, and a named step does not compare pictures. */
-    @Test fun aFinalButtonAfterASwipeGoesBackToThePlanner() {
+    @Test fun theSameNameIsEnoughAfterASwipe() {
         val lab = OneWindow(photos = true)
-        val planner = asked(lab, step("""{"op":"Scroll","target":{"ref":1},"direction":"LEFT"}"""), tap("Delete"))
-        assertEquals(listOf<Act>(Act.Scroll(1, Direction.LEFT)), lab.acts)
-        assertTrue(again in planner.histories[1].last().result)
+        tryPlan(lab, step("""{"op":"Scroll","target":{"ref":1},"direction":"LEFT"}"""), tap("Delete"))
+        assertEquals(listOf<Act>(Act.Scroll(1, Direction.LEFT), Act.Tap(2)), lab.acts)
     }
 
-    @Test fun anOrdinaryLaterStepInTheSameWindowRunsWithoutANewQuestion() {
+    @Test fun ordinaryStepsStillRunWithTheSameNames() {
         val lab = OneWindow(hidden = true)
-        val planner = asked(lab, tap("Sam Park", "row"), type("Message", "Hello"), tap("Emoji"))
+        tryPlan(lab, tap("Sam Park", "row"), type("Message", "Hello"), tap("Emoji"))
         assertEquals(listOf<Act>(Act.Tap(1), Act.Type(2, "Hello"), Act.Tap(4)), lab.acts)
-        assertFalse(planner.histories.flatten().any { again in it.result })
-        // So does a control that looks final on the very page the planner was shown: the planner had it in front of it.
         val seen = OneWindow("Sam Park", label = "Save draft")
-        val second = asked(seen, type("Message", "Hello"), tap("Save draft"))
+        tryPlan(seen, type("Message", "Hello"), tap("Save draft"))
         assertEquals(listOf<Act>(Act.Type(2, "Hello"), Act.Tap(3)), seen.acts)
-        assertFalse(second.histories.flatten().any { again in it.result })
     }
 
     @Test fun enterInAPlainSearchBoxIsNotAFinalStep() {
@@ -561,25 +535,6 @@ class FasterPlannerLoopTest {
         for (hint in listOf("Message", "Reply to Sam", "Name", "Email", "Amount", "Add a comment", "", "Search or enter a gift code", "Send a message"))
             assertTrue(hint, AgentGate.looksFinal(page(item(1, "field", "", 100, true, hint)), enter))
         assertTrue("A search in a chat, beside its message", AgentGate.looksFinal(page(item(1, "field", "", 100, true, "Message"), item(2, "field", "", 200, true, "Search")), enter))
-    }
-
-    @Test fun aControlIsKnownOnlyWhenItIsSurelyTheOneThatWasShown() {
-        val send = item(3, "button", "Send", 300)
-        val page = ScreenView("lab", "Lab Chat", listOf(item(1, "field", "", 100, true, "Message"), send), id = 1, window = "w")
-        val typed = page.copy(id = 2, keyboard = true, items = listOf(item(1, "field", "Hello", 40, true, "Message"), send.copy(ref = 2, area = listOf(0, 90, 1000, 170))))
-        assertTrue(DescribedTargets.seen(typed, page, 2))
-        assertFalse(DescribedTargets.seen(typed.copy(window = "w2"), page, 2))
-        assertFalse(DescribedTargets.seen(typed.copy(dialog = true), page, 2))
-        assertFalse(DescribedTargets.seen(typed.copy(items = typed.items + item(4, "text", "To: Ari Lane", 500)), page, 2))
-        // Not everything could be read, or something past the limit is new.
-        assertFalse(DescribedTargets.seen(typed.copy(partial = true), page, 2))
-        assertFalse(DescribedTargets.seen(typed.copy(beyond = listOf("text|To: Ari Lane")), page, 2))
-        // One of two is gone, and nothing tells which one is left.
-        val two = page.copy(items = page.items + send.copy(ref = 4, area = listOf(0, 600, 1000, 680)))
-        assertFalse(DescribedTargets.seen(typed, two, 2))
-        // An icon without any name may have become another one.
-        fun bare(view: ScreenView) = view.copy(items = view.items.map { if (it.editable) it else it.copy(text = "") })
-        assertFalse(DescribedTargets.seen(bare(typed), bare(page), 2))
     }
 
     @Test fun aPictureLostAtTheLastMomentCostsNoDecisionAndLeavesNoTrace() {

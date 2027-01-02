@@ -10,8 +10,12 @@ internal class StepStream(
     /** The skills this request has open, and how many more it may open. */
     private val open: Set<Skill> = Skills.all.toSet(), private val left: Int = 0,
     /** Those whose rules this conversation has from its start. */
-    private val set: SkillSet = SkillSet.NONE
+    private val set: SkillSet = SkillSet.NONE,
+    private val clock: (() -> Long)? = null
 ) {
+    var completedAt: Long? = null
+        private set
+
     /** The skills this answer names, once its first part is there. */
     private var names: List<*> = emptyList<Any>()
     private var headed = false
@@ -60,6 +64,7 @@ internal class StepStream(
                 '}', ']' -> {
                     if (--depth == 2 && c == '}') {
                         done = true
+                        if (prefix.startsWith(STEPS)) completedAt = clock?.invoke()
                         first()?.let(progress::first)
                     }
                 }
@@ -88,7 +93,7 @@ internal class StepStream(
 
     private fun first(): Decision? = runCatching {
         if (!prefix.startsWith(NOTE) || depth != 2) return null
-        LineWire.first(prefix.substring(STEPS.length), view, names, open, left, set)?.takeIf { AgentGate.early(view, apps, it) }
+        LineWire.first(prefix.substring(STEPS.length), view, names, open, left, set)?.takeIf { AgentGate.preview(view, apps, it) }
     }.getOrNull()
 
     companion object {

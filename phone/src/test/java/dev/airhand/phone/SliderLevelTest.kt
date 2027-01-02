@@ -153,13 +153,11 @@ class SliderLevelTest {
         assertEquals(SliderLevel.stands("40%"), planner.histories[1].last().result)
     }
 
-    /** As for a button that looks final: on a page the planner has not seen it does not run, whatever the step was called. */
-    @Test fun aSliderThatLooksFinalIsNotSetOnAPageStillToCome() {
+    @Test fun aNamedSliderUsesThePlannersEffectAndChecksTheResult() {
         val lab = Lab("Slide to pay") { it }
-        val planner = Planner(answer(open, json("Slide to pay", "100%", "NONE")),
-            """{"steps":[{"note":"Stopping","effect":"NONE","act":{"op":"GiveUp","text":"Not paid."}}],"notes":""}""")
-        run(planner, lab)
-        assertEquals(listOf<Act>(Act.OpenApp("Lab Light")), lab.acts)
-        assertTrue(planner.histories[1].last().result, "looks final" in planner.histories[1].last().result)
+        val planner = Planner(answer(open, json("Slide to pay", "100%", "NONE"), finish("At the limit", "100%")))
+        assertEquals(AgentState.FINISH, run(planner, lab).state)
+        assertEquals(listOf<Act>(Act.OpenApp("Lab Light"), Act.Tap(1, level = "100%")), lab.acts)
+        assertEquals(1, planner.histories.size)
     }
 }
