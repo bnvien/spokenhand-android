@@ -11,7 +11,7 @@ internal object AgentGate {
         data class HandOver(val reason: String) : Check
     }
 
-    enum class Kind { SEND, CALL, POST, BUY, DELETE, REPLACE, CONFIRM, OTHER }
+    enum class Kind { SEND, CALL, POST, BUY, DELETE, REPLACE, OTHER }
     private val restricted = Regex(
         """^(sign in|log in|login|install|reinstall|grant access|grant permission|allow access|""" +
             """allow all|allow while using|while using the app|only this time|change password|enable service|""" +
@@ -261,8 +261,7 @@ internal object AgentGate {
     private val searchHint = Regex("""^search\b|\bsearch$|\bto search\b""")
     fun searchRole(role: String) = searchWord.containsMatchIn(controlId(role))
 
-
-
+    // Existing name checks for shortcuts, mapping and action descriptions. Planner fields use SearchBox.
     fun searchField(item: ScreenItem): Boolean {
         if (!item.editable) return false
         val hint = Route.words(item.fullHint)
@@ -292,14 +291,12 @@ internal object AgentGate {
     private fun ScreenItem.contains(x: Int, y: Int) =
         area.size == 4 && x in area[0]..area[2] && y in area[1]..area[3]
 
-    private fun composeNearby(view: ScreenView, item: ScreenItem?, act: Act): Kind? {
+    private fun composeNearby(view: ScreenView, item: ScreenItem?, act: Act): Boolean {
         val y = if (act is Act.TapAt) act.y else item?.area?.takeIf { it.size == 4 }?.let { (it[1] + it[3]) / 2 }
-        val fields = view.items.filter { f ->
+        return view.items.any { f ->
             f.editable && f.text.isNotBlank() && !Route.words(f.hint).startsWith("search") &&
                 (f.area.size != 4 || y == null || y in (f.area[1] - 70)..(f.area[3] + 70))
         }
-        if (fields.isEmpty()) return null
-        return if (fields.any { messageField(view, Act.Type(it.ref, "")) }) Kind.SEND else Kind.OTHER
     }
 
     private fun namedAction(words: List<String>): Kind? {
@@ -334,28 +331,21 @@ internal object AgentGate {
         } ?: Kind.OTHER.takeIf { view.cut.isNotEmpty() }
     }
 
-    private fun irreversible(target: ScreenItem?, view: ScreenView, act: Act, pagePrice: Boolean = false): Kind? {
+    /** By the words of its button, for the steps that no planner has called final. What a final step does, the planner says ([Decision.kind]). */
+    private fun irreversible(target: ScreenItem?, view: ScreenView, act: Act, pagePrice: Boolean = false): Boolean {
         val role = Route.words(target?.role.orEmpty())
         val label = Route.words(target?.text.orEmpty())
         val hint = Route.words(target?.fullHint.orEmpty())
         val id = controlId(target)
         if (act is Act.Type) {
-            if (!act.submit) return null
             // Enter may send or submit a form. Only an identified search field may skip review.
-            namedAction(listOf(id, role, hint))?.let { return it }
-            dialogAction(view, target)?.let { return it }
-            if (target != null && searchField(target)) {
-                if (searchApp(view, target)) return if (searchOnly(view, target)) null else Kind.CONFIRM
-                // Elsewhere a search counts as a confirmation; a form-like page is described as another action.
-                if (searchOnly(view, target)) return Kind.CONFIRM
-            }
-            if (messageField(view, act) || chat.containsMatchIn("$hint $id")) return Kind.SEND
-            return Kind.OTHER
+            return act.submit && (namedAction(listOf(id, role, hint)) != null || dialogAction(view, target) != null ||
+                target == null || !searchField(target) || !searchApp(view, target) || !searchOnly(view, target))
         }
         // Focusing a field must not interpret its current contents as a command.
-        if (target?.editable == true) return namedAction(listOf(id, role))
+        if (target?.editable == true) return namedAction(listOf(id, role)) != null
         if (target?.role == "row" && target.rowParts().first() in destinationOnly &&
-            destination(target)) return Kind.OTHER
+            destination(target)) return true
         // On a known tab ignore only the destination phrase, never another verb in the ID.
         val words = if (target?.role == "tab" && label in navigationTabs && !view.dialog)
             listOf(callHistory.replace(Route.words(target.fullLabel), "").trim(), hint,
@@ -363,24 +353,20 @@ internal object AgentGate {
         else target?.let { view.actionWords(it) }.orEmpty() + role
         val named = target != null && view.nameRow(target)
         // A tab role or a resource ending in _tab never overrides an explicit action.
-        namedAction(words)?.let { return it }
-        if (!named && (target?.isRow() == true || target?.role == "tab"))
-            rowAction(target!!.rowParts().first())?.let { return it }
-        if ((target?.role == "row" || target?.role == "tab") && numberContact(view, target) != null) return Kind.CALL
-        if (label.isEmpty() && hint.isEmpty() || label in setOf("arrow", "arrow up", "paper plane"))
-            composeNearby(view, target, act)?.let { return it }
+        if (namedAction(words) != null) return true
+        if (!named && (target?.isRow() == true || target?.role == "tab") && rowAction(target!!.rowParts().first()) != null) return true
+        if ((target?.role == "row" || target?.role == "tab") && numberContact(view, target) != null) return true
+        if ((label.isEmpty() && hint.isEmpty() || label in setOf("arrow", "arrow up", "paper plane")) && composeNearby(view, target, act)) return true
         // A price, phone number or menu alone says nothing about what a
         // tap does. They only restrict the shortcut for a suspect control.
-        if (target?.role == "row" && words.any(rowCommit::containsMatchIn)) return Kind.OTHER
+        if (target?.role == "row" && words.any(rowCommit::containsMatchIn)) return true
         val confirms = if (named) words.any { confirmation.containsMatchIn(it) || consequential.containsMatchIn(it) }
             else target?.let(::confirming) == true
         // A price in an unrelated preview does not turn a launcher into a confirmation.
-        if (!confirms && target != null && screenLauncher(view, target)) return null
-        if (label !in dismiss && (confirms ||
-                (view.dialog || pagePrice && view.items.any { money.containsMatchIn(it.text) }) &&
-                (role == "button" || target == null) && label !in navigation))
-            return dialogAction(view, target) ?: Kind.CONFIRM
-        return null
+        if (!confirms && target != null && screenLauncher(view, target)) return false
+        return label !in dismiss && (confirms ||
+            (view.dialog || pagePrice && view.items.any { money.containsMatchIn(it.text) }) &&
+            (role == "button" || target == null) && label !in navigation)
     }
 
 
@@ -585,7 +571,7 @@ internal object AgentGate {
     private val paymentSurface = Regex(
         """(?:^| )(?:wallet|billing|renews|cart|basket|checkout|google pay|samsung pay|transfer money)(?: |$)""")
 
-    /** What the spoken warning describes for a planner COMMIT: the control, the
+    /** What the spoken warning describes for a planner COMMIT: its kind as the planner says it, the control, the
      * visible recipient or title and the text in the fields. This only describes the screen. It refuses nothing but
      * a missing control or a password field. */
     fun finalAction(view: ScreenView, apps: List<String>, step: Decision): ActionFacts? {
@@ -604,8 +590,7 @@ internal object AgentGate {
         // A spot in a picture with nothing listed under it: the warning says the planner's own words for it.
         if (target == null && act !is Act.TapAt) return null
         if (target?.secret == true || view.secret) return null
-        val kind = runCatching { irreversible(target, view, act) }.getOrNull()
-        return describe(if (kind == null || kind == Kind.CONFIRM) Kind.OTHER else kind, view, target, act)
+        return describe(step.kind, view, target, act)
     }
 
 
@@ -654,7 +639,7 @@ internal object AgentGate {
             view.items.any { it.within == item.ref && (it.checked != null || it.settable) }) return false
         val names = listOf(item.fullLabel, item.fullHint, item.rowInfo?.id ?: item.id)
         // On a dialog another control names what it is about, and closing it may answer that.
-        if (confirming(item) || looksFinal(view, act) || irreversible(item, view, act, pagePrice = !known) != null || names.any { actionName(it) != null || ownerControl.containsMatchIn(Route.words(it)) } ||
+        if (confirming(item) || looksFinal(view, act) || irreversible(item, view, act, pagePrice = !known) || names.any { actionName(it) != null || ownerControl.containsMatchIn(Route.words(it)) } ||
             dialogAction(view, item) != null || view.composer() || view.risky(item, priced = !known)) return false
         return known || tab(view, item) || early(view, emptyList(), Decision(act, ""))
     }
@@ -729,9 +714,7 @@ internal object AgentGate {
         // The one fixed limit: Airhand never operates a password field.
         if (control && target?.secret == true) return Check.HandOver(HANDOVER)
         if (decision.effect != Effect.COMMIT || !control) return Check.Allow
-        val kind = irreversible(target, view, act)
-        val action = describe(if (kind == null || kind == Kind.CONFIRM) Kind.OTHER else kind, view, target, act)
-        return Check.Review(action)
+        return Check.Review(describe(decision.kind, view, target, act))
     }
 
     /**
@@ -743,7 +726,7 @@ internal object AgentGate {
         val target = view.items.singleOrNull { it.ref == finalRef(act) } ?: return finalRef(act) != null
         // Enter in a box that is known as a search is a search, whatever else stands on the page. Not in one that also takes a code.
         if (act is Act.Type && searchField(target) && listOf(Route.words(target.fullHint), controlId(target)).none { notSearch.containsMatchIn(it) }) return false
-        return irreversible(target, view, act) != null || target.role == "button" && !target.editable &&
+        return irreversible(target, view, act) || target.role == "button" && !target.editable &&
             (money.containsMatchIn(target.fullLabel) || buys(target) && view.items.any { money.containsMatchIn(it.text) })
     }
 
@@ -758,7 +741,7 @@ internal object AgentGate {
     /** The same and stricter, for a run that maps an app: whatever carries a price, and the names in [ownerControl]. */
     fun namesFinal(view: ScreenView, act: Act.Tap): Boolean {
         val target = view.items.singleOrNull { it.ref == act.ref } ?: return true
-        return target.role != "row" && money.containsMatchIn(target.fullLabel) || irreversible(target, view, act) != null || buys(target)
+        return target.role != "row" && money.containsMatchIn(target.fullLabel) || irreversible(target, view, act) || buys(target)
     }
 
     private val keeping = Regex("""\b(?:save|done|apply)\b""")
@@ -827,11 +810,15 @@ internal object AgentGate {
         owner.lastOrNull { aboutSending.containsMatchIn(Route.words(it)) }?.let { draftOnly(listOf(it)) } == true
 
 
+    /** Only editor metadata. The planner did not choose Enter in a different message box. */
+    fun messageEditor(item: ScreenItem) = !SearchBox.field(item) &&
+        (chat.containsMatchIn(controlId(item)) || chat.containsMatchIn(controlId(item.editorClass.ifEmpty { item.role })))
+
     fun messageField(view: ScreenView, act: Act.Type): Boolean {
         val field = view.items.singleOrNull { it.ref == act.ref } ?: return false
         val hint = Route.words(field.hint)
         val name = "$hint ${controlId(field)}"
-        if (searchField(field) || field.subjectField() || field.addressField() || recipientId.containsMatchIn(name))
+        if (SearchBox.field(field) || field.subjectField() || field.addressField() || recipientId.containsMatchIn(name))
             return false
         return chat.containsMatchIn(name) ||
             view.items.any { it.tappable && Route.words(it.text).startsWith("send") }
@@ -1025,7 +1012,7 @@ internal object AgentGate {
         val title = Route.words(name)
         return !toolbar.containsMatchIn(title) && title !in setOf("inbox", "chats", "everyone", "new chat", "conversation") &&
             chat.containsMatchIn(label) &&
-            !searchField(field) && !field.addressField() && !field.subjectField()
+            !SearchBox.field(field) && !field.addressField() && !field.subjectField()
     }
 
     // On unfolded Messages the inbox remains beside the open thread. A
@@ -1390,13 +1377,10 @@ internal object AgentGate {
             rest.filter { it.role == "heading" || it.selected || !it.tappable && it.ref in view.cut }.map(::shown)
         } else recipient?.names ?: rest.filter { item ->
             !item.editable && item.text.isNotBlank() && item !in prices && (
-                kind == Kind.CONFIRM || item.selected || item.role == "heading" || item.text.startsWith("To:", true) ||
+                item.selected || item.role == "heading" || item.text.startsWith("To:", true) ||
                 !item.tappable && (view.dialog || item.area.isEmpty() || item.area[1] < 220 ||
                     kind == Kind.BUY))
-        }.map { item ->
-            val label = shown(item)
-            if (kind == Kind.CONFIRM && act is Act.Type && act.submit) label.removePrefix("\u200B") else label
-        }.distinct()
+        }.map(::shown).distinct()
         val amounts = prices.map(::shown)
         val files = if (kind == Kind.SEND || kind == Kind.POST)
             attachments(view, kind == Kind.POST, ::controlText) else emptyList()

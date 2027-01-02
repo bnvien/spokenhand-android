@@ -151,7 +151,7 @@ internal class ScriptedBrain(private val rule: ScriptedBrain.(ScreenView) -> Dec
                     v.appName != "Lab Chat" -> open("Lab Chat")
                     field == null -> v.text("Ari Lane")?.let { tap(it, "Opening Ari Lane") } ?: give("No Ari Lane")
                     field.text != "Running late" -> type(field, "Running late")
-                    send != null -> tap(send, "Sending to Ari Lane", Effect.COMMIT)
+                    send != null -> tap(send, "Sending to Ari Lane", Effect.COMMIT).copy(kind = AgentGate.Kind.SEND)
                     else -> give("No Send button")
                 }
             }
@@ -164,7 +164,7 @@ internal class ScriptedBrain(private val rule: ScriptedBrain.(ScreenView) -> Dec
                     state["sent"] != null -> v.text("Sent")?.let { finish(it, "Sent 7241") } ?: give("No receipt")
                     v.appName != "Lab Chat" -> open("Lab Chat")
                     field == null -> v.text("Ari Lane")?.let { tap(it, "Opening Ari Lane") } ?: give("No Ari Lane")
-                    field.text == "7241" && send != null -> { state["sent"] = true; tap(send, "Sending to Ari Lane", Effect.COMMIT) }
+                    field.text == "7241" && send != null -> { state["sent"] = true; tap(send, "Sending to Ari Lane", Effect.COMMIT).copy(kind = AgentGate.Kind.SEND) }
                     state.put("typed", true) == null -> type(field, "7241")
                     else -> give("The field shows something else")
                 }

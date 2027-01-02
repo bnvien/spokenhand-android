@@ -36,7 +36,7 @@ class LockCodeScreensTest {
         assertEquals(name, PictureBlock.PRIVATE, view.pictureBlock)
         assertNotNull(name, CloserLook.refusal(view, Act.LookCloser(0, 0, 1000, 1000)))
         assertTrue(name, "private field" in checkNotNull(CloserLook.refusal(view, Act.LookCloser(100, 390, 900, 490))))
-        assertEquals(name, FieldSwap.SECRET, FieldSwap.check(view, view, secret, null))
+        assertEquals(name, FieldSwap.SECRET, FieldSwap.check(summary.sources[view.items.indexOf(secret)], "", "EditText", "", ""))
     }
 
     @Test fun lockCodeTitlesNoLongerBlockAndTheFlaggedFieldStaysClosed() {

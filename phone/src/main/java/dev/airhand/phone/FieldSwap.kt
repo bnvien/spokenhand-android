@@ -1,10 +1,6 @@
 package dev.airhand.phone
 
-/**
- * Where a Type goes once its field has been focused. Many apps show a stand-in box that hands the input to another field
- * the moment it is focused: a browser's new-tab box gives it to the address bar, a search box opens its own search page.
- * Follow the focus only if the action clearly opened a single field. Otherwise leave the text untouched and let the planner look again.
- */
+/** Follow the input focus only to an identified editor in the same app. */
 internal object FieldSwap {
     /** How long to wait after the focus action for the input focus to settle. Most fields take it at once. */
     const val FOCUS_WAIT = 500L
@@ -43,15 +39,14 @@ internal object FieldSwap {
     /** [before] had the input focus before the focus action, [now] has it now. */
     fun choose(chosen: Field, before: Field?, now: Field?): Target {
         val present = chosen.refresh()
-        if (present && chosen.focused) return Target.Chosen
         val usable = present && chosen.editable && chosen.visible && chosen.enabled
+        if (usable && chosen.focused) return if (chosen.secret) Target.Secret else Target.Chosen
         // The focus did not move, or moved to something that takes no text: the chosen field is still the one, if usable.
         if (now == null || now.same(chosen) || before != null && now.same(before) || !now.editable)
             return if (usable) Target.Chosen else Target.Unclear
         if (now.app != chosen.app) return Target.Unclear
         if (now.secret) return Target.Secret
-        if (!now.visible || !now.enabled) return Target.Unclear
-        return Target.Moved(now)
+        return if (now.visible && now.enabled && now.focused) Target.Moved(now) else Target.Unclear
     }
 
     /** Polls [input] for up to [limit] ms after the focus action, until the chosen field has the focus or the focus moved. */
@@ -60,7 +55,7 @@ internal object FieldSwap {
         val until = clock() + limit
         while (true) {
             val target = choose(chosen, before, input())
-            val settled = target is Target.Moved || target is Target.Secret || target is Target.Chosen && chosen.focused
+            val settled = target is Target.Moved || target == Target.Secret || target == Target.Chosen && chosen.focused
             val left = until - clock()
             if (settled || left <= 0) return target
             sleep(minOf(STEP, left))
@@ -92,7 +87,7 @@ internal object FieldSwap {
             Target.Chosen -> place
             Target.Secret -> return Outcome.Refused(SECRET, untouched = true)
             Target.Unclear -> return Outcome.Refused(CHANGED, untouched = true)
-            is Target.Moved -> when (val found = resolve(landed.field)) {
+            is Target.Moved -> if (final) return Outcome.Refused(CHANGED, untouched = true) else when (val found = resolve(landed.field)) {
                 is Found.At -> found.place
                 is Found.No -> return Outcome.Refused(found.reason, untouched = true)
             }
@@ -112,15 +107,11 @@ internal object FieldSwap {
         return Outcome.Acted(typed)
     }
 
-    /**
-     * The moved field on the fresh screen read after the focus action, or why it may not be typed into: the same app,
-     * one editable item for the focused node, and the screen's own secret rules for it, exactly as for the chosen field. The planner has
-     * not seen it, so Enter may not look final there: a search must not become a message. [typing] is null for a paste, which has no Enter.
-     */
-    fun check(before: ScreenView, after: ScreenView, item: ScreenItem?, typing: Act.Type?): String? = when {
-        after.app != before.app || item == null || !item.editable || item.overlay -> CHANGED
-        item.secret || after.secret -> SECRET
-        typing != null && AgentGate.finalInPlan(after, typing.copy(ref = item.ref)) -> CHANGED
+    /** Compare the field itself, ignoring its value and its position above the keyboard. */
+    fun check(was: RawNode, viewId: String, role: String, hint: String, desc: String, web: String = ""): String? = when {
+        was.secret -> SECRET
+        was.viewId != viewId || was.role != role || was.web != web -> CHANGED
+        !was.silent && (was.hint.trim() != hint.trim() || was.desc.trim() != desc.trim()) -> CHANGED
         else -> null
     }
 }

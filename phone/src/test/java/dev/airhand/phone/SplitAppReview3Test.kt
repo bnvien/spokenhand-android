@@ -29,7 +29,7 @@ class SplitAppReview3Test {
         }).let { checkNotNull(it.first) { "No view: " + it.second } }.view
     private fun send(v: ScreenView, goal: String = "Text Sam Lee Running late"): String {
         val tap = Act.Tap(v.items.first { it.text == "Send" && !it.overlay }.ref)
-        val c = AgentGate.classify(v, emptyList(), Decision(tap, "Send", Effect.COMMIT))
+        val c = AgentGate.classify(v, emptyList(), Decision(tap, "Send", Effect.COMMIT, kind = AgentGate.Kind.SEND))
         return (if (c is AgentGate.Check.Review) "Review " + c.action.kind + " app=" + c.action.app else c::class.simpleName.orEmpty()) +
             " foreign=" + v.foreign
     }

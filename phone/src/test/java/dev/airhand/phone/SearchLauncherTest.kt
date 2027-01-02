@@ -18,7 +18,7 @@ class SearchLauncherTest {
         fun recorded(name: String) = ScreenJson.readView(checkNotNull(
             javaClass.getResourceAsStream("/screens/$name.view.json")).bufferedReader().use { it.readText() })
         opens(page(maps, box))
-        opens(recorded("maps-home")) // Same box, still showing an earlier place.
+        opens(recorded("maps-home"), 3) // Same box, still showing an earlier place.
         opens(recorded("settings-main"), 1)
         for (label in listOf("Search in mail", "Search in emails"))
             opens(page("com.google.android.gm", box.copy(text = label, id = "open_search")))

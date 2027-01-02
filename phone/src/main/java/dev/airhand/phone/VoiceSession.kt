@@ -705,7 +705,7 @@ internal class VoiceSession(
         if (result.interruptedFinal != null) return finish(result.summary, stoppedLocally = true)
         val text = when {
             typed -> result.summary
-            verified -> VoiceOutcome.DONE + (result.spoken ?: result.summary)
+            verified -> VoiceOutcome.DONE + (result.spoken ?: result.summary) + if (result.confirmed) BESIDES else ""
             kind == VoiceOutcome.Kind.FAILURE -> "Failed: ${result.summary}"
             else -> "Not done or not sure. ${result.summary}"
         }
@@ -738,7 +738,13 @@ internal class VoiceSession(
 
 /** To the voice, before a question about a final step. */
 internal const val ASK_FIRST = "Nothing is done yet. Ask the owner this in one short sentence that ends in the question, and delegate what they answer. " +
+    "A plain yes or no you delegate without a word, and then stay silent: they hear what came of it. " +
     "Say each name, amount and quoted word of it as it stands: "
+/** To the voice, once the final step they said yes to is done. */
+internal const val JUST_DONE = "What they said yes to is done. Say only that now, in their language, in two or three words that fit what you asked, such as “Sent.”, " +
+    "without the name, the message or anything else they have just heard."
+/** Behind a result that follows [JUST_DONE]. */
+internal const val BESIDES = " They have already heard that it is done. Say only what this holds besides."
 private const val NOT_STARTED = "Couldn’t start the phone task. Check screen sharing and the planner in Setup."
 
 /** Keep planner text inside the quoted step. Progress never carries a task outcome. */

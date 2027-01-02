@@ -99,11 +99,23 @@ class FasterPlannerLoopTest {
         assertEquals(listOf("Pin Birch"), presses)
     }
 
-    @Test fun typingInSearchMustNotPressSendSearchResults() {
+    @Test fun aButtonThatOnlyMentionsTheFieldIsNotTheBar() {
+        val button = item(1, "button", "Send search results", 200)
+        val screen = ScreenView("lab", "Album", listOf(button))
+        val hands = object : Hands {
+            override fun apps() = listOf("Album")
+            override fun observe() = screen
+            override fun perform(act: Act, view: ScreenView): Done = error("Nothing to edit")
+        }
+        val planner = Planner(answer(type("Search", "iris")), answer(finish("Stopped", "Album")))
+        run(planner, hands, "Find iris paintings")
+        assertEquals(2, planner.asked.size)
+    }
+
+    @Test fun aTapThatOpensNoEditorDropsTheRemainingSteps() {
         val presses = mutableListOf<Act>()
-        val button = item(1, "button", "Send search results", 200).copy(id = "send_search_results")
+        val button = item(1, "button", "Tìm tranh", 200).copy(id = "")
         val screen = ScreenView("example.chat", "Chat", listOf(button))
-        assertTrue(AgentGate.finalInPlan(screen, Act.Tap(1)))
         val hands = object : Hands {
             override fun apps() = listOf("Chat")
             override fun observe() = screen
@@ -113,28 +125,33 @@ class FasterPlannerLoopTest {
             }
         }
         val input = step("""{"op":"Type","target":{"ref":1},"text":"kite","submit":false}""")
-        val planner = Planner(answer(input), answer(finish("Stopped", "Chat")))
+        val planner = Planner(answer(input, finish("Complete", "Chat")), answer(finish("Stopped", "Chat")))
         run(planner, hands, "Search this chat for kite")
-        assertFalse("Unexpected presses $presses", Act.Tap(1) in presses)
+        assertEquals(listOf(Act.Tap(1)), presses)
+        assertEquals(2, planner.asked.size)
     }
 
-    /** The nearest ordinary case: a bar that opens its search field. A field for a code there is not searched in. */
-    @Test fun typingAtASearchBarStillOpensItAndSearches() {
-        val acts = mutableListOf<Act>()
-        val bar = ScreenView("example.shop", "Shop", listOf(item(1, "button", "Search products", 50)))
-        fun typed(field: ScreenItem): List<Act> {
-            acts.clear()
+    @Test fun thePlannerCanNameTheBarAndItsNewFieldInOneAnswer() {
+        for (label in listOf("Tìm tranh", "Search paintings")) for (open in listOf(true, false)) {
+            val acts = mutableListOf<Act>()
             val hands = object : Hands {
-                override fun apps() = listOf("Shop")
-                override fun observe() = bar
-                override fun perform(act: Act, view: ScreenView): Done { acts += act; return Done.Changed(bar.copy(items = listOf(field))) }
+                override fun apps() = listOf("Album")
+                override fun observe() = ScreenView("lab.album", "Album", listOf(when (acts.size) {
+                    0 -> item(1, "button", label, 50).copy(id = "")
+                    1 -> item(2, "field", "", 50, editable = true, hint = label).copy(id = "search_input")
+                    else -> item(3, "text", "Iris", 50, tappable = false)
+                }))
+                override fun perform(act: Act, view: ScreenView): Done {
+                    acts += act
+                    return Done.Changed(observe())
+                }
             }
-            AgentExecutor(hands, AccessWindow.agent({ time }) { true }).forRun("run", null)
-                .execute("Search for kite", bar, hands.apps(), Decision(Act.Type(1, "kite", submit = true), "Searching"), listOf("Search for kite"))
-            return acts.toList()
+            val planner = Planner(if (open) answer(tap(label), type(label, "iris"), finish("Iris", "Iris"))
+                else answer(type(label, "iris"), finish("Iris", "Iris")))
+            assertEquals(AgentState.FINISH, run(planner, hands, "Find iris paintings").state)
+            assertEquals(1, planner.asked.size)
+            assertEquals(listOf(Act.Tap(1), Act.Type(2, "iris")), acts)
         }
-        assertEquals(listOf(Act.Tap(1), Act.Type(2, "kite", submit = true)), typed(item(2, "field", "", 50, editable = true, hint = "Search products")))
-        assertEquals(listOf<Act>(Act.Tap(1)), typed(item(2, "field", "", 50, editable = true, hint = "Search a gift code")))
     }
 
     @Test fun aTransferOnSendKeepsThePlannersPaymentWarning() {
@@ -155,7 +172,7 @@ class FasterPlannerLoopTest {
                 return Done.Changed(view.copy(items = listOf(item(1, "text", "Paid", 50, tappable = false))))
             }
         }
-        val answer = step("""{"op":"Tap","target":{"ref":4}}""", "COMMIT").replace("Working", "Paying Mira $25")
+        val answer = step("""{"op":"Tap","target":{"ref":4}}""", "COMMIT_BUY").replace("Working", "Paying Mira $25")
         val planner = Planner(answer(answer), answer(finish("Paid", "Paid")))
         run(planner, hands, "Pay Mira $25")
         assertEquals(listOf(Act.Tap(4)), presses)
@@ -164,7 +181,7 @@ class FasterPlannerLoopTest {
 
     private fun warning(note: String, vararg items: ScreenItem, payment: Boolean = false, recipient: String = "", message: String = ""): String {
         val view = ScreenView("example.app", "App", items.toList(), paymentMetadata = payment)
-        val step = Decision(Act.Tap(items.last().ref), note, Effect.COMMIT, recipient = recipient, message = message)
+        val step = Decision(Act.Tap(items.last().ref), note, Effect.COMMIT, kind = AgentGate.Kind.SEND, recipient = recipient, message = message)
         val facts = checkNotNull(AgentGate.finalAction(view, listOf("App"), step))
         return SpokenFinal.words(facts, view, step) ?: FinalWarning.words(step, fallback = facts.warning())
     }
@@ -380,6 +397,7 @@ class FasterPlannerLoopTest {
                 is TaskStep.Doing -> "say ${it.words}, done ${lab.acts.size}"
                 TaskStep.Ended -> "over, done ${lab.acts.size}"
                 TaskStep.Ending -> "result next"
+                is TaskStep.Answered, TaskStep.Confirmed -> "the voice's own"
             } }).start("Look at the kettle", "run")
         }
         loop(null, "Opening Lab Shop")
@@ -437,7 +455,7 @@ class FasterPlannerLoopTest {
             // The shop opens by itself after the question was asked.
             override fun observe() = lab.observe().also { lab.screen = "Lab Shop" }
         }
-        val planner = Planner(answer(tap("Buy", effect = "COMMIT")), answer(finish("Nothing", "x")))
+        val planner = Planner(answer(tap("Buy", effect = "COMMIT_BUY")), answer(finish("Nothing", "x")))
         run(planner, moving, "Buy the kettle")
         assertTrue(lab.acts.isEmpty())
         assertEquals(2, planner.asked.size)

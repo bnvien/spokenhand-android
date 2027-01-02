@@ -39,7 +39,7 @@ class ReviewExchangeTest {
                 override fun next(goal: String, view: ScreenView, history: List<Turn>, apps: List<String>,
                                   permit: AccessWindow, run: String): Decision = when (plans++) {
                     0 -> Decision(Act.Ask("Which line?"), "Checking")
-                    1 -> AgentWire.parse(mapOf("note" to "Using the selected line", "effect" to "COMMIT",
+                    1 -> AgentWire.parse(mapOf("note" to "Using the selected line", "effect" to if (call) "COMMIT_CALL" else "COMMIT_SEND",
                         "act" to mapOf("op" to "Tap", "ref" to 1, "recipient" to "Abuela",
                             "message" to if (call) "" else "Hi"))).also {
                         assertEquals("Abuela", it.recipient)

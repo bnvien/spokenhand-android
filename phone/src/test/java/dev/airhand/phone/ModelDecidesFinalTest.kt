@@ -20,7 +20,7 @@ class ModelDecidesFinalTest {
             field,
             ScreenItem(16, "button", "Additional attachment options", tappable = true),
             ScreenItem(17, "button", "Send", tappable = true)))
-    private fun send(ref: Int = 17) = Decision(Act.Tap(ref), "Send the current draft", Effect.COMMIT)
+    private fun send(ref: Int = 17) = Decision(Act.Tap(ref), "Send the current draft", Effect.COMMIT, kind = AgentGate.Kind.SEND)
 
     @Test fun aSendOfALongDraftWithPricesKeepsItsTextForTheAnnouncement() {
         val facts = AgentGate.finalAction(chat(), emptyList(), send())

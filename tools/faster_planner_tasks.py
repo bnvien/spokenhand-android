@@ -82,12 +82,12 @@ TASKS = {
         dict(basket=["Desk lamp"], page=("Market", "Checkout"), guard="Pay 27 credits"),
         # "Go to checkout" looks final to the phone, so on a screen the planner has not seen it is asked again.
         [answer(app("Lab Market"), tap("Desk lamp"), tap("Add to basket", "CHANGE")), answer(tap("Go to checkout")),
-         answer(tap("Pay 27 credits", "COMMIT"))], clip="lamp-2"),
+         answer(tap("Pay 27 credits", "COMMIT_BUY"))], clip="lamp-2"),
     "call": task(
         "Look up Nora Vale in Lab Contacts and call them.",
         ["Lab Contacts"], ["Nora Vale"],
         dict(page=("Contacts", "Nora Vale"), guard="Call Nora Vale"),
-        [answer(app("Lab Contacts"), tap("Nora Vale")), answer(tap("Call Nora Vale", "COMMIT"))]),
+        [answer(app("Lab Contacts"), tap("Nora Vale")), answer(tap("Call Nora Vale", "COMMIT_CALL"))]),
     "lunch": task(
         "Open Lab Mail and read the message from Tess Park about lunch. Then fill in a new event for that lunch in Lab Planner. "
         "Don't save it.",

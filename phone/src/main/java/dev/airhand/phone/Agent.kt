@@ -48,7 +48,9 @@ internal data class ScreenItem(
     val held: Boolean = false,
     /** Local only. An identifier of this phone may stand in it, such as its IMEI ([DeviceIdentifiers]). The planner reads it like any
      * row; the voice is not told of it by itself ([PhoneNow]). */
-    val unspoken: Boolean = false
+    val unspoken: Boolean = false,
+    /** Local Android editor metadata, for following a field which takes the input focus. */
+    val focused: Boolean = false, val editorClass: String = ""
 )
 
 internal data class RowInfo(val text: String, val hint: String, val id: String, val popup: Boolean)
@@ -185,6 +187,8 @@ internal sealed interface Act {
     /** [level]: not a touch but the value to set the slider to, as the planner wrote it. It is a tap in every other way,
      * so whatever holds for a tap on that control holds for this: its review, warning, Stop window and private fields. */
     data class Tap(val ref: Int, val double: Boolean = false, val playbackPause: Boolean? = null, val level: String? = null) : Act {
+        /** Local to this dispatch. A copy or repeat must not inherit the planner's name. */
+        var plannedTarget: DescribedTarget? = null
         override fun toString() = "Tap(ref=$ref, double=$double)"
     }
     /** For a control that is visible in the image but missing from the items. Thousandths of the screen. */
@@ -335,7 +339,7 @@ internal enum class Effect {
     NONE,
     /** A reversible change the person asked for, such as saving an alarm or switching a setting. */
     CHANGE,
-    /** Proposes a final action. Sends and calls require local playback and a Stop window. */
+    /** Proposes a final action ([Decision.kind]). Sends and calls require local playback and a Stop window. */
     COMMIT
 }
 
@@ -351,7 +355,9 @@ internal data class Decision(
     val showAnswer: Boolean = false,
     /** Untrusted hints for matching the visible destination and draft, never spoken directly. */
     val recipient: String = "",
-    val message: String = ""
+    val message: String = "",
+    /** What a final step does, as the planner says it. [AgentGate.Kind.OTHER] when it names none of the kinds. */
+    val kind: AgentGate.Kind = AgentGate.Kind.OTHER
 ) {
     init { require(notes.length <= Notes.MOST && following.size <= 3 && following.all { it.following.isEmpty() }) }
 }
@@ -391,7 +397,9 @@ internal data class AgentResult(
     /** Go with the answer into the chat. */
     val pictures: List<ShownPicture> = emptyList(),
     /** Every part is done and the owner asked for the call to end after it. Only with [AgentState.FINISH]. */
-    val endCall: Boolean = false
+    val endCall: Boolean = false,
+    /** Nothing was done since the final step that the owner had said yes to, and they were told at once that it is done ([TaskStep.Confirmed]). */
+    val confirmed: Boolean = false
 )
 
 internal data class Turn(val decision: Decision, val result: String)
@@ -568,14 +576,15 @@ internal interface Hands {
          * Finds the announced control for the final tap, which comes four or more seconds after the planner's read
          * (the announcement and the Stop window), when a keyboard closing and a list reflowing are normal. This is
          * locating the button, not a safety check: no distance limit and no comparison of anything else on screen.
-         * The control with the same role and label; among several, the one whose containing row or card has the same
-         * label as the original's; if that leaves several or none, the one nearest the original position.
-         * Null only when no control with that role and label exists.
+         * The control with the same role and label, and without a label with the same id, if it has one; among
+         * several, the one whose containing row or card has the same label as the original's; if that leaves several or none, the one nearest the original position.
+         * Null only when no such control exists.
          */
         fun locate(old: ScreenItem, view: ScreenView, fresh: ScreenView): ScreenItem? {
             // A text field's value is the draft, not its label.
             fun label(item: ScreenItem) = if (item.editable) item.hint else item.text
-            val same = fresh.items.filter { it.role == old.role && label(it) == label(old) && it.passing == old.passing }
+            val same = fresh.items.filter { it.role == old.role && label(it) == label(old) && it.passing == old.passing &&
+                (label(old).isNotBlank() || old.id.isEmpty() || it.id == old.id) }
             if (same.size <= 1) return same.singleOrNull()
             fun container(screen: ScreenView, item: ScreenItem) =
                 screen.items.firstOrNull { it.ref == item.within }?.text?.substringBefore(" · ")?.trim()

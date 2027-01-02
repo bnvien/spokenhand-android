@@ -45,8 +45,7 @@ internal object Scrolling {
         val side = act.direction == Direction.LEFT || act.direction == Direction.RIGHT
         val pane = fresh.panes.firstOrNull { it.active }?.area
         return pick(fresh.items.indices.filter { fresh.items[it].run {
-            scrollable && enabled && (!side || !overlay && !secret && middle(area, pane) && role !in draggable &&
-                !(tappable && AgentGate.looksFinal(fresh, Act.Tap(ref)))) } }
+            scrollable && enabled && (!side || !overlay && !secret && middle(area, pane) && role !in draggable) } }
             .mapNotNull { sources.getOrNull(it) }, act.direction)
     }
 
@@ -257,7 +256,6 @@ internal object Scrolling {
                     !view.partial && !view.secret && !view.unreadable &&
                         rowBlock(page?.getOrNull(view.items.indexOf(list)), px, py, pad, hit, rows)?.also { reason = it } == null
                 } -> reason
-                !final && page != null && view.items.any { it.tappable && it.area.has() && AgentGate.looksFinal(view, Act.Tap(it.ref)) } -> Held.CONTROL
                 others.any { it.has() } || view.items.any { it.role in draggable && it.ref != named && it.area.has() } -> Held.CONTROL
                 else -> null
             }

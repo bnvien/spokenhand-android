@@ -57,7 +57,7 @@ class DividedSwitchTest {
         val labels=RawNode("android.widget.LinearLayout",children=listOf(upper,lower),bounds=listOf(10,30,750,290))
         val toggle=RawNode("android.widget.Switch",clickable=true,checkable=true,bounds=listOf(790,100,980,220))
         val screen=OneUi.view("oneui-connections",listOf(window(labels,toggle)))
-        assertFalse(screen.items.toString(),screen.items.any{it.role=="switch"})
+        assertEquals("", screen.items.single { it.role == "switch" }.text)
     }
 
     @Test fun twoRowsLevelWithTheSwitchLeaveItUnlabelled() {
@@ -65,7 +65,7 @@ class DividedSwitchTest {
         val lower=RawNode("android.widget.TextView",text="Bluetooth",bounds=listOf(10,170,750,290))
         val toggle=RawNode("android.widget.Switch",clickable=true,checkable=true,bounds=listOf(790,100,980,220))
         val screen=OneUi.view("oneui-connections",listOf(window(upper,lower,toggle)))
-        assertFalse(screen.items.toString(),screen.items.any{it.role=="switch"})
+        assertEquals("", screen.items.single { it.role == "switch" }.text)
     }
 
 }

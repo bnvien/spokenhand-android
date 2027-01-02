@@ -468,7 +468,7 @@ class AgentReplayTests(unittest.TestCase):
             self.assertLessEqual(len(old.body), agent.MAX_TEXT)
             self.assertTrue(data(old)["screen"]["partial"])
             self.assertFalse(data(new)["screen"].get("partial"))
-            self.assertEqual(49 if new.index < 7 else 86, len(data(new)["screen"]["items"]))
+            self.assertEqual(53 if new.index < 7 else 86, len(data(new)["screen"]["items"]))
             self.assertLessEqual(len(new.body), agent.SOL_TEXT)
 
     def test_screen_fit_matches_the_phone_golden_tiered_and_untiered(self):

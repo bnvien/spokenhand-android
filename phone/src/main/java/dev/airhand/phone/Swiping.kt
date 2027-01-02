@@ -8,7 +8,7 @@ package dev.airhand.phone
 internal object Swiping {
     const val PRIVATE = "This page is private or protected, so nothing is swiped on it. If the swipe is not about this page, go Home first."
     const val RETRY = "Try Scroll target null. Back only if clearly meant to close what the last swipe opened."
-    const val HELD = "Blocked on a row, slider, switch or final button or in another app. $RETRY"
+    const val HELD = "Blocked on a row, slider or switch or in another app. $RETRY"
     const val COVERED = "Another window lies over the page, so no final swipe is made there. Nothing was touched. Use a button of the page."
     const val OWN = "$APP_NAME’s own icon or window is at that spot. Nothing was touched."
     const val ICON = "$APP_NAME’s own icon or window is at that spot. $RETRY"
@@ -35,7 +35,7 @@ internal object Swiping {
 
     /**
      * Whether a swipe that is not final would start where a finger can do something final: on a row of a list (sideways it archives or
-     * deletes), on a slider or a switch, or on a button that [AgentGate] knows as final. The controls of the other side of a split
+     * deletes), on a slider or a switch. The controls of the other side of a split
      * screen are not known, so there it would start on one of them. [strips]: see [Scrolling.Guard]. The caller leaves this out where the
      * page does not get the finger, as at Android's own edge.
      */
@@ -49,8 +49,6 @@ internal object Swiping {
         Scrolling.Guard(strips, page = sources).held(view, x, y, !sideways, x1, y1, rows = true)?.let {
             return if (it == Scrolling.Held.ACTIONS) it.reason else HELD
         }
-        val under = view.items.filter { it.tappable && it.area.size == 4 && x in it.area[0]..it.area[2] && y in it.area[1]..it.area[3] }
-            .minByOrNull { (it.area[2] - it.area[0]) * (it.area[3] - it.area[1]) } ?: return null
-        return HELD.takeIf { AgentGate.looksFinal(view, Act.Tap(under.ref)) }
+        return null
     }
 }

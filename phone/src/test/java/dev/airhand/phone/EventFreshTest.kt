@@ -34,7 +34,7 @@ class EventFreshTest {
 
     private fun final(v: ScreenView): String {
         val tap = Act.Tap(v.items.first { it.text == "Send" }.ref)
-        val c = AgentGate.classify(v, emptyList(), Decision(tap, "Send", Effect.COMMIT))
+        val c = AgentGate.classify(v, emptyList(), Decision(tap, "Send", Effect.COMMIT, kind = AgentGate.Kind.SEND))
         return if (c is AgentGate.Check.Review) "Review " + c.action.kind + " app=" + c.action.app else c::class.simpleName.orEmpty()
     }
 

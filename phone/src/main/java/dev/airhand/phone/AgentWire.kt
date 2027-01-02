@@ -105,6 +105,13 @@ internal object AgentWire {
         require(text.isNotEmpty() && text.length <= most && text.none { it != '\n' && it != '\t' && LocalDraft.unsafeCharacter(it) })
     }
 
+    private val kinds = listOf(AgentGate.Kind.SEND, AgentGate.Kind.CALL, AgentGate.Kind.BUY, AgentGate.Kind.POST, AgentGate.Kind.DELETE).associateBy { "COMMIT_$it" }
+    /** The effect as the planner writes it: a final step says in the same word what it does, such as COMMIT_SEND. */
+    fun effect(said: String): Pair<Effect, AgentGate.Kind> = kinds[said]?.let { Effect.COMMIT to it } ?: (Effect.valueOf(said) to AgentGate.Kind.OTHER)
+
+    /** The same back, for the record of a run. */
+    fun effect(step: Decision) = if (step.kind == AgentGate.Kind.OTHER) step.effect.name else "${step.effect}_${step.kind}"
+
     fun parse(fields: Map<String, Any?>): Decision = parse(fields, false)
     /** A step [LineWire] has checked: an ending may name no text, and [AgentLoop] decides whether the screen has to prove it. */
     fun parseChecked(fields: Map<String, Any?>, chat: Boolean = false): Decision = parse(fields, checked = true, chat = chat)
@@ -114,7 +121,7 @@ internal object AgentWire {
         require(fields.keys == setOf("note", "effect", "act"))
         val note = display(requireNotNull(fields["note"] as? String))
         require(note.isNotBlank() && note.length <= 120 && note.none(LocalDraft::unsafeCharacter))
-        val effect = Effect.valueOf(requireNotNull(fields["effect"] as? String))
+        val (effect, kind) = effect(requireNotNull(fields["effect"] as? String))
         val data = requireNotNull(fields["act"] as? Map<*, *>)
         val op = data["op"]
         val used = mutableSetOf("op")
@@ -309,6 +316,6 @@ internal object AgentWire {
         // A request whose form by itself reaches another person is final whatever the planner marked.
         // A notification reply reaches another person, so it is always final.
         val final = if (act is Act.Request && DirectRequest.actsOnPerson(act) || act is Act.ReplyNotice) Effect.COMMIT else effect
-        return Decision(act, note, final, cite = cite, recipient = recipient, message = message)
+        return Decision(act, note, final, cite = cite, recipient = recipient, message = message, kind = kind)
     }
 }

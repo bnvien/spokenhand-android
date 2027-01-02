@@ -7,10 +7,7 @@ internal object TapDispatch {
             clickable: Boolean, click: () -> Boolean, touch: () -> Boolean,
             observe: (Boolean) -> Done, recheck: () -> ScreenView?, log: (String) -> Unit): Done {
         val fallbackAllowed = !finalStep && act.playbackPause == null && !act.double &&
-            !(item.checked != null && DeviceIdentifiers.settingsPackage(before.app)) &&
-            !AgentGate.settingsDestination(before, item) &&
-            // The touch goes to the centre. A button there that sends or deletes was neither meant nor announced.
-            AgentGate.centred(before, item)?.let { AgentGate.finalInPlan(before, Act.Tap(it.ref)) } != true
+            AgentGate.centred(before, item) == null
 
         fun touchOnce(reason: String): Done {
             val ok = touch()

@@ -180,10 +180,11 @@ class SidewaysSwipeTest {
         assertEquals(Scrolling.Held.ROW, Scrolling.rowBlock(RawNode("ListView", unread = true, children = List(3) { row }), 800, 100, 10, hit = false, allowRow = true))
     }
 
-    @Test fun noNewStartOnAFinalControl() {
+    @Test fun aButtonDoesNotBlockAStrokeButSlidersAndSwitchesDo() {
         val pay = item(1, "button", all, "Pay 12 credits")
         val guard = Scrolling.Guard(page = emptyList())
-        for (role in listOf("button", "switch", "slider"))
+        assertNull(guard.held(view(pay), 810, 500, false))
+        for (role in listOf("switch", "slider"))
             assertEquals(Scrolling.Held.CONTROL, guard.held(view(pay.copy(role = role)), 810, 500, false))
     }
 
@@ -223,7 +224,7 @@ class SidewaysSwipeTest {
         assertEquals(Scrolling.Held.ROW, tryRow(guard(), page.copy(secret = true)))
         assertEquals(Scrolling.Held.ACTIONS.reason, Swiping.blocked(page, drag, 2000, 2000, sources = guard(2).page))
         assertNull(Swiping.blocked(page, drag, 2000, 2000, sources = guard().page))
-        for (role in listOf("slider", "switch", "button")) {
+        for (role in listOf("slider", "switch")) {
             val control = item(100, role, rows[2].area, "Pay 12 credits")
             assertEquals(Scrolling.Held.CONTROL, tryRow(guard(), page.copy(items = page.items + control)))
         }
@@ -239,7 +240,9 @@ class SidewaysSwipeTest {
             val action = Act.Scroll(null, d)
             assertSame(pages[1], Scrolling.source(action, shown, Summary(shown, pages), null))
             assertNull(Scrolling.source(action, shown, Summary(view(items[0]), listOf(pages[0])), null))
-            for (role in listOf("slider", "switch", "button")) {
+            val button = items[1].copy(tappable = true, role = "button", text = "Pay 12 credits")
+            assertSame(pages[1], Scrolling.source(action, shown, Summary(view(button), listOf(pages[1])), null))
+            for (role in listOf("slider", "switch")) {
                 val control = items[1].copy(tappable = true, role = role, text = "Pay 12 credits")
                 assertNull(Scrolling.source(action, shown, Summary(view(control), listOf(pages[1])), null))
             }

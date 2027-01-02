@@ -39,6 +39,9 @@ class SpokenResumeTest {
         var cancelOnDelivery = false
         var wrongRun = false
         var separateRecord = false
+        /** What the planner chooses; otherwise a tap on the first control. */
+        var chosen: Decision? = null
+        val acts = mutableListOf<Act>()
         var staleBinding = false
         val spoken = mutableListOf<String>()
         val starts = mutableListOf<String>()
@@ -119,6 +122,7 @@ class SpokenResumeTest {
             assertEquals(1500L, clock - drained)
             assertTrue(window.active)
             clicks++
+            acts += act
             return if (uncertain) Done.Refused("unknown dispatch") else Done.Changed(view)
         }
         override fun begin(words: String) = executeTask(words, null)
@@ -132,7 +136,7 @@ class SpokenResumeTest {
                     plans++
                     check(retry == null)
                     if (goal == "Open Calendar" || history.isNotEmpty()) return Decision(Act.GiveUp("Stopped"), "Stopped")
-                    return Decision(Act.Tap(1), "Sending", Effect.COMMIT)
+                    return chosen ?: Decision(Act.Tap(1), "Sending", Effect.COMMIT, kind = if (view.items.any { it.text == "Call" }) AgentGate.Kind.CALL else AgentGate.Kind.SEND)
                 }
             }
             val loop = AgentLoop(brain, this, AccessWindow.agent({ clock }) { visible }, approval = approval, actions = actions)
@@ -215,6 +219,72 @@ class SpokenResumeTest {
             assertEquals(0, ended)
             assertEquals(listOf(goal), starts)
             assertEquals(1, clicks)
+        }
+    }
+
+    /** A chat whose buttons have no name, only a resource name. */
+    private fun icons(vararg ids: String, first: Int = 1) = chat().let { page -> page.copy(items = page.items.drop(1) + ids.mapIndexed { i, id ->
+        ScreenItem(first + 10 * i, "button", tappable = true, id = id, area = listOf(810 - 100 * i, 750, 900 - 100 * i, 870)) }) }
+
+    @Test fun continueTakesTheSameNamelessButtonAndNoOther() {
+        for ((later, tapped) in listOf(icons("send", "voice", first = 7) to listOf<Act>(Act.Tap(7)), icons("delete") to emptyList(),
+            icons("") to emptyList(), icons("send", "send") to emptyList())) with(Room(icons("send", "voice"))) {
+            start()
+            say(original)
+            cancelled()
+            view = later
+            session.typed("Continue")
+            assertEquals(later.items.joinToString { it.id }, tapped, acts)
+            session.stop()
+        }
+    }
+
+    /** The row tells two buttons of one name apart, also when nothing else on the page does. */
+    @Test fun continueStaysInItsRow() {
+        fun rows(vararg names: String) = chat().let { page -> page.copy(items = page.items.drop(1) + names.flatMapIndexed { i, name -> listOf(
+            ScreenItem(10 + 2 * i, "row", name, tappable = true, area = listOf(0, 200 + 100 * i, 1000, 290 + 100 * i)),
+            ScreenItem(11 + 2 * i, "button", "Send", tappable = true, area = listOf(800, 210 + 100 * i, 900, 280 + 100 * i), within = 10 + 2 * i)) }) }
+        for ((later, tapped) in listOf(rows("Birch", "Cedar") to listOf<Act>(Act.Tap(13)), rows("Birch") to emptyList())) with(Room(rows("Cedar", "Birch"))) {
+            chosen = Decision(Act.Tap(11), "Sending", Effect.COMMIT, kind = AgentGate.Kind.SEND)
+            start()
+            say(original)
+            cancelled()
+            view = later
+            session.typed("Continue")
+            assertEquals(tapped, acts)
+            session.stop()
+        }
+    }
+
+    /** What is no single tap would be done as one. It is stopped and answered like any other. */
+    @Test fun onlyASingleTapIsContinued() {
+        val keys = dial().let { it.copy(items = it.items + ScreenItem(4, "button", "2", tappable = true, area = listOf(400, 300, 600, 400))) }
+        for (act in listOf(Act.LongPress(4), Act.Tap(4, double = true), Act.TapAt(500, 350))) with(Room(keys)) {
+            chosen = Decision(act, "Calling", Effect.COMMIT, kind = AgentGate.Kind.CALL)
+            start()
+            say(call)
+            cancelled()
+            assertEquals(listOf("Stopped. I didn’t place the call."), feedbackLines)
+            session.typed("Continue")
+            assertEquals("$act", emptyList<Act>(), acts)
+            assertEquals("$act", SpokenResume.STOPPED, typedResults.single().text)
+            session.stop()
+        }
+    }
+
+    @Test fun aStopDuringTheWarningOfAFinalSwipeOrDragIsAStop() {
+        val page = dial().copy(items = listOf(ScreenItem(1, "row", "Oak Pharmacy", tappable = true, area = listOf(0, 300, 1000, 400))))
+        for (act in listOf(Act.Swipe(DropSpot(200, 350), DropSpot(800, 350)), Act.DragDrop(1, spot = DropSpot(500, 800)))) with(Room(page)) {
+            chosen = Decision(act, "Calling Oak Pharmacy", Effect.COMMIT, kind = AgentGate.Kind.CALL)
+            start()
+            say(call)
+            cancelled()
+            assertEquals(AgentGate.Kind.CALL, results.last().interruptedFinal?.kind)
+            assertEquals("Stopped. I didn’t place the call.", results.last().summary)
+            assertEquals(listOf(results.last().summary), feedbackLines)
+            session.typed("Continue")
+            assertEquals("$act", 0, clicks)
+            session.stop()
         }
     }
 

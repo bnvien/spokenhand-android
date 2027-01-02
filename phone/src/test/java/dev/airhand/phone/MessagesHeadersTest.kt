@@ -26,7 +26,7 @@ class MessagesHeadersTest(private val name: String, private val recipient: Strin
             else -> it
         }
     })
-    private val send = Decision(Act.Tap(filled.items.single { it.id == "Compose:Draft:Send" }.ref), "Send", Effect.COMMIT)
+    private val send = Decision(Act.Tap(filled.items.single { it.id == "Compose:Draft:Send" }.ref), "Send", Effect.COMMIT, kind = AgentGate.Kind.SEND)
     @Test fun onlyTheActiveTitleReachesTheAnnouncement() {
         val facts = (AgentGate.classify(filled, emptyList(), send) as AgentGate.Check.Review).action
         assertEquals(AgentGate.Kind.SEND, facts.kind)

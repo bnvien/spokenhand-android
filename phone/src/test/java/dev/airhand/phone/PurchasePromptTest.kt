@@ -7,8 +7,8 @@ import org.junit.Test
 class PurchasePromptTest {
     @Test fun thePlannerPromptTreatsARequestedPurchaseAsAFinalAction() {
         val prompt = LineWire.instructions
-        assertTrue("An owner request to send, post, call, delete, share, buy, pay, order, subscribe, book or donate authorizes it." in prompt)
-        assertTrue("the COMMIT note names item, amount and seller as shown on screen, or says which is not shown." in prompt)
+        assertTrue("The owner's request authorizes it." in prompt)
+        assertTrue("A COMMIT_BUY note names item, amount and seller as shown, or says which is not." in prompt)
         assertFalse("Never tap it." in prompt)
         assertFalse("owner's to confirm" in prompt)
     }

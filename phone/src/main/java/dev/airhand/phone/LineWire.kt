@@ -333,7 +333,7 @@ internal object LineWire {
         if (!allowed(raw, open, opens(names, open, left, set), set)) null else bind(step(raw, shown), shown).takeIf { it.act !is Act.Later }
     }.getOrNull()
 
-    private fun later(step: DescribedStep) = Decision(Act.Later(step), step.note, step.effect())
+    private fun later(step: DescribedStep) = Decision(Act.Later(step), step.note, step.effect(), kind = step.kind)
 
     private fun bind(step: DescribedStep, view: ScreenView): Decision =
         when (val found = DescribedTargets.resolve(view, step)) {
@@ -346,8 +346,8 @@ internal object LineWire {
         val act = requireNotNull(raw["act"] as? Map<*, *>).entries.associate { (k, v) -> k as String to v }
         require("ref" !in act)
         val note = requireNotNull(raw["note"] as? String).ifBlank { "Working" }.let { if (it.length <= 120) it else it.take(117) + "..." }
-        return DescribedStep(requireNotNull(act["op"] as? String), act, note, Effect.valueOf(requireNotNull(raw["effect"] as? String)), from)
-            .also { it.checkForm() }
+        val (effect, kind) = AgentWire.effect(requireNotNull(raw["effect"] as? String))
+        return DescribedStep(requireNotNull(act["op"] as? String), act, note, effect, from, kind = kind).also { it.checkForm() }
     }
 
     /** Steps whose result the phone can tell without the planner: the page moved on, the home screen or the named app is in front. */
@@ -437,7 +437,7 @@ internal object LineWire {
 /** One step as the planner wrote it. [from] is the screen whose data the planner was given, the only one its numbers belong
  * to. [app] is the app an earlier step of the same answer opened, or empty. */
 internal data class DescribedStep(val op: String, val act: Map<String, Any?>, val note: String, val effect: Effect,
-                                  val from: ScreenView, val app: String = "") {
+                                  val from: ScreenView, val app: String = "", val kind: AgentGate.Kind = AgentGate.Kind.OTHER) {
     private companion object { const val OTHERS = 3 }
     // Labels and typed text never reach a log through a data class.
     override fun toString() = "DescribedStep($op)"
@@ -485,7 +485,7 @@ internal data class DescribedStep(val op: String, val act: Map<String, Any?>, va
                 require(effect == Effect.NONE && fields.size == 1)
                 Decision(Act.Finish("Here’s the answer.", ""), note, showAnswer = true)
             }
-            else -> AgentWire.parseChecked(mapOf("note" to note, "effect" to effect.name, "act" to fields), chat = from.chat)
+            else -> AgentWire.parseChecked(mapOf("note" to note, "effect" to effect.name, "act" to fields), chat = from.chat).copy(kind = kind)
         }
     }
 }

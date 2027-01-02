@@ -67,7 +67,7 @@ internal class SessionActions {
                             a.kind == AgentGate.Kind.SEND && AgentGate.stableRecipient(it) == AgentGate.stableRecipient(name)
                     }
                 }
-            AgentGate.Kind.OTHER, AgentGate.Kind.CONFIRM ->
+            AgentGate.Kind.OTHER ->
                 a.app == b.app && Route.words(a.control) == Route.words(b.control)
             AgentGate.Kind.POST, AgentGate.Kind.BUY, AgentGate.Kind.DELETE -> a.app == b.app
         }

@@ -9,7 +9,7 @@ class AnnouncedListTest {
     private val name = "Alex Example"
     private val number = "202-555-0111"
     private val box = listOf(0, 0, 1000, 1000)
-    private val step = Decision(Act.Tap(6), "Call", Effect.COMMIT, recipient = name)
+    private val step = Decision(Act.Tap(6), "Call", Effect.COMMIT, kind = AgentGate.Kind.CALL, recipient = name)
 
     private fun list(keyboard: Boolean = true, notice: Boolean = false, dialog: Boolean = false,
                      extra: Boolean = false, count: Int = 1, shift: Int = 0, insert: Boolean = false,

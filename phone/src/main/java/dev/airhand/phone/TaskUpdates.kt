@@ -23,6 +23,10 @@ internal sealed interface TaskStep {
     data object Ended : TaskStep
     /** A result, a question or a final action's warning comes next, so nothing is said before it. */
     data object Ending : TaskStep
+    /** The owner's answer to a question was read. [plain]: as far as it is known only a yes or a no to a final step, so what comes of it is all there is to say. */
+    data class Answered(val plain: Boolean) : TaskStep
+    /** The final step they said yes to is done. That is told at once. What else there is to do or to see goes on. */
+    data object Confirmed : TaskStep
 }
 
 /** One line of the voice during a task. [words] were cleared for speech by [SpokenStep]; null: there is nothing to name. */
@@ -81,7 +85,7 @@ internal object SpokenStep {
 
     /** Text this step puts somewhere: a message, a form, the clipboard, Memory. What goes into a search box is the request. */
     private fun written(step: Decision, view: ScreenView, owner: List<String>, public: List<String>): List<String> = listOf(step.message) + when (val act = step.act) {
-        is Act.Type -> if (view.items.any { it.ref == act.ref && AgentGate.searchField(it) }) emptyList() else listOf(act.text)
+        is Act.Type -> if (view.items.any { it.ref == act.ref && SearchBox.field(it) }) emptyList() else listOf(act.text)
         is Act.Copy -> listOf(act.from, act.to)
         is Act.CopyReading -> listOf(act.text)
         // The hour of an alarm is no text. What is said of it has to pass as a count.
@@ -284,6 +288,7 @@ internal class TaskUpdates(
             }
             TaskStep.Ended -> { phase = Phase.OVER; waiting = false }
             TaskStep.Ending -> { phase = Phase.ENDING; step = null; waiting = false }
+            is TaskStep.Answered, TaskStep.Confirmed -> Unit // The voice's own.
         }
         arm()
     }

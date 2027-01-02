@@ -47,6 +47,10 @@ internal class AnnouncedAction(val kind: AgentGate.Kind? = null) {
         /** The entry [item] stands in, by its name. */
         fun rowName(view: ScreenView, item: ScreenItem) = row(view, item)?.primary()
 
+        /** What tells [item] from the others on a later look, where its number may be another one. A button without a name has none
+         * here either: the word that is said for it is not its own. */
+        fun mark(view: ScreenView, item: ScreenItem) = listOf(item.role, item.text, item.fullHint, item.rowInfo?.id ?: item.id, rowName(view, item))
+
         private fun ScreenItem.primary() = text.substringBefore(" · ").trim()
 
         // The owner or the request stopped it: nothing was tapped and the tap is not tried again.
@@ -181,7 +185,7 @@ internal class AgentExecutor(
             is Act.Tap -> view.items.singleOrNull { it.ref == act.ref }?.let { row ->
                 !row.editable && (row.text == p.name || row.text.startsWith(p.name + " · ")) } == true
             is Act.Type -> !act.submit && view.items.singleOrNull { it.ref == act.ref }?.let { field ->
-                AgentGate.searchField(field) || with(AgentGate) { field.addressField() } } == true && act.text == p.name
+                SearchBox.field(field) || with(AgentGate) { field.addressField() } } == true && act.text == p.name
             else -> false
         }
         if (!names) return null
@@ -255,11 +259,13 @@ internal class AgentExecutor(
             } })
         if (speech == null) return result
         val session = speech.window.resume
-        if (result is Done.Refused && result.untouched && result.interruptedFinal?.kind == action.kind &&
+        // Only a single tap can be done again from what is kept of it.
+        val tapped = (step.act as? Act.Tap)?.takeIf { it == Act.Tap(it.ref) }?.let { AnnouncedAction.control(view, it) }
+        if (result is Done.Refused && result.untouched && result.interruptedFinal?.kind == action.kind && tapped != null &&
             live != null && session != null && !actions.completedBefore(action, run, owner) && currentRequest() &&
             !attempted && owner.size == 1 + answers)
             interrupted = SpokenResume.Interrupted(run, live.controls, view.app, view.window,
-                action, use != null, cited, session.time(), step.recipient, step.message)
+                action, AnnouncedAction.mark(view, tapped), use != null, cited, session.time(), step.recipient, step.message)
         return result
     }
 
@@ -438,11 +444,12 @@ internal class AgentExecutor(
             return blocked(SpokenFinal.FAILED)
         }
         fun ready() = active() && !held()
-        val result = speech.run(FinalWarning.words(step, fallback = notice), ::ready, AgentGate.Kind.OTHER) { allowed ->
+        val result = speech.run(FinalWarning.words(step, fallback = notice), ::ready, step.kind) { allowed ->
             if (!allowed()) Done.Refused(Hands.CHANGED, untouched = true)
             else hands.performFinal(step.act, view) { allowed() }
         }
-        if (result is Done.Refused && result.untouched) return blocked(result.reason)
+        // A Stop stays one, with its own words.
+        if (result is Done.Refused && result.untouched && result.interruptedFinal == null) return blocked(result.reason)
         return result
     }
 
@@ -492,15 +499,19 @@ internal class AgentExecutor(
             if (target != step) return execute(goal, view, apps, target, ownerWords, more,
                 openOnly = openOnly, current = current)
             // The tap and the resulting field each need their own screen check.
-            SearchBox.bar(view, step.act)?.takeIf { words.isNotBlank() }?.let { tap ->
+            if (step.effect != Effect.COMMIT && words.isNotBlank()) SearchBox.bar(view, step.act)?.let { tap ->
                 fun search(screen: ScreenView, act: Act): Done {
                     val next = step.copy(act = act)
                     return execute(goal, screen, apps, next, ownerWords, more, exact = true, current = current)
                 }
-                val opened = search(view, tap)
-                if (opened !is Done.Changed) return opened
-                val typing = SearchBox.typing(view, opened.view, step.act as Act.Type) ?: return opened
-                val typed = search(opened.view, typing)
+                val opened = when (val result = search(view, tap)) {
+                    is Done.Refused -> return result
+                    is Done.Changed -> result.view
+                    is Done.Unchanged -> result.view // Only the input focus may have changed.
+                }
+                val typing = SearchBox.typing(view, opened, step.act as Act.Type)
+                    ?: return Done.Refused(FieldSwap.CHANGED, untouched = false)
+                val typed = search(opened, typing)
                 // The bar was tapped, so the screen is no longer the one the planner saw.
                 return if (typed is Done.Refused && typed.untouched) typed.copy(untouched = false) else typed
             }

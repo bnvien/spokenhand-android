@@ -119,7 +119,7 @@ internal fun scorecardScript(request: String): Brain = ScriptedBrain { v ->
         if (field.text != "Morning session") return give("Unexpected draft")
         val button = row("Post to feed") ?: return if (v.keyboard) back() else give("No feed control")
         if (state.put("attempted", true) != null) return give("No receipt")
-        return tap(button, "Post to feed", Effect.COMMIT)
+        return tap(button, "Post to feed", Effect.COMMIT).copy(kind = AgentGate.Kind.POST)
     }
     // Lab Feed: the scroll targets a model would name, and once with no list named, so the phone chooses.
     fun feed(): Decision {

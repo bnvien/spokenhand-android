@@ -39,7 +39,7 @@ class SwipeTest {
         assertEquals(LineWire.Reason.BATCH, read(step, open).flaw)
     }
 
-    @Test fun aSwipeThatIsNotFinalNeverStartsWhereOneCanDeletePayOrAnswer() {
+    @Test fun aSwipeAvoidsRowsAndSlidersWhateverAButtonSays() {
         assertTrue(held(mail, across))
         assertTrue("also the last thousandth of a row", held(mail, Act.Swipe(DropSpot(1000, 350), DropSpot(300, 350))))
         assertFalse("up and down moves no row", held(mail, Act.Swipe(DropSpot(500, 850), DropSpot(500, 300))))
@@ -47,7 +47,7 @@ class SwipeTest {
         val slider = note.copy(items = note.items + ScreenItem(2, "slider", "Slide to answer", settable = true, area = listOf(100, 700, 900, 780)))
         for (to in listOf(DropSpot(880, 740), DropSpot(150, 300))) assertTrue(held(slider, Act.Swipe(DropSpot(150, 740), to)))
         val button = note.copy(items = note.items + ScreenItem(2, "button", "Pay 12 credits", tappable = true, area = listOf(100, 700, 900, 780)))
-        assertTrue(held(button, Act.Swipe(DropSpot(150, 740), DropSpot(880, 740))))
+        assertFalse(held(button, Act.Swipe(DropSpot(150, 740), DropSpot(880, 740))))
         assertFalse(held(button, Act.Swipe(DropSpot(150, 640), DropSpot(880, 640))))
     }
 
@@ -58,8 +58,8 @@ class SwipeTest {
         override fun apps() = emptyList<String>()
         override fun observe() = page
         override fun perform(act: Act, view: ScreenView): Done { log += "swipe"; assertTrue(act is Act.Swipe); return Done.Changed(page) }
-        fun execute(act: Act.Swipe, effect: Effect = Effect.NONE) = AgentExecutor(this, AccessWindow.agent({ 0L }) { true })
-            .forRun("test", null).execute("Archive the mail", page, apps(), Decision(act, "Archiving the mail", effect), listOf("Archive the mail"))
+        fun execute(act: Act.Swipe, effect: Effect = Effect.NONE, kind: AgentGate.Kind = AgentGate.Kind.OTHER) = AgentExecutor(this, AccessWindow.agent({ 0L }) { true })
+            .forRun("test", null).execute("Archive the mail", page, apps(), Decision(act, "Archiving the mail", effect, kind = kind), listOf("Archive the mail"))
     }
 
     @Test fun aFinalSwipeIsAnnouncedAndStopHoldsIt() {
@@ -69,6 +69,13 @@ class SwipeTest {
         val result = stopped.execute(across, Effect.COMMIT)
         assertTrue("$result", result is Done.Refused && result.untouched)
         assertEquals(listOf("warning: Archiving the mail."), stopped.log)
+    }
+
+    /** A Stop that comes too late is answered with what the planner said the swipe does. */
+    @Test fun aFinalSwipeKeepsItsKind() {
+        val run = Run(mail)
+        assertTrue(run.execute(across, Effect.COMMIT, AgentGate.Kind.SEND) is Done.Changed)
+        assertEquals("Too late to stop: the message was already sent.", run.spokenFinal.window.late)
     }
 
     @Test fun aProtectedPageIsNeverSwipedAndNothingIsAnnouncedThere() {

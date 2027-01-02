@@ -55,7 +55,7 @@ class SessionRecorderTest {
         val brain = RecordingBrain(object : Brain {
             override val info = EngineInfo(Part.BRAIN, "fake", "Test", Runs.PHONE)
             override fun next(goal: String, view: ScreenView, history: List<Turn>, apps: List<String>, permit: AccessWindow, run: String) =
-                if (history.isEmpty()) Decision(Act.Type(4, "482913"), "Typing the code") else Decision(Act.Tap(5), "Signing in", Effect.COMMIT)
+                if (history.isEmpty()) Decision(Act.Type(4, "482913"), "Typing the code") else Decision(Act.Tap(5), "Signing in", Effect.COMMIT, kind = AgentGate.Kind.SEND)
         }, rec)
         val permit = AccessWindow.agent({ 1L }) { true }
         val first = brain.next("Sign in", inbox, emptyList(), listOf("Mail"), permit, "run")
@@ -73,6 +73,7 @@ class SessionRecorderTest {
         val text = EngineJson.write(body)
         assertFalse(text, "hunter2" in text)
         assertTrue(text, "482913" in text)
+        assertTrue("the kind of the final step: $text", "COMMIT_SEND" in text)
         assertEquals(listOf("Sign in to mail", "The work one"), (body["heard"] as List<Map<String, Any?>>).map { it["text"] })
         val steps = body["steps"] as List<Map<String, Any?>>
         assertEquals(listOf("Type", "Tap"), steps.map { it["operation"] })

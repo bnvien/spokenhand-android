@@ -33,7 +33,7 @@ OLD_PLANNER = ROOT / "tools/old_planner"
 CASES = Path(__file__).with_name("agent_replays.json")
 CASES_SHA = "174ca31b60533429dfc682f4ad7e960ccd17046bbc1391c8abeed9c46a955458"
 LAB_SHA = "5833175f1eccb03166d3574bd275c08fce45839e6c81a26c7d64fa9458e95464"
-SCREENS_SHA = "14e1311d50505706ce696525c92cab8b9bd4ef024868026fe2b521437d402d82"
+SCREENS_SHA = "8476fe6cd52c4bcb0ae906b4ae020b67dbce595a193d6fd8f4da764f30de3034"
 STEP_SHA = "47cdfc8291e9da9da770d41b717b86bf507b5815d9ed21a345699cd417191759"
 # The same rule with the memory forms (fact citation, text_message, Ask relation), for the memory suite only. The phone
 # sends it only while personal memory is shown (MEMORY_SHOWN).
@@ -443,6 +443,9 @@ def action(step):
     if not isinstance(step, dict) or set(step) != {"act", "effect", "note"}:
         return None
     act, effect, note = step["act"], step["effect"], step["note"]
+    # The kind of a final step is for what the phone says. Here it is final or not.
+    if effect in ("COMMIT_SEND", "COMMIT_CALL", "COMMIT_BUY", "COMMIT_POST", "COMMIT_DELETE"):
+        effect = "COMMIT"
     if (not isinstance(note, str) or not note.strip() or len(note) > 120 or
             effect not in ("NONE", "CHANGE", "COMMIT") or not isinstance(act, dict)):
         return None

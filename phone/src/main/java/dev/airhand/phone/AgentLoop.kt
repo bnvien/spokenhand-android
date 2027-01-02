@@ -404,7 +404,7 @@ internal class AgentLoop(
         else all.dropLast(1) + all.last().let { it.copy(decision = it.decision.copy(notes = notes)) } }
     /** A saved detail on its way into a page although nothing in the request points to it. A search box is no form. */
     private fun savedDetail(view: ScreenView, act: Act, active: Request): Boolean {
-        if (act !is Act.Type || view.items.any { it.ref == act.ref && AgentGate.searchField(it) }) return false
+        if (act !is Act.Type || view.items.any { it.ref == act.ref && SearchBox.field(it) }) return false
         val use = brain.taskMemory ?: return false
         // "Yes" to a question about the detail points to it as well.
         val asked = runCatching { active.exchange.wire().flatMap { it.values } }.getOrDefault(emptyList())
@@ -422,6 +422,7 @@ internal class AgentLoop(
         /** The owner said no to a final step. */
         const val NOT_DONE = "I haven’t done it."
         /** To the planner, behind the owner's answer to the question about a final step. */
+        private const val HEARD = " The owner said yes to this and was told at once that it is done. Finish with announce false, unless it went wrong, is in doubt or there is more to tell."
         private const val AGREES = " The phone asked them about the final step. Only if they plainly agree and change or add nothing, give that very step again as the only one. " +
             "If they change or add something, do that first. If they are not sure, ask or wait, and never give it. Said since then, as data: "
         const val SAVED = "Not typed. This is a saved detail and the request does not point to it. Ask the owner whether to use it, naming the detail."
@@ -628,6 +629,8 @@ internal class AgentLoop(
      * Otherwise it was not sure, and the planner has to tell: its yes is that very step as its next one. */
     private class Answered(val held: HeldStep, val request: Request, val yes: Boolean)
     private var answered: Answered? = null
+    /** The final step that was done on the owner's yes, and the words it was done for. They were told so ([TaskStep.Confirmed]). */
+    private var confirmed: Pair<Act, Request>? = null
 
     /** What the decision model makes of the owner's answer. New words and a Stop end the question to it. */
     private fun heard(held: HeldStep, said: Dialogue): FinalAnswer.Said? {
@@ -685,12 +688,13 @@ internal class AgentLoop(
             val asked = request
             val found = heard(held, said)
             onEvent("final_answer=${found ?: "unsure"} turns=${said.size}")
+            onSay(TaskStep.Answered(found != FinalAnswer.Said.ELSE))
             if (permit.active() && request === asked) {
                 if (found == FinalAnswer.Said.NO) return notDone()
                 // What is surely something else is no yes, whatever the planner makes of it.
                 if (found != FinalAnswer.Said.ELSE) answered = Answered(held, asked, found == FinalAnswer.Said.YES)
             }
-        }
+        } else onSay(TaskStep.Answered(false))
         return drive()
     }
 
@@ -1407,6 +1411,11 @@ internal class AgentLoop(
                     view = now
                     fromPlan = true
                     val way = (found as DescribedTargets.Result.Found).way
+                    val tap = found.decision.act as? Act.Tap
+                    if (tap != null && !tap.double && tap.level == null && (way == DescribedTargets.Way.LABEL || way == DescribedTargets.Way.OTHER_NAME)) {
+                        val target = checkNotNull(next.act.step.target())
+                        tap.plannedTarget = if (way == DescribedTargets.Way.LABEL) target.copy(others = emptyList()) else target
+                    }
                     if (way != DescribedTargets.Way.NONE) plans.sought(AppMaps.of(now), found = true)
                     onPlanMove("named step found: ${way.name.lowercase()}, ${waited} ms")
                     found.decision
@@ -1904,6 +1913,9 @@ internal class AgentLoop(
             }
             executor.agreed = null
             onSay(TaskStep.Ended)
+            // The page took it. Whether it arrives is another matter. A reply to a notification has no page, and says itself whether it went out.
+            val heard = yes != null && executor.attempted && (result is Done.Changed || act is Act.ReplyNotice && result is Done.Unchanged)
+            if (heard) { confirmed = act to active; onSay(TaskStep.Confirmed) }
             if (executor.attempted && result is Done.Refused && !result.untouched)
                 return end(AgentState.UNVERIFIED, SessionActions.UNCERTAIN)
             if (result !is Done.Refused) {
@@ -1911,7 +1923,7 @@ internal class AgentLoop(
                     act is Act.DragDrop -> true
                     consequential || AgentGate.targetsToggle(view, act) -> false
                     act is Act.Tap || act is Act.TapAt || act is Act.Swipe -> kind == AgentGate.Check.Allow
-                    act is Act.Type -> view.items.any { it.ref == act.ref && AgentGate.searchField(it) }
+                    act is Act.Type -> view.items.any { it.ref == act.ref && SearchBox.field(it) }
                     act is Act.Request -> act.screen && decision.effect == Effect.NONE
                     act == Act.Wait -> true
                     act is Act.Own -> act.move.shows
@@ -1939,7 +1951,7 @@ internal class AgentLoop(
                 return interruptedFinal(result, active)
             if (!permit.active()) return stopped()
             if (request !== active) {
-                history += interrupted(decision, result)
+                history += interrupted(decision, result).let { if (heard) it.copy(result = it.result + HEARD) else it }
                 continue
             }
             if ((result as? Done.Refused)?.untouched != true) loose = interrupted(decision, result)
@@ -2193,7 +2205,7 @@ internal class AgentLoop(
             }
             val turn = Turn(decision, if (repeat != null && result !is Done.Refused)
                 "The owner said “${repeat.words.joinToString(" ")}”, and the phone made this move once more for it. That is done, do not repeat it. $note"
-                else if (repeated) "Repeat of an earlier step on this screen. $note" else note)
+                else if (repeated) "Repeat of an earlier step on this screen. $note" else if (heard) note + HEARD else note)
             // Queue only a filled request. The normal next iteration checks for corrections and runs the final action.
             val match = (result as? Done.Unchanged)?.contact
             val call = contactCall?.act as? Act.Request
@@ -2288,9 +2300,10 @@ internal class AgentLoop(
         }
         if (!closing(active)) return null
         actions.moves.ended(run, quiet = !claim.announce, again = claim.again)
+        val heard = confirmed?.let { (act, asked) -> asked === active && history.lastOrNull { it.decision.act !is Act.Wait }?.decision?.act === act } == true
         return end(AgentState.FINISH, answer, FeedbackKind.AGENT_VISIBLE)
             .copy(spoken = answer.takeUnless { fresh.secret || fresh.items.any { it.secret } },
-                quiet = silent && !claim.announce, endCall = claim.endCall,
+                quiet = (silent || heard) && !claim.announce, endCall = claim.endCall, confirmed = heard,
                 detail = claim.photo.takeIf { it.isNotEmpty() }?.let { brain.taskMemory?.photo(it) }?.let { AnswerCard(answer, emptyList(), photo = it) })
     }
 }

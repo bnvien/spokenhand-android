@@ -48,9 +48,18 @@ class StepStreamTest {
         }
     }
 
+    /** What a final step is about to do is said in its announcement or question, and not before. */
+    @Test fun aFinalStepShowsNothingWhileItArrives() {
+        for (effect in listOf("COMMIT", "COMMIT_SEND", "COMMIT_BUY")) {
+            val sink = Events()
+            StepStream(sink, view, emptyList()).feed(prefix.replace("NONE", effect) + "]")
+            assertEquals(effect, emptyList<String>() to emptyList<Decision>(), sink.notes to sink.steps)
+        }
+    }
+
     @Test fun unsafeOrMalformedStepsNeverStartFromDeltas() {
         val payloads = listOf(
-            prefix.replace("NONE", "COMMIT"), prefix.replace("Tap", "DoubleTap"),
+            prefix.replace("NONE", "COMMIT"), prefix.replace("NONE", "COMMIT_BUY"), prefix.replace("Tap", "DoubleTap"),
             prefix.replace("Tap", "LongPress"), prefix.replace(":1", ":4"),
             prefix.replace(":1", ":1,\"ref\":1"), prefix.replace(":1", ":1,\"hidden\":true"),
             prefix.replace("Tap","Type").replace("{\"ref\":1}", "{\"ref\":1},\"text\":\"tea\",\"submit\":false"),
