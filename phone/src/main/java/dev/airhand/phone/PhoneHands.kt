@@ -1771,6 +1771,8 @@ internal class PhoneHands(
                 fun placed(other: FieldSwap.Field): FieldSwap.Found<Into> {
                     val changedField = FieldSwap.Found.No(FieldSwap.CHANGED)
                     if (typing == null || personalType != null || !mayDispatch()) return changedField
+                    // Android can report the new input focus while its cached tree still shows the stand-in.
+                    service.clearCache()
                     val now = look() ?: return changedField
                     val page = now.summary.view
                     if (page.secret) return FieldSwap.Found.No(FieldSwap.SECRET)
