@@ -167,6 +167,18 @@ class FieldSwapTest {
         assertTrue(enters.isEmpty())
     }
 
+    @Test fun aNameAloneProtectsTheEditorThatTakesFocus() {
+        assertTrue(Languages.now.isEnglish)
+        for (hint in listOf("Card number", "Mã xác minh", "Số thẻ")) for (value in listOf("", "orchid")) {
+            val box = field("Search")
+            val editor = field(hint) { text = value; secret = PrivateScreens.named(name) }
+            val landed = await(box, null, swapping(box, editor))
+            assertEquals(hint, FieldSwap.Outcome.Refused(FieldSwap.SECRET, true), type(box, landed, "iris"))
+            assertEquals(value, editor.text)
+            assertTrue(writes.isEmpty() && enters.isEmpty())
+        }
+    }
+
     @Test fun aSecretReplacementFieldIsRefused() {
         val standIn = field("box")
         val password = field("password") { secret = true }

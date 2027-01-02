@@ -46,12 +46,17 @@ internal object PrivateScreens {
     private val sent = Regex("""\bcode (?:that )?(?:we|was|has been|you (?:got|received|were)|sent|texted|e ?mailed|from (?:the |your )?(?:sms|text|e ?mail|app|authenticator))\b|\b(?:\d+|four|five|six|seven|eight) digit (?:\w+ )?(?:code|pin|number)\b""")
 
     /** otp1, pin_2, verificationCode1 and "Card-Number" as plain words. */
-    fun plain(words: String) = Route.words(tidy(words).replace(Regex("([a-z])([A-Z])"), "$1 $2").replace(Regex("([A-Z]{2,})([A-Z][a-z]{2,})"), "$1 $2")
+    private fun plain(words: String) = Route.words(words.replace(Regex("([a-z])([A-Z])"), "$1 $2").replace(Regex("([A-Z]{2,})([A-Z][a-z]{2,})"), "$1 $2")
         .replace(Regex("([A-Za-z])(\\d)"), "$1 $2").replace(Regex("(\\d)([A-Za-z])"), "$1 $2").replace(Regex("[_./-]"), " "))
 
     /** The ID, hint or description of a field names a credential. */
-    fun named(vararg words: String?) = words.any { raw -> raw != null && (capitalPin.containsMatchIn(tidy(raw)) || ordinary(plain(raw)).let {
-        own.containsMatchIn(it) || pin.containsMatchIn(it) || sent.containsMatchIn(it) && !harmless.containsMatchIn(it) }) }
+    fun named(vararg words: String?) = words.any { raw -> !raw.isNullOrBlank() && tidy(raw).let { clean ->
+        val plain = plain(clean)
+        val left = ordinary(plain)
+        capitalPin.containsMatchIn(clean) || own.containsMatchIn(left) || pin.containsMatchIn(left) ||
+            sent.containsMatchIn(left) && !harmless.containsMatchIn(left) ||
+            Languages.all.any { it.namesField(if (it.isEnglish && left != plain) left else clean) }
+    } }
 
     private const val HELD = "loyalty|library|gift|membership|member|customer"
     private const val COUNT = """(?:\d+|four|five|six|seven|eight) digits? """

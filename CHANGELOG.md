@@ -13,6 +13,7 @@ Newest first.
 - A request can turn out to rest on something you saved about yourself only after it began. From then on your answer to a question is read by the planner alone and no longer goes to the decision model.
 - "Continue" after a message was sent is an ordinary request again.
 - When mapping an app, SpokenHand uses the page and its picture to decide which buttons to open, even when their names are in another language.
+- Even on an English phone, SpokenHand now recognizes Vietnamese labels for passwords, codes and card details. It skips those fields when reading or typing and hides them in pictures.
 
 ## 4.32.0 — January 1, 2027
 
