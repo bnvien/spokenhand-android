@@ -146,7 +146,7 @@ internal class CallTrial(private val host: Instrumentation, private val report: 
             mark("TASK", "words" to request)
             if (asked < asks.size) {
                 val (text, names) = asks[asked++]
-                main.postDelayed({ if (mine == task) { pendingAnswer = true; mark("RESULT", "text" to text); done(VoiceOutcome(ASK_FIRST + text, kind = VoiceOutcome.Kind.QUESTION, asked = names)) } }, works)
+                main.postDelayed({ if (mine == task) { pendingAnswer = true; mark("RESULT", "text" to text); done(VoiceOutcome(ASK_FIRST + text, kind = VoiceOutcome.Kind.QUESTION, asked = names.firstOrNull().orEmpty())) } }, works)
                 return
             }
             thread(isDaemon = true, name = "Lab task") {

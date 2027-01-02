@@ -1201,7 +1201,6 @@ internal class AgentLoop(
         var closerSpeech = 0L
         val planned = ArrayDeque<Decision>()
         var callSpeech = 0L
-        // A step since the last question moved the page under the planner's plan.
         // The last step can have opened a page that is still empty.
         var led = false
         // A step that was made and is not among the steps yet. New words can end the turn before it is.

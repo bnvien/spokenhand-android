@@ -51,6 +51,11 @@ class CallLab : BroadcastReceiver() {
             "say" -> line?.owner(words.substringBefore('|'), handOff = true, words.substringAfter('|', ""))
             // Live talks for a while, and the owner says something small over it.
             "talk" -> line?.talk()
+            // Live says [words] by itself. "hand": it hands over what was said before. "slow": how many seconds each thing it is told to say takes.
+            "voice" -> line?.speak(words)
+            "hand" -> line?.hand()
+            "slow" -> line?.seconds = words.trim().toInt()
+            "notices" -> NoticeReader.switch(phone, words.trim() == "on")
             // After "|": how many ms the words took, for a moment that is short.
             "word" -> line?.owner(words.substringBefore('|'), handOff = false, took = words.substringAfter('|', "900").toInt())
             "bye" -> line?.goodbye(words.substringBefore('|').ifEmpty { "Goodbye" }, words.substringAfter('|', "900").toInt())
@@ -197,9 +202,10 @@ internal class LabLine(private val phone: PhoneApp) : LiveVoiceTransport {
         return true
     }
 
-    private fun speak(words: String) {
+    var seconds = 1
+    fun speak(words: String) {
         val start = micMs.toInt()
-        repeat(10) { n -> main.postDelayed({
+        repeat(10 * seconds) { n -> main.postDelayed({
             hear(ShortArray(2_400) { (6_000 * Math.sin(it * 0.1)).toInt().toShort() })
             if (n == 0) receive(EngineJson.write(mapOf("type" to "session.output_transcript.delta", "delta" to words, "start_ms" to start, "end_ms" to start + 1_000)))
         }, n * 100L) }
@@ -235,11 +241,12 @@ internal class LabLine(private val phone: PhoneApp) : LiveVoiceTransport {
     }
 
     private var hands = 0
+    fun hand() = receive("""{"type":"session.delegation.created","offset_ms":${micMs.toInt()},"delegation":{"id":"lab-${++hands}","target":"client"}}""")
     /** The owner said [words]: their caption and, for a request, Live's hand-off. */
     fun owner(words: String, handOff: Boolean, announced: String = "", took: Int = 900) {
         val end = micMs.toInt()
         receive(EngineJson.write(mapOf("type" to "session.input_transcript.delta", "delta" to words, "start_ms" to maxOf(0, end - took), "end_ms" to end)))
-        if (handOff) receive("""{"type":"session.delegation.created","offset_ms":$end,"delegation":{"id":"lab-${++hands}","target":"client"}}""")
+        if (handOff) hand()
         if (announced.isNotEmpty()) main.postDelayed({ speak(announced) }, 600)
     }
 
@@ -314,6 +321,9 @@ internal class LabBrain(private val asked: String) : Brain {
                     else -> step(Act.Finish("The errand took three stops.", ""), "Answering")
                 }
             }
+            // A reply through a notification, for a group that the shell has posted.
+            "reply" -> if (history.lastOrNull()?.decision?.act is Act.ReplyNotice) step(Act.Finish(history.last().result.take(120), ""), "Answering")
+                else Decision(Act.ReplyNotice("", "Chess club", "", "I will"), "Replying", Effect.COMMIT)
             "send" -> when {
                 // Never twice: what the message's own page shows decides.
                 sent -> if (view.items.any { it.text == "Sent" }) step(Act.Finish("The message is sent.", ""), "Answering") else step(Act.GiveUp("The message is not sent."), "Answering")

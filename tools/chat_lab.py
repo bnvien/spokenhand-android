@@ -3988,6 +3988,22 @@ def goodbye_scenes(only=None):
             message("a yes that only the planner is sure of sends it", answers(send("say", "fine")), False, 1, lambda text: "final_answer=unsure" in text, question + ["is sent"])
             message("a yes before the name was said sends nothing and is asked about again", lambda: (shell(send("say", "send Ari that I am running late")), upon("spoken_final outcome=asked", .3, send("say", "yes"))), False, 0,
                     lambda text: "final_answer=YES clear=false" in text and text.count("commentary.append Nothing is done yet") >= 2)
+            heard = lambda text: "final_answer=YES clear=true" in text
+            unheard = lambda text: "final_answer=YES clear=false" in text and text.count("commentary.append Nothing is done yet") >= 2
+            message("a yes from before the question, handed over behind it, sends nothing", lambda: (shell(send("say", "send Ari that I am running late")),
+                    upon("planner #4", 0, send("word", "yes|300"), "sleep 3.5", send("hand"))), False, 0, unheard)
+            message("the voice asks something else in between, and the yes is for that", answers(send("voice", "Do you want to hear it again?"), "sleep 3.5", send("say", "yes")), False, 0, unheard)
+            message("a yes once the name was said, while the sentence goes on", lambda: (shell(send("say", "send Ari that I am running late")), upon("planner #4", 0, send("slow", "6")),
+                    upon("spoken_final outcome=asked", 4.8, send("say", "yes"))), False, 1, lambda text: heard(text) and "Live audio drain" not in text[text.rfind("outcome=asked"):text.find("final_answer")])
+            reader = f"{APP}/dev.airhand.phone.NoticeReader"
+            replies = lambda: shell(f"run-as {lab_app} cat files/notice-replies.txt")
+            def club():
+                shell(f"pm grant {lab_app} android.permission.POST_NOTIFICATIONS; cmd notification allow_listener {reader}; " + send("notices", "on") +
+                      f"; am broadcast -a dev.airhand.lab.POST_NOTICES -n {lab_app}/.NoticePoster --ez club true >/dev/null; sleep 3; " + send("say", "reply that I will"))
+                upon("spoken_final outcome=asked", 3.5, send("say", "yes"))
+            scene(f"language {code}: a reply to a group asks with the group's name, and a yes sends it", club, False, lambda text: heard(text) and replies().strip().endswith("I will") and "announcement_start" not in text,
+                  ["Shall I send this to the group Chess club: “I will”?"])
+            shell(send("notices", "off") + f"; cmd notification disallow_listener {reader}")
             message("a no sends nothing", answers(send("say", "no")), False, 0, lambda text: "final_answer=NO" in text, question + ["haven’t done it"])
             message("a change is asked about again, and then a yes", answers(send("say", "yes but fifteen minutes"), "sleep 7", send("say", "yes")), False, 1,
                     told=question + ["Shall I send this to Ari Lane: “Fifteen minutes late”?", "is sent"])

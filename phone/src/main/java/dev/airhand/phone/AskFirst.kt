@@ -75,11 +75,15 @@ internal class AskedAloud(private val name: String, private val from: Long) {
     private var namedAt: Int? = null
     private var over = Long.MAX_VALUE
     var played = false
-    fun again(at: Long) = AskedAloud(name, at)
+    var again = false // Asked once more. The voice may be at it already, so what it has said stands until it begins anew.
 
     fun words(event: LiveVoiceWire.Words) {
         if (event.owner || event.start < from) return
-        if (last?.let { event.start - it > LiveVoiceTurns.GAP_MS } == true) return if (event.delta.any(Char::isLetterOrDigit)) cut(event.start.toLong()) else Unit
+        if (last?.let { event.start - it > LiveVoiceTurns.GAP_MS } == true) {
+            if (event.delta.none(Char::isLetterOrDigit)) return
+            if (!again) return cut(event.start.toLong())
+            again = false; over = Long.MAX_VALUE; namedAt = null; said.clear()
+        }
         last = event.end
         said.append(event.delta)
         if (namedAt == null && name.isNotBlank() && plain(said.toString()).split(' ').containsAll(plain(name).split(' '))) namedAt = event.end

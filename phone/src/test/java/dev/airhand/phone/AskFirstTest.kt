@@ -316,6 +316,21 @@ class AskFirstTest {
         assertTrue("Said before that", aloud("Lan", 4_600, silent = 7_000, also = arrayOf(again)))
     }
 
+    /** The phone has it asked again when no sound comes. In real calls the voice had often begun, and said it once. */
+    @Test fun aQuestionThatIsAskedAgainIsTheSameOne() {
+        fun asked(vararg turns: Triple<String, Int, Int>, answer: Int, silent: Long) = AskedAloud("Lan", 1_000).run {
+            played = true
+            turns.forEachIndexed { i, (words, start, end) -> if (i == 1) again = true; words(LiveVoiceWire.Words(false, words, start, end)) }
+            answered("Ừ", answer, silent)
+        }
+        val (begun, rest) = Triple("Gửi cho Lan", 1_100, 1_900) to Triple(" câu này nhé?", 1_900, 2_600)
+        assertTrue("Once", asked(begun, rest, answer = 3_500, silent = 3_600))
+        assertTrue("Twice", asked(begun, Triple("Gửi cho Lan nhé?", 4_500, 5_200), answer = 7_000, silent = 7_100))
+        assertFalse("Before the second", asked(begun, Triple("Gửi cho Lan nhé?", 4_500, 5_200), answer = 4_000, silent = 7_100))
+        assertFalse("And then something else", asked(begun, rest, Triple("Bạn còn đó không?", 5_000, 6_000), answer = 7_500, silent = 7_000) &&
+            asked(begun, Triple("Gửi cho Lan nhé?", 4_500, 5_200), Triple("Bạn còn đó không?", 8_000, 9_000), answer = 10_500, silent = 10_000))
+    }
+
     @Test fun whatIsAskedAboutAPurchase() {
         val shop = ScreenView("shop", "Shop", listOf(ScreenItem(1, "button", "Place your order", tappable = true, area = listOf(0, 800, 900, 880)), ScreenItem(2, "text", "Total $49.00", area = listOf(0, 300, 900, 380))), window = "w").pictured()
         fun held(note: String): HeldStep {

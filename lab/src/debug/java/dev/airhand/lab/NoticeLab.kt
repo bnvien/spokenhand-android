@@ -20,6 +20,7 @@ class NoticePoster : BroadcastReceiver() {
         val manager = context.getSystemService(NotificationManager::class.java)
         when (intent.action) {
             POST -> {
+                club = intent.getBooleanExtra("club", false)
                 manager.createNotificationChannel(NotificationChannel(CHANNEL, "Lab notices", NotificationManager.IMPORTANCE_DEFAULT))
                 File(context.filesDir, REPLIES).delete()
                 manager.notify(MAIL, builder(context).setContentTitle("Team lunch")
@@ -52,6 +53,9 @@ class NoticePoster : BroadcastReceiver() {
         const val TIMER = 35
         const val KEY = "reply"
 
+        /** The conversation is a group, and somebody else wrote in it last. */
+        private var club = false
+
         private fun builder(context: Context) = Notification.Builder(context, CHANNEL).setSmallIcon(R.drawable.check)
 
         /** The conversation, with the owner's earlier replies shown under it as a messaging app does. */
@@ -61,7 +65,8 @@ class NoticePoster : BroadcastReceiver() {
             val start = System.currentTimeMillis() - 30_000
             val style = Notification.MessagingStyle(me)
                 .addMessage("Are you close?", start, ari)
-                .addMessage("Bring the blue bag", start + 10_000, ari)
+                .addMessage("Bring the blue bag", start + 10_000, if (club) Person.Builder().setName("Nell Ford").setKey("nell").build() else ari)
+            if (club) style.setConversationTitle("Chess club").setGroupConversation(true)
             replies.forEachIndexed { i, text -> style.addMessage(text, System.currentTimeMillis() + i, null as Person?) }
             fun broadcast(code: Int, action: String, mutable: Boolean) = PendingIntent.getBroadcast(context, code,
                 Intent(context, NoticeReplies::class.java).setAction(action),

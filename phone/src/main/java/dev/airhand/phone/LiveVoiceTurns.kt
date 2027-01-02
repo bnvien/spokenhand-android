@@ -224,8 +224,7 @@ internal class LiveVoiceTurns(
     /** A fresh microphone onset may be a real request whose caption was lost. */
     fun speechAt(offset: Long) { onset = offset }
     private val earlier = mutableListOf<String>()
-    /** Where the owner began what is handed over. */
-    var wordsFrom = -1
+    var wordsFrom = -1 // Where the owner began what is handed over.
     private var lastRequest: String? = null
     private var closed = false
     private var quickCaption: Caption? = null

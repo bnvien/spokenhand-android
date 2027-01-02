@@ -107,8 +107,7 @@ internal class LiveVoiceAgent(
     // ---- An open planner question. Live can hand off again with no owner words while it waits: it can
     // do so right after speaking the question. Such a hand-off must not be answered with
     // "repeat the request", and a late caption must still be able to answer the question.
-    private class OpenQuestion(val text: String, val spokenFrom: Long, var aloud: AskedAloud?) { var reasked = false }
-    private fun askedAgain() { openQuestion?.let { it.aloud = it.aloud?.again(sentMs) } }
+    private class OpenQuestion(val text: String, val spokenFrom: Long, val aloud: AskedAloud?) { var reasked = false }
     private var openQuestion: OpenQuestion? = null
 
     private fun questionAsked(outcome: VoiceOutcome) {
@@ -154,7 +153,7 @@ internal class LiveVoiceAgent(
         gate(false, "clarify")
         if (!waiting.reasked && turns.speechAfter(waiting.spokenFrom.toInt())) {
             waiting.reasked = true
-            askedAgain()
+            waiting.aloud?.again = true
             decision("Live question re-asked after an empty hand-off")
             // A long one goes in parts, as it did the first time.
             TaskSpeech.live(VoiceOutcome("I didn't catch your answer. You can say it again or type it. " + waiting.text,
@@ -804,7 +803,7 @@ internal class LiveVoiceAgent(
         earlier?.let { endEarlierSpeech(it, "retry", "") }
         audioEvent("retry", "missing_start", 0)
         if (unheardSince != null) unheardSince = clockMs()
-        askedAgain()
+        openQuestion?.aloud?.again = true
         append(retry.delegation, retry.text, spoken = true)
     }
 
