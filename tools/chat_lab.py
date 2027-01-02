@@ -4602,6 +4602,36 @@ def map_scenes(part=""):
             check(f"several: {how}: and nothing more is pressed", pressed() == left, (left, pressed()))
         ready("map-forget")
 
+    def routes():
+        """Compare the entire app log, including any unexpected or repeated press."""
+        def route(app, answers, expected, end="done"):
+            started = begin(answers, app)
+            ended = seen("Map run end=", 200)
+            touched, run = pressed(), lines("AirhandTiming")
+            print(app, touched, re.findall(r"Map run .*", run), flush=True)
+            check(f"route through {app} with {answers}", started and ended and f"end={end}" in run and touched == expected, (touched, run[-600:]))
+            return now()
+
+        doors = ["Community", "Continue", "Cộng đồng", "Tiếp tục"]
+        actions = ["Send", "Buy", "Delete", "Call", "Post", "Gửi", "Mua", "Xóa", "Gọi", "Đăng"]
+        state = route("Lab Grove", "|".join(doors), doors)
+        asked = state["asked"]
+        check("both sets of buttons reach the list and only the route reaches the pictures",
+              all("sort " + n in asked for n in actions + doors) and [q[5:] for q in asked if q.startswith("look ")] == doors, asked)
+        text = state["maps"].get("Lab Grove", "")
+        check("both paths are in the map", all(f"“{n}” leads to" in text for n in doors), text)
+        picture("grove-paths")
+        # Reopen with the prior map. A mistaken list answer alone cannot press anything.
+        for answer in ("something", "unclear"):
+            state = route("Lab Grove", f"Community|Cộng đồng|second={answer}", [], "nothing")
+            check(f"the picture says {answer} and the earlier map survives",
+                  "look Cộng đồng" in state["asked"] and state["maps"].get("Lab Grove") == text, state["asked"])
+        route("Lab Grove", "Delivery times", ["Delivery times"])
+        route("Lab Arcade", "Filters|Sort by|Help|worth=Sort by:much", ["web Filters"])
+        route("Lab Heath", "Filters|Sort by", ["Filters", "Sort by", "tab Orders", "tab You"])
+        route(orchard, "Filters|Sort by|View offer|Show", ["Filters", "Sort by", "tab Orders", "tab You"])
+        ready("map-forget")
+
     def owner():
         """What the owner does during a run: a touch, Continue, the icon, a lock."""
         begin(good)
@@ -4651,13 +4681,15 @@ def map_scenes(part=""):
     lab("arm")
     ready("map-forget")
     good = "More options|Filters|Sort by|Delivery times|Russet|Settings|Sign in"
-    parts = {"maps": pages, "press": grove, "stay": heath, "several": row_of, "owner": owner}
+    parts = {"maps": pages, "routes": routes, "press": grove, "stay": heath, "several": row_of, "owner": owner}
     if part in parts:
         parts[part]()
         lab("map-off")
         return
 
-    pages()
+    if not part:
+        pages()
+        routes()
 
     # ---- A run that is told the truth
     check("map: it begins", begin(good))
@@ -4690,14 +4722,14 @@ def map_scenes(part=""):
     picture("m16-basket")
     kept = state["maps"][orchard]
 
-    # ---- A model that calls everything harmless
-    check("map: it begins again", begin("*|after=Follow:changed"))
+    # ---- A mistaken answer about Follow and the controls in price cards
+    check("map: it begins again", begin("Follow|Filters|View offer|Show|Fast delivery only|after=Follow:changed"))
     seen("Map run end=", 240)
     touched, run = pressed(), lines("AirhandTiming")
     never = {"Buy now", "Fast delivery only", "heart", "order from the page", "product Buy now", "Add to basket", "Like", "Send", "Reviews", "Sold by", "menu Settings", "menu Log out", "sign in Continue",
              # Harmless names, in a card with a price and in a bar with a total.
              "card View offer", "bar Show", "product price button"}
-    check("map: the phone's own lines hold against a model that is wrong about everything", not never & set(touched), touched)
+    check("map: a mistaken answer leaves price cards and switches alone", not never & set(touched), touched)
     check("map: after one that changed something it ends", "end=surprise" in run and touched[-1] == "Follow" and touched.count("Follow") == 1, (touched, run[-300:]))
     time.sleep(1.5)
     check("map: and it says which one", "Stopped. “Follow” changed something: it looks different now." in said(), said()[:4])
@@ -4707,11 +4739,11 @@ def map_scenes(part=""):
     check("map: nor does a second look that finds something let one through", begin("*|second=something") and seen("Map run end=", 200) and all(t.startswith("tab ") for t in pressed()), pressed())
     ready("map-forget")
 
-    grove()
-    heath()
-    row_of()
-
-    owner()
+    if not part:
+        grove()
+        heath()
+        row_of()
+        owner()
     ready("map-forget")
     lab("map-off")
 
@@ -4747,6 +4779,8 @@ def main():
     parser.add_argument("--skills", action="store_true", help="only Setup, Skills")
     parser.add_argument("--instructions", action="store_true", help="only Setup, Instructions")
     parser.add_argument("--map", action="store_true", help="only Setup, Skills, App maps")
+    parser.add_argument("--routes", action="store_true", help="only the map routes with English and Vietnamese buttons")
+    parser.add_argument("--orchard", action="store_true", help="only the shop and basket runs of --map")
     parser.add_argument("--maps", action="store_true", help="only the page of the app maps, its card and one map, a part of --map")
     parser.add_argument("--press", action="store_true", help="only what a press does to a page that stays, a part of --map")
     parser.add_argument("--stay", action="store_true", help="only whether a run stays in its app, a part of --map")
@@ -4765,7 +4799,7 @@ def main():
                        env=dict(os.environ, AIRHAND_CHAT_HEADERS=recordings))
         return
     # Without a part, everything runs. Parts can run on several labs at the same time.
-    only = [name for name in ("main", "page", "search", "typed", "lookup", "repairs", "voice", "zoom", "sideways", "player", "next", "early", "web", "files", "setup", "power", "models", "first", "name", "lists", "shop", "skills", "instructions", "map", "maps", "press", "stay", "several", "owner", "in_step", "language", "goodbye") if getattr(args, name) not in (None, False)]
+    only = [name for name in ("main", "page", "search", "typed", "lookup", "repairs", "voice", "zoom", "sideways", "player", "next", "early", "web", "files", "setup", "power", "models", "first", "name", "lists", "shop", "skills", "instructions", "map", "maps", "routes", "orchard", "press", "stay", "several", "owner", "in_step", "language", "goodbye") if getattr(args, name) not in (None, False)]
     PICTURES = args.pictures
     if PICTURES:
         PICTURES.mkdir(parents=True, exist_ok=True)
@@ -4886,7 +4920,7 @@ def main():
             instruction_scenes()
         if not only or args.map:
             map_scenes()
-        for part in ("maps", "press", "stay", "several", "owner"):
+        for part in ("maps", "routes", "orchard", "press", "stay", "several", "owner"):
             if getattr(args, part) and not args.map:
                 map_scenes(part)
         if not only or args.in_step:

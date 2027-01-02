@@ -83,7 +83,10 @@ internal class MapUse(/** As in [AppMap]. */ private val key: String, private va
     }
 
     /** It has the app's own Back or Close, so it is not the page the app opens with. */
-    private fun inner(sight: MapSight): Boolean { var back = false; MapControl.of(sight, labels, tabWords) { if (it == "closes") back = true }; return back }
+    private fun inner(sight: MapSight) = MapControl.candidates(sight, labels, tabWords).any {
+        !it.tab && (AgentGate.closes(ScreenItem(1, "button", MapLabels.name(it.node), tappable = true, id = it.id)) ||
+            "back" in Route.words(it.id.replace('_', ' ')).split(' '))
+    }
 
     private fun names(sight: MapSight): Set<String> = sight.root?.let { r -> ScreenReader.walk(r).filter { it.visible && !it.silent && !it.field }.flatMap { listOf(it.text, it.desc) }.map(AppOwnWords::plain).filter { it.isNotEmpty() }.toSet() }.orEmpty()
 

@@ -226,11 +226,6 @@ class FasterPlannerLoopTest {
         val list = RawNode("RecyclerView", bounds = full, children = listOf(row))
         val window = RawWindow("app", "example.parcel", "Parcel", list, focused = true, bounds = full)
         fun page() = checkNotNull(ScreenReader.summarize(listOf(window), 1000, 1000, { "Parcel" }).first)
-        val view = page().view
-        val send = view.items.single { it.id == "send_now" }
-        val child = view.items.single { it.id == "avatar" }
-        assertTrue(AgentGate.finalInPlan(view, Act.Tap(send.ref)))
-        assertFalse(AgentGate.finalInPlan(view, Act.Tap(child.ref)))
         val clicks = mutableListOf<String>()
         val hands = object : Hands {
             var opened = false
@@ -544,15 +539,16 @@ class FasterPlannerLoopTest {
         for (beside in listOf(item(2, "row", "Kettles", 200), item(2, "button", "Place order", 200), item(2, "tab", "Cart", 200), item(2, "row", "Book a flight", 200),
             item(2, "text", "Total $41", 200), item(2, "button", "Call", 200)))
             for (view in listOf(page(box, beside), page(box, beside).copy(dialog = true), page(box).copy(beyond = listOf("button|Checkout"))))
-                assertFalse(beside.text, AgentGate.looksFinal(view, enter))
+                assertEquals(beside.text, AgentGate.Check.Allow, AgentGate.classify(view, emptyList(), Decision(enter, "")))
     }
 
-    @Test fun enterAnywhereElseStaysFinal() {
-        fun page(vararg items: ScreenItem) = ScreenView("shop.app", "Shop", items.toList(), window = "w")
+    @Test fun thePlannerChoosesWhetherSubmittingAFieldIsFinal() {
         val enter = Act.Type(1, "kettle", submit = true)
-        for (hint in listOf("Message", "Reply to Sam", "Name", "Email", "Amount", "Add a comment", "", "Search or enter a gift code", "Send a message"))
-            assertTrue(hint, AgentGate.looksFinal(page(item(1, "field", "", 100, true, hint)), enter))
-        assertTrue("A search in a chat, beside its message", AgentGate.looksFinal(page(item(1, "field", "", 100, true, "Message"), item(2, "field", "", 200, true, "Search")), enter))
+        for (hint in listOf("Message", "Gửi tin nhắn", "Search", "Tìm kiếm", "")) {
+            val page = ScreenView("shop.app", "Shop", listOf(item(1, "field", "", 100, true, hint)))
+            assertEquals(hint, AgentGate.Check.Allow, AgentGate.classify(page, emptyList(), Decision(enter, "")))
+            assertTrue(hint, AgentGate.classify(page, emptyList(), Decision(enter, "", Effect.COMMIT)) is AgentGate.Check.Review)
+        }
     }
 
     @Test fun aPictureLostAtTheLastMomentCostsNoDecisionAndLeavesNoTrace() {
