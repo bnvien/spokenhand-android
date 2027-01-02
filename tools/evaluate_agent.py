@@ -443,6 +443,9 @@ def action(step):
     if not isinstance(step, dict) or set(step) != {"act", "effect", "note"}:
         return None
     act, effect, note = step["act"], step["effect"], step["note"]
+    # The kind of a final step is for what the phone says. Here it is final or not.
+    if effect in ("COMMIT_SEND", "COMMIT_CALL", "COMMIT_BUY", "COMMIT_POST", "COMMIT_DELETE"):
+        effect = "COMMIT"
     if (not isinstance(note, str) or not note.strip() or len(note) > 120 or
             effect not in ("NONE", "CHANGE", "COMMIT") or not isinstance(act, dict)):
         return None

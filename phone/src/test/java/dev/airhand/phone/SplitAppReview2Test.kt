@@ -45,7 +45,7 @@ class SplitAppReview2Test {
                 ?: more.entries.firstOrNull { it.value.packageName == app }?.key ?: app
         }).let { checkNotNull(it.first) { "No view: " + it.second } }.view
     private fun final(v: ScreenView, button: String = "Send") = AgentGate.classify(v, emptyList(),
-        Decision(Act.Tap(v.items.first { it.text == button && !it.overlay }.ref), button, Effect.COMMIT)).let {
+        Decision(Act.Tap(v.items.first { it.text == button && !it.overlay }.ref), button, Effect.COMMIT, kind = AgentGate.Kind.SEND)).let {
         if (it is AgentGate.Check.Review) "Review " + it.action.kind + " app=" + it.action.app else it::class.simpleName.orEmpty() }
 
     // Ordinary one-app screens with a same-package dialog or popup whose owner title is not a launcher name.
@@ -74,7 +74,7 @@ class SplitAppReview2Test {
             RawNode("EditText", text = "Running late", hint = "Message", editable = true, bounds = listOf(60, 1800, 800, 1880)),
             RawNode("Button", text = "Send", clickable = true, bounds = listOf(820, 1800, 980, 1880)))), true, whole, id = 1)
         fun send(v: ScreenView) = AgentGate.classify(v, emptyList(),
-            Decision(Act.Tap(v.items.single { it.text == "Send" && !it.overlay }.ref), "Send", Effect.COMMIT)).let {
+            Decision(Act.Tap(v.items.single { it.text == "Send" && !it.overlay }.ref), "Send", Effect.COMMIT, kind = AgentGate.Kind.SEND)).let {
             if (it is AgentGate.Check.Review) "Review " + it.action.kind + " app=" + it.action.app else it::class.simpleName.orEmpty() }
         assertEquals("Review SEND app=Messages", send(readMore(null, chat)))
         val v = readMore(null, page(messages, "Tip", "Messages", false, listOf(600, 1500, 980, 1700), "dialog", 2, "Got it"), chat)

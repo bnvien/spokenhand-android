@@ -2,6 +2,10 @@
 
 Newest first.
 
+## Unreleased
+
+- SpokenHand no longer guesses from the English name of a button whether a last step sends a message, calls, pays, posts or deletes. The planner, which reads the whole page, says it. So the announcement, the question before a last step and the answer to a late "Stop" fit in apps in any language, and money sent with a button called "Send" is not taken for a message.
+
 ## 4.31.0 — January 1, 2027
 
 - In Vietnamese, and in every language that is added later, SpokenHand now asks before a message, a call, a purchase or anything else that is final: whom or what it is for, and what the message says. It is done only when you say yes, in your own words. If you say nothing, no or something unclear, nothing is sent and everything stays ready on the screen. Say "yes, but fifteen minutes", and it changes the message and asks again. Until now you had to make the last tap yourself. In English nothing changes: such steps are announced, and "Stop" still stops them.

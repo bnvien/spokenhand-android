@@ -34,7 +34,6 @@ class ContactNamedActionTest {
         is AgentGate.Check.Review -> "Review " + check.action.kind + " navigation=" + (check.navigation != null)
         else -> check::class.simpleName + " " + check.toString().substringAfter("reason=").substringBefore(")")
     }
-    private fun kind(check: AgentGate.Check) = (check as? AgentGate.Check.Review)?.action?.kind
 
     @Test fun contactRowsNamedLikeAnActionOpenLikeAnyContact() {
         for (app in listOf(contacts, "com.samsung.android.app.contacts")) for (effect in listOf(Effect.NONE, Effect.COMMIT)) {
@@ -58,15 +57,6 @@ class ContactNamedActionTest {
                 assertEquals("$app $name $effect", expected, shape(result(chats(label, app), label, effect)))
             }
         }
-    }
-
-
-    // A dialer row still calls: a name never hides a number, and dialer apps are not name lists.
-    @Test fun dialerAndNumberRowsUnchanged() {
-        val number = "Probe Delete · Mobile · 555 0142 3310"
-        assertNotEquals(AgentGate.Kind.CONFIRM, kind(result(list(number), number, Effect.COMMIT)))
-        val dialer = chats("Sam Call").copy(app = "com.google.android.dialer", appName = "Phone")
-        assertNotEquals("Review CONFIRM navigation=false", shape(result(dialer, "Sam Call", Effect.COMMIT)))
     }
 
     // Real names in other forms are names too: accents, Vietnamese, particles, hyphens, apostrophes and caseless scripts.

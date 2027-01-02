@@ -58,8 +58,8 @@ class SwipeTest {
         override fun apps() = emptyList<String>()
         override fun observe() = page
         override fun perform(act: Act, view: ScreenView): Done { log += "swipe"; assertTrue(act is Act.Swipe); return Done.Changed(page) }
-        fun execute(act: Act.Swipe, effect: Effect = Effect.NONE) = AgentExecutor(this, AccessWindow.agent({ 0L }) { true })
-            .forRun("test", null).execute("Archive the mail", page, apps(), Decision(act, "Archiving the mail", effect), listOf("Archive the mail"))
+        fun execute(act: Act.Swipe, effect: Effect = Effect.NONE, kind: AgentGate.Kind = AgentGate.Kind.OTHER) = AgentExecutor(this, AccessWindow.agent({ 0L }) { true })
+            .forRun("test", null).execute("Archive the mail", page, apps(), Decision(act, "Archiving the mail", effect, kind = kind), listOf("Archive the mail"))
     }
 
     @Test fun aFinalSwipeIsAnnouncedAndStopHoldsIt() {
@@ -69,6 +69,13 @@ class SwipeTest {
         val result = stopped.execute(across, Effect.COMMIT)
         assertTrue("$result", result is Done.Refused && result.untouched)
         assertEquals(listOf("warning: Archiving the mail."), stopped.log)
+    }
+
+    /** A Stop that comes too late is answered with what the planner said the swipe does. */
+    @Test fun aFinalSwipeKeepsItsKind() {
+        val run = Run(mail)
+        assertTrue(run.execute(across, Effect.COMMIT, AgentGate.Kind.SEND) is Done.Changed)
+        assertEquals("Too late to stop: the message was already sent.", run.spokenFinal.window.late)
     }
 
     @Test fun aProtectedPageIsNeverSwipedAndNothingIsAnnouncedThere() {

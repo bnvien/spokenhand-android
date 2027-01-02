@@ -118,7 +118,7 @@ class MemoryPlannerRecheckProbeTest {
         val first = executor.execute(words, view, hands.apps(), Decision(Act.Type(view.items.single { it.editable }.ref, body), "Write", cite = cite), listOf(words))
         if ("type" !in log) return log + ("refused:" + ((first as? Done.Refused)?.reason ?: first.toString()))
         view = chatScreen(title, body)
-        executor.execute(words, view, hands.apps(), Decision(Act.Tap(view.items.single { it.text == "Send" }.ref), "Send", Effect.COMMIT), listOf(words))
+        executor.execute(words, view, hands.apps(), Decision(Act.Tap(view.items.single { it.text == "Send" }.ref), "Send", Effect.COMMIT, kind = AgentGate.Kind.SEND), listOf(words))
         return log
     }
 

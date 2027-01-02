@@ -5,7 +5,7 @@ import org.junit.Test
 
 class CommitReviewTest {
     private val words = "Text Sam Lee Hello"
-    private val send = Decision(Act.Tap(1), "Sending", Effect.COMMIT)
+    private val send = Decision(Act.Tap(1), "Sending", Effect.COMMIT, kind = AgentGate.Kind.SEND)
     private fun chat(name: String = "Sam Lee", body: String = "Hello", label: String = "Send") =
         ScreenView("chat", "Chat", listOf(
             ScreenItem(1, "button", label, tappable = true),
@@ -65,7 +65,7 @@ class CommitReviewTest {
             screen = chat(label = "Post")
             expected = "Posting to the feed: Hello."
             if (stop) duringSpeech = { spokenFinal.window.interrupt() }
-            val result = step(send.copy(note = "Posting to the feed", recipient = "Hello"), owner = "Post Hello to the feed")
+            val result = step(send.copy(note = "Posting to the feed", recipient = "Hello", kind = AgentGate.Kind.POST), owner = "Post Hello to the feed")
             if (stop) {
                 assertTrue(result.toString(), result is Done.Refused && result.untouched)
                 assertEquals(listOf("announcement"), events)

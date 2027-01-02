@@ -333,7 +333,7 @@ internal class LabBrain(private val asked: String) : Brain {
                 view.items.none { it.editable } -> step(Act.Tap(view.item("Ari Lane")), "Opening the chat")
                 "ask me" in goal.substringAfterLast("Owner said: ") -> step(Act.Finish("It is still not sent.", ""), "Answering")
                 view.items.first { it.editable }.text.let { it.isEmpty() || it != text && "fifteen" in goal } -> step(Act.Type(view.items.first { it.editable }.ref, text), "Typing")
-                else -> Decision(Act.Tap(view.item("Send")), "Sending", Effect.COMMIT, recipient = "", message = text).also { sent = true }
+                else -> Decision(Act.Tap(view.item("Send")), "Sending", Effect.COMMIT, recipient = "", message = text, kind = AgentGate.Kind.SEND).also { sent = true }
             }
             else -> step(Act.Finish("Paris.", ""), "Answering")
         }

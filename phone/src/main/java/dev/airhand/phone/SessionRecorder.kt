@@ -166,10 +166,10 @@ internal class Recording internal constructor(val id: String, private val starte
             shots += Shot(steps.size + 1, picture, ticket)
         val target = SessionRecorder.target(act, shared)
         steps += mutableMapOf("operation" to act.javaClass.simpleName, "target" to target,
-            "note" to if ("[hidden]" in target) "[hidden]" else masked(decision.note).take(160), "effect" to decision.effect.name, "decide_ms" to decideMs,
+            "note" to if ("[hidden]" in target) "[hidden]" else masked(decision.note).take(160), "effect" to AgentWire.effect(decision), "decide_ms" to decideMs,
             "planner_fitted_refs" to null,
             "start_ms" to now(), "app" to masked(view.appName), "screen" to SessionRecorder.screen(shared))
-        runCatching { diagnostic("step ${steps.size} ${act.javaClass.simpleName} effect=${decision.effect.name} decide=${decideMs}ms") }
+        runCatching { diagnostic("step ${steps.size} ${act.javaClass.simpleName} effect=${AgentWire.effect(decision)} decide=${decideMs}ms") }
     }
 
     /** The executor's answer to the previous step, as the planner's history reports it. */

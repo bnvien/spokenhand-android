@@ -52,7 +52,7 @@ class ContinueAfterQuestionTest {
                               permit: AccessWindow, run: String): Decision {
                 calls += Asked(goal, view.app, history.toList(), run)
                 val act = steps.removeFirst()
-                return Decision(act, "Working", if (act == send) Effect.COMMIT else Effect.NONE, notes = "order 7241")
+                return Decision(act, "Working", if (act == send) Effect.COMMIT else Effect.NONE, notes = "order 7241", kind = if (act == send) AgentGate.Kind.SEND else AgentGate.Kind.OTHER)
             }
         }
 

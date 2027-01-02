@@ -5,7 +5,7 @@ import org.junit.Test
 
 class RepeatTest {
     private val goal = "Text Sam that I'm running late"
-    private val send = Decision(Act.Tap(1), "Sending", Effect.COMMIT)
+    private val send = Decision(Act.Tap(1), "Sending", Effect.COMMIT, kind = AgentGate.Kind.SEND)
     private fun permit() = AccessWindow.agent({ 0L }) { true }
     private fun chat(name: String, body: String) = ScreenView("chat", "Chat", listOf(
         ScreenItem(1, "button", "Send", tappable = true),

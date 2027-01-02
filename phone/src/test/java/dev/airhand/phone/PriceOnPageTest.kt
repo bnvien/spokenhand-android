@@ -55,7 +55,7 @@ class PriceOnPageTest {
 
     @Test fun whatThePlannerCallsFinalIsStillAnnounced() {
         for ((name, kind) in listOf("Buy now" to AgentGate.Kind.BUY, "Send" to AgentGate.Kind.SEND, "Call" to AgentGate.Kind.CALL, "Add to cart" to AgentGate.Kind.OTHER)) {
-            val step = Decision(Act.Tap(1), "Doing it", Effect.COMMIT)
+            val step = Decision(Act.Tap(1), "Doing it", Effect.COMMIT, kind = kind)
             val facts = AgentGate.finalAction(page(item(1, name)), emptyList(), step)
             assertNotNull(name, facts)
             assertEquals(name, kind, facts!!.kind)

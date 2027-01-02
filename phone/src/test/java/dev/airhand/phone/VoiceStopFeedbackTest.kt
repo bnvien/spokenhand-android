@@ -41,7 +41,7 @@ class VoiceStopFeedbackTest {
             override fun next(goal: String, view: ScreenView, history: List<Turn>, apps: List<String>,
                               permit: AccessWindow, run: String): Decision {
                 assertEquals(1, ++plans)
-                return Decision(Act.Tap(1), "Calling the pharmacy", Effect.COMMIT)
+                return Decision(Act.Tap(1), "Calling the pharmacy", Effect.COMMIT, kind = AgentGate.Kind.CALL)
             }
         }
         val hands = object : Hands {

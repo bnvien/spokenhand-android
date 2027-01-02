@@ -38,7 +38,7 @@ internal data class ActionFacts(
                 return if (value.isEmpty()) "About to clear “$previousText” from “$name” in $app."
                 else "About to replace “$previousText” with “$value” in “$name” in $app."
             }
-            AgentGate.Kind.CONFIRM, AgentGate.Kind.OTHER -> "use “$control”"
+            AgentGate.Kind.OTHER -> "use “$control”"
         }
         return "About to $action in $app" + (if (details.isEmpty()) "" else " — $details") + "."
     }

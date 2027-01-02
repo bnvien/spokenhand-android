@@ -109,6 +109,9 @@ internal object AgentWire {
     /** The effect as the planner writes it: a final step says in the same word what it does, such as COMMIT_SEND. */
     fun effect(said: String): Pair<Effect, AgentGate.Kind> = kinds[said]?.let { Effect.COMMIT to it } ?: (Effect.valueOf(said) to AgentGate.Kind.OTHER)
 
+    /** The same back, for the record of a run. */
+    fun effect(step: Decision) = if (step.kind == AgentGate.Kind.OTHER) step.effect.name else "${step.effect}_${step.kind}"
+
     fun parse(fields: Map<String, Any?>): Decision = parse(fields, false)
     /** A step [LineWire] has checked: an ending may name no text, and [AgentLoop] decides whether the screen has to prove it. */
     fun parseChecked(fields: Map<String, Any?>, chat: Boolean = false): Decision = parse(fields, checked = true, chat = chat)
