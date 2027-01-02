@@ -46,7 +46,6 @@ class SettingsActivity : Screen() {
     private enum class Page(val title: String, val icon: Int) {
         HOME("Setup", R.drawable.mark),
         ASSISTANT("AI Models", R.drawable.setup_voice),
-        LANGUAGE("Language", R.drawable.setup_language),
         PERMISSIONS("Permissions", R.drawable.setup_permissions),
         MEMORY("Memory", R.drawable.setup_memory),
         HISTORY("History", R.drawable.setup_chat),
@@ -129,7 +128,6 @@ class SettingsActivity : Screen() {
                     }
                     // Without the keys nothing below works, so they come first.
                     Page.ASSISTANT -> { addView(keyCard(), -1, -2); gap(12); subscriptionCards(); assistantPage() }
-                    Page.LANGUAGE -> languagePage()
                     Page.PERMISSIONS -> permissions()
                     Page.RECORDINGS -> recordings()
                     Page.MEMORY -> memoryCard()
@@ -199,7 +197,6 @@ class SettingsActivity : Screen() {
         fun entry(page: Page, detail: String? = null) = item(page.icon, page.title, detail) { show(page) }
         keysSummary = entry(Page.ASSISTANT)
         entry(Page.CALLS, "Spoken answers off".takeIf { phone.muteVoice })
-        entry(Page.LANGUAGE)
         // Memory has its own place on the main page.
         entry(Page.MEMORY)
         entry(Page.HISTORY)
@@ -279,6 +276,8 @@ class SettingsActivity : Screen() {
         addView(card().apply { assistantName() }, -1, -2)
         gap(12)
         addView(card().apply { powerButton() }, -1, -2)
+        gap(12)
+        addView(card().apply { languages() }, -1, -2)
         gap(12)
         addView(card().apply {
             heading("What you hear and see")
@@ -374,52 +373,66 @@ class SettingsActivity : Screen() {
     private fun packStands(state: SpeechPack.State) {
         if (state == packSaid) return
         packSaid = state
-        packLine?.tell(when (state) {
+        // Without bringing it into view: on opening the page the owner may be after something else.
+        packLine?.text = when (state) {
             SpeechPack.State.THERE -> ""
             SpeechPack.State.MISSING -> "Your phone still has to download this language."
             SpeechPack.State.COMING -> "Your phone is downloading this language."
             SpeechPack.State.NONE -> "Your phone can’t write this language down by itself, so typing by voice won’t work."
-        })
+        }
+        packLine?.visibility = if (state == SpeechPack.State.THERE) View.GONE else View.VISIBLE
         packButton?.visibility = if (state == SpeechPack.State.MISSING) View.VISIBLE else View.GONE
     }
 
-    /** Setup › Language. What the assistant speaks and which words stop it. Its own pages stay in English. */
-    private fun LinearLayout.languagePage() {
+    /** What the assistant speaks and which words stop it. The app's own pages stay in English, whatever is chosen. Another choice changes only
+     * what stands below the field, so that the page stays where it is. */
+    private fun LinearLayout.languages() {
+        heading("Language")
+        gap(4)
+        label("What you and your assistant speak.", 14, quiet)
+        gap(10)
+        lateinit var note: TextView
+        val below = stack()
+        dropdown("Language", Languages.all.map { it.name }, { Languages.all.indexOfFirst { it.code == phone.language.code } }) {
+            if (PhoneService.active?.inSession == true) return@dropdown note.tell("End the call to change the language.")
+            phone.language = Languages.all[it]
+            note.tell("")
+            pack.close()
+            packStands(SpeechPack.State.THERE)
+            below.removeAllViews()
+            below.languageWords()
+            pack.look()
+        }
+        // The page's own line is far up from here.
+        note = notice()
+        packSaid = null
+        packLine = notice()
+        packButton = action("Download", mint, dark) { pack.fetch() }.apply { visibility = View.GONE }
+        addView(packButton, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
+        if (getSystemService(android.app.LocaleManager::class.java).systemLocales.let { !it.isEmpty && it[0].language != Language.ENGLISH }) {
+            gap(12)
+            label("Your phone isn’t set to English. That isn’t supported yet: $APP_NAME knows the buttons of your apps by their English names.", 14, red, true)
+        }
+        below.languageWords()
+        addView(below, -1, -2)
+    }
+
+    private fun LinearLayout.languageWords() {
         val now = phone.language
-        addView(card().apply {
-            dropdown("Language", Languages.all.map { it.name }, { Languages.all.indexOfFirst { it.code == now.code } }) {
-                if (PhoneService.active?.inSession == true) status.tell("End the call to change the language.")
-                else {
-                    phone.language = Languages.all[it]
-                    show(Page.LANGUAGE)
-                }
-            }
-            getChildAt(0).id = R.id.setup_language
-            packSaid = null
-            packLine = label("", 14, red, true).apply { visibility = View.GONE; setPadding(0, dp(12), 0, 0); accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
-            packButton = action("Download", mint, dark) { pack.fetch() }.apply { visibility = View.GONE }
-            addView(packButton, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
-            if (getSystemService(android.app.LocaleManager::class.java).systemLocales.let { !it.isEmpty && it[0].language != Language.ENGLISH }) {
-                gap(12)
-                label("Your phone isn’t set to English. That isn’t supported yet: $APP_NAME knows the buttons of your apps by their English names.", 14, red, true)
-            }
-        }, -1, -2)
-        gap(12)
-        addView(card().apply {
-            // The English words stay good in every language.
-            fun words(of: Language.() -> List<String>) = label((now.of() + Languages.english.of()).distinct().joinToString(", "), 16)
-            subheading("Stop it with")
-            gap(4)
-            words { stop }
+        // The English words stay good in every language.
+        fun words(of: Language.() -> List<String>) = label((now.of() + Languages.english.of()).distinct().joinToString(", "), 16)
+        divider()
+        subheading("Stop it with")
+        gap(4)
+        words { stop }
+        divider()
+        subheading("End a call with")
+        gap(4)
+        words { goodbye }
+        if (!now.announces) {
             divider()
-            subheading("End a call with")
-            gap(4)
-            words { goodbye }
-            if (!now.announces) {
-                divider()
-                label("Messages, calls and purchases: $APP_NAME asks first, and only your yes does it.", 14, quiet)
-            }
-        }, -1, -2)
+            label("Messages, calls and purchases: $APP_NAME asks first, and only your yes does it.", 14, quiet)
+        }
     }
 
     private fun LinearLayout.memoryCard() {
@@ -1135,8 +1148,8 @@ class SettingsActivity : Screen() {
                 keysSummary.missing(it.keyLine)
                 permissionsSummary.missing(it.grantLine)
             }
-            Page.LANGUAGE -> pack.look()
             Page.CALLS -> {
+                pack.look()
                 val chosen = AssistantService.selected(this)
                 powerSetUp?.visibility = if (chosen) View.GONE else View.VISIBLE
                 powerChosen?.visibility = if (chosen) View.VISIBLE else View.GONE

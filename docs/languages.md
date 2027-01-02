@@ -1,6 +1,6 @@
 # Languages of the assistant
 
-Setup › Language chooses what the assistant speaks and understands: one language at a time, nothing is detected. SpokenHand's own pages stay in English. The phone and its apps have to be in English too, because the safety rules know the buttons of an app by their English names.
+Setup › Calls chooses what the assistant speaks and understands: one language at a time, nothing is detected. SpokenHand's own pages stay in English. The phone and its apps have to be in English too, because the safety rules know the buttons of an app by their English names.
 
 **A new language is a new file** in `phone/src/main/resources/languages`, called after its code (`vi.json`). Nothing else has to change: the build finds the file, Setup lists it, and `LanguageTest` says what is missing in it. Languages that are written without spaces between words, or with other punctuation such as the Arabic comma, still need work in the code before their words for a stop and a goodbye are always found.
 

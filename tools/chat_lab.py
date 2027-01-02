@@ -2127,7 +2127,7 @@ def says(name, limit=8):
 
 
 KEYS = ["API keys", "SpokenHand works with your own keys. They are protected by Android Keystore."]
-SETUP = ("AI Models", "Calls", "Language", "Memory", "History", "Skills", "Instructions", "Shortcuts", "Permissions", "Export and import", "Logs")
+SETUP = ("AI Models", "Calls", "Memory", "History", "Skills", "Instructions", "Shortcuts", "Permissions", "Export and import", "Logs")
 
 
 BOXES = {
@@ -2596,7 +2596,7 @@ def power_scenes():
         back()
         press("Calls")
         now = card()
-        check("power: the card stands between the name and what you hear and see", now[1:] == ["Power button", about, "Set up", "What you hear and see"], now)
+        check("power: the card stands between the name and the language", now[1:] == ["Power button", about, "Set up", "Language"], now)
         told = [t for t in read_out("list-told") if t["id"] == "setup_power"]
         check("power: a screen reader hears what is set up", len(told) == 1 and (told[0]["kind"], told[0]["says"]) == ("Button", "Set up the power button") and told[0]["high"] >= 48, told)
         picture("power-1-set-up")
@@ -2605,7 +2605,7 @@ def power_scenes():
         assistant(APP)
         back()
         now = card()
-        check("power: back from there the card says that it is done", now[1:] == ["Power button", about, chosen, "What you hear and see"], now)
+        check("power: back from there the card says that it is done", now[1:] == ["Power button", about, chosen, "Language"], now)
         told = [t for t in read_out("list-told") if t["id"] == "setup_power"]
         check("power: and a screen reader that it can be changed", len(told) == 1 and (told[0]["kind"], told[0]["words"], told[0]["does"]) == ("Button", chosen, "Change") and told[0]["high"] >= 48, told)
         picture("power-3-done")
@@ -2650,7 +2650,7 @@ def attachment_scenes():
 
     to_setup()
     words = words_on()
-    check("Setup: the entries in their order, and nothing below those from Calls to Shortcuts", [w for w in words if w in SETUP] == list(SETUP) and words[words.index("Calls"):words.index("Permissions") + 1] == list(SETUP[1:9]), words)
+    check("Setup: the entries in their order, and nothing below those from Calls to Shortcuts", [w for w in words if w in SETUP] == list(SETUP) and words[words.index("Calls"):words.index("Permissions") + 1] == list(SETUP[1:8]), words)
     chat()
     typed("chat-file", "Lease 2027.pdf|Budget.xlsx::file has Garden")
     typed("chat-file", "Pump manual.pdf|Harbor receipt.pdf::file has Outline")
@@ -3520,7 +3520,7 @@ def skill_scenes():
     # ---- The row in Setup
     to_setup()
     words = words_on()
-    check("skills: the row stands between History and Shortcuts, without a count", [w for w in words if w in SETUP][4:8] == ["History", "Skills", "Instructions", "Shortcuts"] and words[words.index("Skills") + 1] == "Instructions", words)
+    check("skills: the row stands between History and Shortcuts, without a count", [w for w in words if w in SETUP][3:7] == ["History", "Skills", "Instructions", "Shortcuts"] and words[words.index("Skills") + 1] == "Instructions", words)
     picture("k1-setup")
     press("Skills")
     now = there()
@@ -3757,7 +3757,7 @@ def instruction_scenes():
 
 
 def language_scenes():
-    """Setup, Language: the list, the words that stop and end a call, what is left to the owner, and that a call keeps its language."""
+    """Setup, Calls, Language: the list, the words that stop and end a call, that it asks first, and that a call keeps its language."""
     texts = {path.stem: json.loads(path.read_text(encoding="utf-8")) for path in (ROOT / "phone/src/main/resources/languages").glob("*.json")}
     english = texts["en"]
 
@@ -3770,10 +3770,25 @@ def language_scenes():
         tap = [w for w in now if "asks first, and only your yes does it" in w]
         return all(w in now for w in (texts[code]["name"], "Stop it with", line(code, "stop"), "End a call with", line(code, "goodbye"))) and bool(tap) != texts[code]["announcements"], now
 
+    def where(word):
+        return next((w["y"] for w in read_out("list-sheet") if w["text"].lstrip("\ufffc ") == word), None)
+
+    def seen(word):
+        """Brings the card into sight, down to [word] in it."""
+        wide, high = map(int, re.findall(r"(\d+)x(\d+)", shell("wm size"))[-1])
+        for _ in range(6):
+            if where(word) < high * .9:
+                break
+            does(f"input swipe {wide // 2} {high * 2 // 3} {wide // 2} {high // 2} 700", 3)
+
+    def last(code):
+        return line(code, "goodbye") if texts[code]["announcements"] else "Messages, calls and purchases: SpokenHand asks first, and only your yes does it."
+
     def looks_of(code):
         for name, command in (("folded", "cmd uimode night no; settings put system font_scale 1.0; cmd device_state state 0"), ("dark", "cmd uimode night yes"), ("unfolded-dark", "cmd device_state state 2"),
                               ("unfolded", "cmd uimode night no"), ("large-letters", "cmd device_state state 0; settings put system font_scale 1.8")):
             turned(command)
+            seen(last(code))
             check(f"language {code}: {name}", *stands(code))
             picture(f"language-{code}-{name}")
         turned("settings put system font_scale 1.0")
@@ -3783,19 +3798,22 @@ def language_scenes():
     lab("keys")
     to_setup()
     words = words_on()
-    check("language: the row stands below Calls", words[words.index("Calls") + 1] == "Language", words)
+    check("language: it has no row of its own in Setup", "Language" not in words and "Calls" in words, words)
     picture("language-setup")
-    press("Language")
+    press("Calls")
+    seen(last("en"))
     check("language: English says what its words are and keeps nothing back", *stands("en"))
     picture("language-en")
     before = "en"
     for code in sorted(set(texts) - {"en"}):
+        stood = where("What you and your assistant speak.")
         press(texts[before]["name"])
         listed = words_on()
         check("language: the list has every one by its own name", {t["name"] for t in texts.values()} <= set(listed), listed)
         picture(f"language-list-{code}")
         press(texts[code]["name"])
         check(f"language {code}: chosen", *stands(code))
+        check(f"language {code}: the page stays where it is", abs(where("What you and your assistant speak.") - stood) <= 2, (stood, where("What you and your assistant speak.")))
         looks_of(code)
         back()
         press("Instructions")
@@ -3806,11 +3824,11 @@ def language_scenes():
         picture(f"language-{code}-instructions")
         back()
         back()
-        press("Language")
+        press("Calls")
         before = code
     back()
     to_setup()
-    press("Language")
+    press("Calls")
     check("language: it is kept", *stands(before))
     back()
     back()
@@ -3818,10 +3836,12 @@ def language_scenes():
     lab("head-call")
     wait(lambda: facts().get("session") == "true", 15)
     to_setup()
-    press("Language")
+    press("Calls")
+    seen("Stop it with")
     press(texts[before]["name"])
     press("English")
-    check("language: a call keeps the one it began with", stands(before)[0] and "End the call to change the language." in words_on(), words_on())
+    told, high = "End the call to change the language.", int(re.findall(r"x(\d+)", shell("wm size"))[-1])
+    check("language: a call keeps the one it began with, and says so right below the field", stands(before)[0] and told in words_on() and where(texts[before]["name"]) < where(told) < min(high * .95, where("Stop it with")), words_on())
     picture("language-in-a-call")
     hang_up()
     lab("language", "en")
