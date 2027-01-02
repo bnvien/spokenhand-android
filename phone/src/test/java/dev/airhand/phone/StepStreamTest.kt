@@ -36,10 +36,21 @@ class StepStreamTest {
     }
 
 
+    @Test fun aCompleteSingleTapUsesThePlannersEffectInADialogToo() {
+        for (effect in listOf(Effect.NONE, Effect.CHANGE)) for (ref in listOf(2, 3)) {
+            val sink = Events()
+            val stream = StepStream(sink, view.copy(dialog = true), emptyList())
+            val step = prefix.replace("NONE", effect.name).replace(":1", ":$ref")
+            stream.feed(step.dropLast(1))
+            assertTrue(sink.steps.isEmpty())
+            stream.feed("}")
+            assertEquals(listOf(Decision(Act.Tap(ref), "Focus", effect)), sink.steps)
+        }
+    }
+
     @Test fun unsafeOrMalformedStepsNeverStartFromDeltas() {
         val payloads = listOf(
-            prefix.replace("NONE", "CHANGE"), prefix.replace("NONE", "COMMIT"),
-            prefix.replace(":1", ":2"), prefix.replace(":1", ":3"),
+            prefix.replace("NONE", "COMMIT"), prefix.replace("Tap", "DoubleTap"),
             prefix.replace("Tap", "LongPress"), prefix.replace(":1", ":4"),
             prefix.replace(":1", ":1,\"ref\":1"), prefix.replace(":1", ":1,\"hidden\":true"),
             prefix.replace("Tap","Type").replace("{\"ref\":1}", "{\"ref\":1},\"text\":\"tea\",\"submit\":false"),
@@ -72,6 +83,19 @@ class StepStreamTest {
                           permit: AccessWindow, run: String) = error("Expected streaming overload")
         override fun next(goal: String, view: ScreenView, history: List<Turn>, apps: List<String>,
                           permit: AccessWindow, run: String, progress: BrainProgress) = respond(progress, history)
+    }
+
+    @Test fun theLoopDispatchesAChangeBeforeTheTailExactlyOnce() {
+        val device = Device()
+        val brain = Streaming { progress, history ->
+            if (history.isNotEmpty()) return@Streaming Decision(Act.Finish("Books", "Library"), "Checking")
+            val stream = StepStream(progress, view, device.apps())
+            stream.feed(prefix.replace(":1", ":3").replace("NONE", "CHANGE"))
+            assertEquals(listOf(Act.Tap(3)), device.actions)
+            Decision(Act.Tap(3), "Focus", Effect.CHANGE)
+        }
+        AgentLoop(brain, device, permit) {}.start("Use the dark palette", "run")
+        assertEquals(listOf(Act.Tap(3)), device.actions)
     }
 
     @Test fun firstStartsBeforeEndAndTypeWaitsForFullAnswer() {

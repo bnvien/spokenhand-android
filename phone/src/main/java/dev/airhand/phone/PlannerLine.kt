@@ -585,7 +585,7 @@ internal class PlannerLine(
                 // Then a file gives way. ReadFile brings the rest of it.
                 if (size > RequestLimit.TIDY && read != null && pages > LEAST_SIGHT) { pages = minOf(pages - LEAST_SIGHT, read.bytes - (size - RequestLimit.TIDY)).coerceAtLeast(LEAST_SIGHT); continue }
                 val answer = try {
-                    exchange(permit, packet, upload, StepStream(progress, view, apps, skills, left(), ahead), crop, extra, others,
+                    exchange(permit, packet, upload, StepStream(progress, view, apps, skills, left(), ahead, clock), crop, extra, others,
                         progress, effort) {
                         (picture == null || view.picture != null) && (crop == null || closer?.bytes != null)
                     }
@@ -684,7 +684,7 @@ internal class PlannerLine(
             val searched = searchAt != null || reply.web.used || reply.web.count > 0
             if (stream != null) {
                 val counts = AnswerNumbers(first.takeIf { it >= 0 }, clock() - began, reply.tokens, reply.thinking, effort,
-                    reply.web.count, searchAt?.let { (searchEnd ?: clock()) - it } ?: 0L)
+                    reply.web.count, searchAt?.let { (searchEnd ?: clock()) - it } ?: 0L, stream.completedAt?.minus(began))
                 progress.answered(counts)
                 runCatching { TimingLog.i("AirhandTiming", "Planner answer $counts") }
             }

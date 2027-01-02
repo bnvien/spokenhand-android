@@ -108,11 +108,11 @@ class PriceOnPageTest {
         }
     }
 
-    @Test fun whatBuysIsNeverPressedOnAPageThePlannerHasNotSeen() {
+    @Test fun aPlannedTapUsesTheEffectEvenOnAPrice() {
         for (name in listOf("Buy now", "\$4.99")) for (effect in listOf("NONE", "CHANGE")) {
             val (shop, asked) = run(name, effect)
-            assertEquals("$name $effect", emptyList<String>(), shop.pressed)
-            assertEquals("the planner is asked again", 2, asked)
+            assertEquals("$name $effect", listOf(name), shop.pressed)
+            assertEquals(name, 1, asked)
         }
     }
 

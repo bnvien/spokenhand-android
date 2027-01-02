@@ -63,11 +63,11 @@ class AnswerNumbersTest {
             800L to """{"type":"response.completed","response":{"id":"r","status":"completed","service_tier":"ultrafast","usage":{"input_tokens":900,"output_tokens":70,
                 "input_tokens_details":{"cached_tokens":600,"cache_write_tokens":0},"output_tokens_details":{"reasoning_tokens":40}},
                 "output":[{"type":"message","content":[{"type":"output_text","text":$quoted}]}]}}"""), medium = true)
-        assertEquals(listOf("first_ms=1200 whole_ms=2000 input_tokens=900 cached_tokens=600 output_tokens=70 thinking_tokens=40 effort=medium"), events(open, "planner_answer"))
+        assertEquals(listOf("first_ms=1200 whole_ms=2000 input_tokens=900 cached_tokens=600 output_tokens=70 thinking_tokens=40 effort=medium step_ms=1200"), events(open, "planner_answer"))
         fun claude(details: String) = ask(ClaudeProfile.OPUS, listOf(100L to """{"type":"message_start","message":{"id":"m","usage":{"input_tokens":100,"cache_read_input_tokens":800,"cache_creation_input_tokens":50,"output_tokens":1}}}""",
             3_000L to """{"type":"content_block_delta","delta":{"type":"text_delta","text":$quoted}}""",
             900L to """{"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":260$details}}""", 0L to """{"type":"message_stop"}"""))
-        assertEquals(listOf("first_ms=3100 whole_ms=4000 input_tokens=950 cached_tokens=800 output_tokens=260 thinking_tokens=190 effort=low"),
+        assertEquals(listOf("first_ms=3100 whole_ms=4000 input_tokens=950 cached_tokens=800 output_tokens=260 thinking_tokens=190 effort=low step_ms=3100"),
             events(claude(""","output_tokens_details":{"thinking_tokens":190}"""), "planner_answer"))
         assertTrue("thinking_tokens=unknown" in events(claude(""), "planner_answer").single().toString())
     }
